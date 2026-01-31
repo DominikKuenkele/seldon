@@ -1,0 +1,14 @@
+application:
+  port: 3000
+
+database:
+  host: "localhost"
+  port: "27017"
+  user: "root"
+  password: "password"
+  database: "shopping"
+
+tracing:
+  level: "debug"
+  target: true
+  format: "pretty"
