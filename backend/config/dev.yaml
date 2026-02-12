@@ -12,3 +12,6 @@ tracing:
   level: "debug"
   target: true
   format: "pretty"
+
+graph:
+  random_starts: 10

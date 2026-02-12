@@ -2,16 +2,33 @@ use std::sync::Arc;
 
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::IntoResponse,
 };
 use mongodb::bson::oid::ObjectId;
+use serde::{Deserialize, Serialize};
 
-use crate::{
-    domain::item::Handler,
-    entities::item::{Item, ItemResponse},
-};
+use crate::{domain::item::Handler, entities::item::Item};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ItemResponse {
+    pub id: String,
+    pub name: String,
+}
+
+impl From<Item> for ItemResponse {
+    fn from(item: Item) -> Self {
+        Self {
+            id: item
+                .id
+                .map(|oid| oid.to_hex())
+                .unwrap_or_else(|| "unknown".to_string()),
+            name: item.name,
+        }
+    }
+}
 
 pub async fn get_item(
     State(handler): State<Arc<Handler>>,
@@ -41,4 +58,17 @@ pub async fn create_item(
             .into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
     }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SearchQuery {
+    pub q: String,
+}
+
+pub async fn search_item(
+    State(handler): State<Arc<Handler>>,
+    Query(params): Query<SearchQuery>,
+) -> impl IntoResponse {
+    let items = handler.search_item(&params.q).await;
+    Json(items).into_response()
 }

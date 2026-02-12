@@ -22,10 +22,16 @@ pub struct Tracing {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Graph {
+    pub random_starts: u64,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Config {
     pub application: Application,
     pub database: Database,
     pub tracing: Tracing,
+    pub graph: Graph,
 }
 
 impl Config {

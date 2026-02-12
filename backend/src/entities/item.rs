@@ -15,22 +15,3 @@ impl fmt::Display for Item {
         write!(f, "Item {{ id: {:?}, name: {} }}", self.id, self.name)
     }
 }
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ItemResponse {
-    pub id: String,
-    pub name: String,
-}
-
-impl From<Item> for ItemResponse {
-    fn from(item: Item) -> Self {
-        Self {
-            id: item
-                .id
-                .map(|oid| oid.to_hex())
-                .unwrap_or_else(|| "unknown".to_string()),
-            name: item.name,
-        }
-    }
-}

@@ -13,6 +13,10 @@ impl Handler {
         Self { repository }
     }
 
+    pub async fn search_item(&self, query: &str) -> Vec<Item> {
+        self.repository.search_item(query).await
+    }
+
     pub async fn get_item(&self, id: ObjectId) -> Option<Item> {
         self.repository.get_item(id).await
     }
