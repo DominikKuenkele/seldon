@@ -1,0 +1,16 @@
+stages:
+  - build
+
+build_backend:
+  stage: build
+  image: quay.io/buildah/stable
+  variables:
+    STORAGE_DRIVER: vfs
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin $CI_REGISTRY
+  script:
+    - buildah build --build-arg STAGE=prod --layers -t "${CI_REGISTRY_IMAGE}/backend:${CI_COMMIT_TAG}" -t "${CI_REGISTRY_IMAGE}/backend:latest" -f "${CI_PROJECT_DIR}/backend/Dockerfile" "${CI_PROJECT_DIR}/backend"
+    - buildah push "${CI_REGISTRY_IMAGE}/backend:${CI_COMMIT_TAG}"
+    - buildah push "${CI_REGISTRY_IMAGE}/backend:latest"
+  rules:
+    - if: $CI_COMMIT_TAG
