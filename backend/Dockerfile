@@ -12,10 +12,9 @@ FROM debian:latest
 
 WORKDIR /app
 COPY --from=builder /app/target/release/shopping /app/shopping
-COPY config ./config
 
 ENV RUST_LOG=info
 
 EXPOSE 3000
 
-CMD ["./shopping", "--config-file", "config/prod.yaml"]
+CMD ["./shopping", "--config-file", "/etc/shopping/config.yaml"]
