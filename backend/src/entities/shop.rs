@@ -11,6 +11,7 @@ pub struct Shop {
     pub name: String,
     pub layout: HashMap<ObjectId, HashMap<ObjectId, i32>>,
     pub order: Vec<ObjectId>,
+    pub access_users: Vec<ObjectId>,
 }
 
 impl fmt::Display for Shop {
@@ -21,4 +22,12 @@ impl fmt::Display for Shop {
             self.id, self.name, self.layout
         )
     }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShopMetadata {
+    #[serde(rename = "_id", skip_serializing_if = "Option::is_none")]
+    pub id: Option<ObjectId>,
+    pub name: String,
 }

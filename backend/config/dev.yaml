@@ -15,3 +15,6 @@ tracing:
 
 graph:
   random_starts: 10
+
+session:
+  ttl_seconds: 86400

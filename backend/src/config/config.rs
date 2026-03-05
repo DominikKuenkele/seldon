@@ -27,11 +27,17 @@ pub struct Graph {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Session {
+    pub ttl_seconds: i64,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Config {
     pub application: Application,
     pub database: Database,
     pub tracing: Tracing,
     pub graph: Graph,
+    pub session: Session,
 }
 
 impl Config {

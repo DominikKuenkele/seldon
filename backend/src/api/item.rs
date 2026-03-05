@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, Query, State},
     http::StatusCode,
     response::IntoResponse,
@@ -9,7 +9,7 @@ use axum::{
 use mongodb::bson::oid::ObjectId;
 use serde::{Deserialize, Serialize};
 
-use crate::{domain::item::Handler, entities::item::Item};
+use crate::{domain::item::Handler, entities::item::Item, middleware::auth::AuthState};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -40,35 +40,30 @@ pub async fn get_item(
     }
 }
 
-pub async fn create_item(
-    State(handler): State<Arc<Handler>>,
-    Json(mut item): Json<Item>,
-) -> impl IntoResponse {
-    item.id = None;
-
-    if item.name.is_empty() {
-        return (StatusCode::BAD_REQUEST, "Name cannot be empty").into_response();
-    }
-
-    match handler.save_item(item).await {
-        Ok(id) => (
-            StatusCode::CREATED,
-            Json(serde_json::json!({ "id": id.to_hex() })),
-        )
-            .into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
-    }
-}
-
 #[derive(Debug, Deserialize)]
 pub struct SearchQuery {
     pub q: String,
+    pub basket_id: String,
 }
 
 pub async fn search_item(
     State(handler): State<Arc<Handler>>,
+    Extension(auth): Extension<AuthState>,
     Query(params): Query<SearchQuery>,
 ) -> impl IntoResponse {
-    let items = handler.search_item(&params.q).await;
-    Json(items).into_response()
+    let basket_id = match ObjectId::parse_str(&params.basket_id) {
+        Ok(id) => id,
+        Err(_) => return (StatusCode::BAD_REQUEST, "Invalid basket_id").into_response(),
+    };
+
+    let items = handler
+        .search_items_for_user(auth.user_id, &params.q, basket_id)
+        .await;
+    Json(
+        items
+            .into_iter()
+            .map(|item| ItemResponse::from(item))
+            .collect::<Vec<_>>(),
+    )
+    .into_response()
 }

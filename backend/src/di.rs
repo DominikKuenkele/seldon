@@ -7,6 +7,7 @@ pub struct DIContainer {
     pub item_handler: Arc<domain::item::Handler>,
     pub basket_handler: Arc<domain::basket::Handler>,
     pub shop_handler: Arc<domain::shop::Handler>,
+    pub auth_handler: Arc<domain::auth::Handler>,
 }
 
 impl DIContainer {
@@ -16,12 +17,16 @@ impl DIContainer {
         let graph_service = Arc::new(domain::graph::Service::new(&config.graph));
 
         let item_repository = Arc::new(infrastructure::item::Repository::new(db.clone()));
-        let item_handler = Arc::new(domain::item::Handler::new(item_repository.clone()));
-
         let shop_repository = Arc::new(infrastructure::shop::Repository::new(db.clone()));
+        let basket_repository = Arc::new(infrastructure::basket::Repository::new(db.clone()));
+        let item_handler = Arc::new(domain::item::Handler::new(
+            item_repository.clone(),
+            shop_repository.clone(),
+            basket_repository.clone(),
+        ));
+
         let shop_handler = Arc::new(domain::shop::Handler::new(shop_repository.clone()));
 
-        let basket_repository = Arc::new(infrastructure::basket::Repository::new(db.clone()));
         let basket_handler = Arc::new(domain::basket::Handler::new(
             basket_repository.clone(),
             item_repository.clone(),
@@ -29,11 +34,22 @@ impl DIContainer {
             graph_service.clone(),
         ));
 
+        let session_store = Arc::new(infrastructure::session::SessionStore::new(
+            db.clone(),
+            config.session.ttl_seconds,
+        ));
+        let user_repository = Arc::new(infrastructure::user::Repository::new(db.clone()));
+        let auth_handler = Arc::new(domain::auth::Handler::new(
+            user_repository.clone(),
+            session_store.clone(),
+        ));
+
         Ok(Self {
             config: Arc::new(config),
             item_handler: item_handler,
             basket_handler: basket_handler,
             shop_handler: shop_handler,
+            auth_handler: auth_handler,
         })
     }
 }

@@ -9,6 +9,7 @@ mod domain;
 mod entities;
 mod infrastructure;
 mod libs;
+mod middleware;
 mod webserver;
 
 #[derive(Parser, Debug)]
