@@ -1,94 +1,9 @@
+mod common;
+
+use common::{add_item, create_basket, envelope, item_id_for, setup};
 use shopping::domain::{command, item};
-use shopping::entities::protocol::sync::{
-    AddBasketItem, ConsumeBasketItem, CreateBasket, CreateShop, command_envelope::Command,
-};
-use shopping::libs::text::canonical_name;
-use sqlx::PgPool;
+use shopping::entities::protocol::sync::{ConsumeBasketItem, CreateShop, command_envelope::Command};
 use uuid::Uuid;
-
-const TEST_DATABASE_URL: &str = "postgres://shopping:shopping@localhost:5433/shopping";
-
-/// Connects to the shared test database (migrations are idempotent) and
-/// returns a fresh, isolated user id for the calling test. Every table is
-/// scoped by `owner_id`/`user_id`, so distinct random users never see each
-/// other's rows even when tests run concurrently.
-async fn setup() -> (PgPool, Uuid) {
-    let pool = shopping::libs::postgres::connect(&shopping::config::config::Postgres {
-        database_url: TEST_DATABASE_URL.to_string(),
-        max_connections: 5,
-    })
-    .await
-    .expect("failed to connect to test database");
-
-    let user_id = Uuid::new_v4();
-    sqlx::query("INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'test-hash')")
-        .bind(user_id)
-        .bind(format!("{user_id}@example.test"))
-        .execute(&pool)
-        .await
-        .expect("failed to insert test user");
-
-    (pool, user_id)
-}
-
-fn envelope(command_id: Uuid, command: Command) -> shopping::entities::protocol::sync::CommandEnvelope {
-    shopping::entities::protocol::sync::CommandEnvelope {
-        command_id: command_id.to_string(),
-        device_id: "test-device".to_string(),
-        client_timestamp_ms: 0,
-        command: Some(command),
-    }
-}
-
-async fn create_basket(handler: &command::Handler, user_id: Uuid, basket_id: Uuid) {
-    handler
-        .execute(
-            user_id,
-            &envelope(
-                Uuid::new_v4(),
-                Command::CreateBasket(CreateBasket {
-                    basket_id: basket_id.to_string(),
-                    name: "Groceries".to_string(),
-                }),
-            ),
-        )
-        .await
-        .unwrap();
-}
-
-async fn add_item(
-    handler: &command::Handler,
-    user_id: Uuid,
-    basket_id: Uuid,
-    basket_item_id: Uuid,
-    name: &str,
-    expected_basket_version: i64,
-) {
-    let result = handler
-        .execute(
-            user_id,
-            &envelope(
-                Uuid::new_v4(),
-                Command::AddBasketItem(AddBasketItem {
-                    basket_id: basket_id.to_string(),
-                    basket_item_id: basket_item_id.to_string(),
-                    item_name: name.to_string(),
-                    expected_basket_version,
-                }),
-            ),
-        )
-        .await
-        .unwrap();
-    assert_eq!(result.status, 1, "AddBasketItem must be accepted");
-}
-
-async fn item_id_for(pool: &PgPool, name: &str) -> Uuid {
-    sqlx::query_scalar("SELECT id FROM items WHERE canonical_name = $1")
-        .bind(canonical_name(name))
-        .fetch_one(pool)
-        .await
-        .unwrap()
-}
 
 #[tokio::test]
 async fn search_excludes_items_only_another_user_has_used() {

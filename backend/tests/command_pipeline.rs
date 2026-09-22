@@ -1,44 +1,12 @@
+mod common;
+
+use common::{envelope, setup};
 use shopping::domain::command;
 use shopping::entities::protocol::sync::{
-    AddBasketItem, ChangeEnvelope, CommandEnvelope, ConsumeBasketItem, CreateBasket, CreateShop,
+    AddBasketItem, ChangeEnvelope, ConsumeBasketItem, CreateBasket, CreateShop,
     command_envelope::Command,
 };
-use sqlx::PgPool;
 use uuid::Uuid;
-
-const TEST_DATABASE_URL: &str = "postgres://shopping:shopping@localhost:5433/shopping";
-
-/// Connects to the shared test database (migrations are idempotent) and
-/// returns a fresh, isolated user id for the calling test. Every table is
-/// scoped by `owner_id`/`user_id`, so distinct random users never see each
-/// other's rows even when tests run concurrently.
-async fn setup() -> (PgPool, Uuid) {
-    let pool = shopping::libs::postgres::connect(&shopping::config::config::Postgres {
-        database_url: TEST_DATABASE_URL.to_string(),
-        max_connections: 5,
-    })
-    .await
-    .expect("failed to connect to test database");
-
-    let user_id = Uuid::new_v4();
-    sqlx::query("INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'test-hash')")
-        .bind(user_id)
-        .bind(format!("{user_id}@example.test"))
-        .execute(&pool)
-        .await
-        .expect("failed to insert test user");
-
-    (pool, user_id)
-}
-
-fn envelope(command_id: Uuid, command: Command) -> CommandEnvelope {
-    CommandEnvelope {
-        command_id: command_id.to_string(),
-        device_id: "test-device".to_string(),
-        client_timestamp_ms: 0,
-        command: Some(command),
-    }
-}
 
 #[tokio::test]
 async fn create_basket_is_idempotent_on_replayed_command_id() {
