@@ -127,5 +127,3 @@ bytes aren't human-readable.
 
 - No unique constraint on `(owner_id, name)` for baskets or shops — a user can create two
   baskets with the same name.
-- The ordering feature's backend is built, but nothing applies the result client-side
-  yet — see "Known gaps" in `frontend/CLAUDE.md`.

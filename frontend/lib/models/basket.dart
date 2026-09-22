@@ -1,13 +1,19 @@
 class BasketItem {
   final String itemId;
   final String name;
+  final String canonicalItemId;
 
-  BasketItem({required this.itemId, required this.name});
+  BasketItem({
+    required this.itemId,
+    required this.name,
+    required this.canonicalItemId,
+  });
 
   factory BasketItem.fromJson(Map<String, dynamic> json) {
     return BasketItem(
       itemId: json['item_id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
+      canonicalItemId: json['canonical_item_id']?.toString() ?? '',
     );
   }
 }

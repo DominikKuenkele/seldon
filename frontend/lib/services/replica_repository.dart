@@ -36,7 +36,7 @@ class ReplicaRepository {
         .toList();
   }
 
-  Future<Basket?> getBasket(String basketId) async {
+  Future<Basket?> getBasket(String basketId, {String? shopId}) async {
     final db = await _database.database;
     final basketRows = await db.query(
       'baskets',
@@ -52,18 +52,21 @@ class ReplicaRepository {
       orderBy: 'display_order ASC',
     );
 
-    return Basket(
-      id: basketId,
-      name: basketRows.first['name'] as String,
-      items: itemRows
-          .map(
-            (row) => BasketItem(
-              itemId: row['id'] as String,
-              name: row['name'] as String,
-            ),
-          )
-          .toList(),
-    );
+    var items = itemRows
+        .map(
+          (row) => BasketItem(
+            itemId: row['id'] as String,
+            name: row['name'] as String,
+            canonicalItemId: row['canonical_item_id'] as String? ?? '',
+          ),
+        )
+        .toList();
+
+    if (shopId != null && shopId.isNotEmpty) {
+      items = applyShopOrder(items, await shopItemOrder(shopId));
+    }
+
+    return Basket(id: basketId, name: basketRows.first['name'] as String, items: items);
   }
 
   Future<List<ShopMetadata>> listShops() async {
@@ -99,4 +102,38 @@ class ReplicaRepository {
     final raw = rows.first['ordered_item_ids'] as String? ?? '[]';
     return (jsonDecode(raw) as List<dynamic>).cast<String>();
   }
+}
+
+/// Re-sorts [items] to match a shop's learned purchase order.
+///
+/// Items whose `canonicalItemId` doesn't appear in [orderedCanonicalItemIds]
+/// (an item never bought at this shop, or one added offline and not yet
+/// resolved against the server's catalog) are appended at the end, in their
+/// original relative order — partitioned rather than sorted with a single
+/// comparator, since `List.sort` isn't documented as stable. An empty
+/// [orderedCanonicalItemIds] (the shop has never had a consumption yet)
+/// leaves [items] unchanged.
+List<BasketItem> applyShopOrder(
+  List<BasketItem> items,
+  List<String> orderedCanonicalItemIds,
+) {
+  if (orderedCanonicalItemIds.isEmpty) return items;
+
+  final position = <String, int>{
+    for (var i = 0; i < orderedCanonicalItemIds.length; i++)
+      orderedCanonicalItemIds[i]: i,
+  };
+
+  final ordered = <BasketItem>[];
+  final unordered = <BasketItem>[];
+  for (final item in items) {
+    (position.containsKey(item.canonicalItemId) ? ordered : unordered).add(
+      item,
+    );
+  }
+  ordered.sort(
+    (a, b) => position[a.canonicalItemId]!.compareTo(position[b.canonicalItemId]!),
+  );
+
+  return [...ordered, ...unordered];
 }

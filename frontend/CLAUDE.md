@@ -56,6 +56,20 @@ connectivity returns, and every 30s:
    a change made mid-sync isn't left stranded in the outbox until the next periodic
    tick.
 
+## Item ordering
+
+`ApiService.getBasket(id, {shopId})` re-sorts the basket's items client-side to match
+the selected shop's learned purchase order when one is given —
+`ReplicaRepository.applyShopOrder` (`lib/services/replica_repository.dart`) merges the
+basket's items with `shopItemOrder(shopId)` (the shop's `ordered_canonical_item_ids`,
+already synced locally into `shops.ordered_item_ids` alongside every other change; no
+extra sync surface). Items whose `canonicalItemId` isn't in the shop's order — never
+bought there, or an offline-added item not yet resolved against the server's catalog —
+are appended at the end in their original relative order rather than interleaved, and a
+shop with no order yet (never had a consumption) leaves the list unchanged. Switching
+the selected shop (`_switchShop` in `shopping_list_screen.dart`) reloads the basket so
+the new shop's order is applied immediately.
+
 ## Item search/autocomplete
 
 Explicitly online-only (`ApiService.searchItems`/`deleteItem`) — no local item cache, no
@@ -65,8 +79,6 @@ spellings.
 
 ## Known gaps
 
-- Basket items render in `added_at` order; nothing yet applies a shop's learned
-  `ordered_canonical_item_ids` to sort the list (backend doesn't populate it yet either —
-  see the ordering feature in `backend/CLAUDE.md`).
 - An item added while offline has an empty local `canonical_item_id` until the next
-  successful sync resolves it against the server's catalog.
+  successful sync resolves it against the server's catalog — see "Item ordering" above
+  for how that interacts with sorting.

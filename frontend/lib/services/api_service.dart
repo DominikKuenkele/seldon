@@ -90,11 +90,13 @@ class ApiService {
   /// Always reads from the local SQLite replica. Instant, no network.
   Future<List<BasketMetadata>> listBaskets() => _replica.listBaskets();
 
-  /// Reads from the local SQLite replica. The shopId ordering is applied
-  /// server-side after pull sync completes; offline the replica's own item
-  /// order is used.
+  /// Reads from the local SQLite replica. When [shopId] is given, items are
+  /// re-sorted client-side to match that shop's learned purchase order
+  /// (`ordered_item_ids`, already synced locally alongside every other
+  /// change) — see `ReplicaRepository.applyShopOrder`.
   Future<Basket> getBasket(String id, {String? shopId}) async {
-    return await _replica.getBasket(id) ?? Basket(id: id, name: '', items: []);
+    return await _replica.getBasket(id, shopId: shopId) ??
+        Basket(id: id, name: '', items: []);
   }
 
   Future<String> createBasket(String name) async {

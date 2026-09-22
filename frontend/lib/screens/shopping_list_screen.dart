@@ -163,11 +163,24 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
     try {
       final loadedBaskets = await _apiService.listBaskets();
+      // The selected basket may have been deleted on another device since
+      // the last load — if so, fall back the same way a local delete does
+      // (_confirmDeleteBasket) instead of silently showing a stale, blank
+      // basket for an id that no longer resolves to anything.
+      final selectedBasketGone =
+          currentBasketId.isNotEmpty &&
+          !loadedBaskets.any((b) => b.id == currentBasketId);
       setState(() {
         baskets = loadedBaskets;
         isLoadingBaskets = false;
-        if (baskets.isNotEmpty && currentBasketId.isEmpty) {
+        if (baskets.isNotEmpty && (currentBasketId.isEmpty || selectedBasketGone)) {
           currentBasketId = baskets.first.id;
+          consumedItems.clear();
+        } else if (selectedBasketGone) {
+          currentBasketId = '';
+          basket = null;
+          isLoading = false;
+          consumedItems.clear();
         }
       });
       if (currentBasketId.isNotEmpty) await _loadData();
@@ -185,11 +198,22 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
     try {
       final loadedShops = await _apiService.listShops();
+      // The selected shop may have been deleted on another device since the
+      // last load — if so, fall back the same way a local delete does
+      // (_confirmDeleteShop) instead of leaving a stale, now-invalid
+      // currentShopId wired up internally (it would just get silently
+      // rejected as shop_not_found the next time it's used to consume an
+      // item, instead of the friendly "select a shop" prompt).
+      final selectedShopGone =
+          currentShopId.isNotEmpty &&
+          !loadedShops.any((s) => s.id == currentShopId);
       setState(() {
         shops = loadedShops;
         isLoadingShops = false;
-        if (shops.isNotEmpty && currentShopId.isEmpty) {
+        if (shops.isNotEmpty && (currentShopId.isEmpty || selectedShopGone)) {
           currentShopId = shops.first.id;
+        } else if (selectedShopGone) {
+          currentShopId = '';
         }
       });
     } on UnauthorizedException {
@@ -415,6 +439,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     Navigator.of(context).pop();
     if (shopMeta.id != currentShopId) {
       setState(() => currentShopId = shopMeta.id);
+      _loadData();
     }
   }
 
