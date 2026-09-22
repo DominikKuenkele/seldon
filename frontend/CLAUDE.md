@@ -4,6 +4,21 @@ Offline-first: SQLite (`sqflite`) is the source of truth on-device. The backend 
 ever reached through the sync protocol described in `backend/CLAUDE.md`, plus a couple of
 online-only reads (`GET /items/search`, `DELETE /items/{id}`).
 
+## Platforms
+
+Android, iOS, and Web all run the exact same code — there is no platform-conditional
+logic anywhere in `lib/` except one spot: `sqflite` (the on-device SQLite package
+everything above is built on) has no web implementation at all, so
+`DatabaseService._initDatabase()` (`lib/services/database.dart`) checks `kIsWeb` and
+swaps in `sqflite_common_ffi_web`'s WASM/IndexedDB-backed `databaseFactory` instead of
+the native one. Every other service (`ReplicaRepository`, `LocalCommandRepository`,
+`SyncService`) only ever touches the backend-agnostic `Database`/`Transaction`/`Batch`
+API, so they need no awareness of which backend is active. One-time setup before `task
+fe:web:up` will work: `task fe:gen-proto` (see below) plus `task fe:web:setup-sqlite`,
+which generates `web/sqlite3.wasm` and `web/sqflite_sw.js` — gitignored (large downloaded
+binaries, not hand-authored source); only needs re-running, with `--force`, if
+`sqflite_common_ffi_web`'s version changes.
+
 ## Generated protobuf bindings
 
 Unlike the backend (`build.rs` regenerates its Rust bindings from

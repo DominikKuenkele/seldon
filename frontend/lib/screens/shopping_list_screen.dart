@@ -173,7 +173,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       setState(() {
         baskets = loadedBaskets;
         isLoadingBaskets = false;
-        if (baskets.isNotEmpty && (currentBasketId.isEmpty || selectedBasketGone)) {
+        if (baskets.isNotEmpty &&
+            (currentBasketId.isEmpty || selectedBasketGone)) {
           currentBasketId = baskets.first.id;
           consumedItems.clear();
         } else if (selectedBasketGone) {
@@ -280,7 +281,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     if (currentShopId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Create or select a shop before marking items as bought'),
+          content: Text(
+            'Create or select a shop before marking items as bought',
+          ),
         ),
       );
       return;
@@ -620,6 +623,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
+      constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
       builder: (context) {
         if (type == 'basket') {
           return SelectionSheet<BasketMetadata>(
@@ -662,9 +666,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       pageBuilder: (context, animation, secondaryAnimation) {
         return Align(
           alignment: Alignment.topCenter,
-          child: Material(
-            color: Colors.transparent,
-            child: _buildSettingsSheet(animation),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppConstants.maxContentWidth,
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: _buildSettingsSheet(animation),
+            ),
           ),
         );
       },
@@ -729,6 +738,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   Widget _buildSearchResults() {
+    return TextFieldTapRegion(child: _buildSearchResultsContent());
+  }
+
+  Widget _buildSearchResultsContent() {
     return Container(
       constraints: const BoxConstraints(maxHeight: 300),
       decoration: BoxDecoration(
@@ -762,7 +775,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
                 child: const Icon(Icons.delete, color: Colors.red, size: 24),
               ),
               child: InkWell(
-                onTap: () => _handleItemSelection(item.name),
+                onTapDown: (_) => _handleItemSelection(item.name),
                 child: Column(
                   children: [
                     Container(

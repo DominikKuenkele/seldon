@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 /// Central database service managing both cache and operations queue
 class DatabaseService {
@@ -17,8 +18,17 @@ class DatabaseService {
   }
 
   Future<Database> _initDatabase() async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, 'shopping_app.db');
+    String path;
+    if (kIsWeb) {
+      // No native filesystem to resolve a path against, and no plugin
+      // registered for the default sqflite factory on web — swap in the
+      // WASM/IndexedDB-backed factory before opening anything.
+      databaseFactory = databaseFactoryFfiWeb;
+      path = 'shopping_app.db';
+    } else {
+      final dbPath = await getDatabasesPath();
+      path = join(dbPath, 'shopping_app.db');
+    }
 
     return await openDatabase(
       path,

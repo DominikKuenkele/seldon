@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'constants/app_constants.dart';
+import 'constants/app_styles.dart';
 import 'screens/auth_screen.dart';
 import 'screens/shopping_list_screen.dart';
 import 'services/auth_service.dart';
@@ -52,6 +54,20 @@ class MainApp extends StatelessWidget {
           elevation: 0,
         ),
       ),
+      builder: (context, child) {
+        if (child == null) return const SizedBox.shrink();
+        return ColoredBox(
+          color: AppStyles.lightGray,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppConstants.maxContentWidth,
+              ),
+              child: child,
+            ),
+          ),
+        );
+      },
       routes: {
         '/': (context) => const AuthChecker(),
         '/auth': (context) => const AuthScreen(),

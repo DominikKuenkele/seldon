@@ -12,6 +12,16 @@ tasks:
     cmds:
       - pkill -f "flutter run" || true
 
+  web:setup-sqlite:
+    desc: >
+      One-time (re-)generation of web/sqlite3.wasm and web/sqflite_sw.js,
+      needed because sqflite itself has no web implementation — database.dart
+      swaps in sqflite_common_ffi_web's WASM/IndexedDB-backed factory when
+      running on web. Re-run (with --force) only if sqflite_common_ffi_web's
+      version changes.
+    cmds:
+      - dart run sqflite_common_ffi_web:setup
+
   web:up:
     desc: Fetch dependencies and run the Flutter app in a web dev server
     cmds:
