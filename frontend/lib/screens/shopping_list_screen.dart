@@ -65,9 +65,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   void _setupSyncListener() {
-    print('[ShoppingListScreen] Setting up data refresh listener...');
+    debugPrint('[ShoppingListScreen] Setting up data refresh listener...');
     _dataRefreshSubscription = _syncService.dataRefreshStream.listen((_) {
-      print('[ShoppingListScreen] Cache updated by sync — refreshing UI');
+      debugPrint('[ShoppingListScreen] Cache updated by sync — refreshing UI');
       if (mounted) {
         _loadBaskets();
         _loadShops();

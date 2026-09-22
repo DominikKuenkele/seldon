@@ -1,11 +1,12 @@
-import 'dart:math';
-
 // ignore: depend_on_referenced_packages
 import 'package:fixnum/fixnum.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
 
 import '../generated/shopping_sync.pb.dart';
 import 'database.dart';
+
+const _uuid = Uuid();
 
 /// Builds and enqueues outbox commands, applying the same optimistic mutation
 /// to the replica tables.
@@ -23,9 +24,9 @@ class LocalCommandRepository {
   final DatabaseService _database;
 
   Future<String> createBasket(String name, {required String deviceId}) async {
-    final basketId = _uuid();
+    final basketId = _uuid.v4();
     final command = CommandEnvelope(
-      commandId: _uuid(),
+      commandId: _uuid.v4(),
       deviceId: deviceId,
       clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
       createBasket: CreateBasket(basketId: basketId, name: name.trim()),
@@ -49,12 +50,12 @@ class LocalCommandRepository {
     required String name,
     required String deviceId,
   }) async {
-    final basketItemId = _uuid();
+    final basketItemId = _uuid.v4();
     final db = await _database.database;
     await db.transaction((transaction) async {
       final expectedVersion = await _bumpBasketVersion(transaction, basketId);
       final command = CommandEnvelope(
-        commandId: _uuid(),
+        commandId: _uuid.v4(),
         deviceId: deviceId,
         clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
         addBasketItem: AddBasketItem(
@@ -93,7 +94,7 @@ class LocalCommandRepository {
     await db.transaction((transaction) async {
       final expectedVersion = await _bumpBasketVersion(transaction, basketId);
       final command = CommandEnvelope(
-        commandId: _uuid(),
+        commandId: _uuid.v4(),
         deviceId: deviceId,
         clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
         removeBasketItem: RemoveBasketItem(
@@ -121,7 +122,7 @@ class LocalCommandRepository {
     await db.transaction((transaction) async {
       final expectedVersion = await _bumpBasketVersion(transaction, basketId);
       final command = CommandEnvelope(
-        commandId: _uuid(),
+        commandId: _uuid.v4(),
         deviceId: deviceId,
         clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
         consumeBasketItem: ConsumeBasketItem(
@@ -148,7 +149,7 @@ class LocalCommandRepository {
     await db.transaction((transaction) async {
       final expectedVersion = await _readBasketVersion(transaction, basketId);
       final command = CommandEnvelope(
-        commandId: _uuid(),
+        commandId: _uuid.v4(),
         deviceId: deviceId,
         clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
         deleteBasket: DeleteBasket(
@@ -167,9 +168,9 @@ class LocalCommandRepository {
   }
 
   Future<String> createShop(String name, {required String deviceId}) async {
-    final shopId = _uuid();
+    final shopId = _uuid.v4();
     final command = CommandEnvelope(
-      commandId: _uuid(),
+      commandId: _uuid.v4(),
       deviceId: deviceId,
       clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
       createShop: CreateShop(shopId: shopId, name: name.trim()),
@@ -197,7 +198,7 @@ class LocalCommandRepository {
     await db.transaction((transaction) async {
       final expectedVersion = await _readShopVersion(transaction, shopId);
       final command = CommandEnvelope(
-        commandId: _uuid(),
+        commandId: _uuid.v4(),
         deviceId: deviceId,
         clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
         deleteShop: DeleteShop(
@@ -265,16 +266,5 @@ class LocalCommandRepository {
       'state': 'pending',
       'created_at': DateTime.now().millisecondsSinceEpoch,
     });
-  }
-
-  String _uuid() {
-    final random = Random.secure();
-    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    final hex = bytes
-        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-        .join();
-    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 }

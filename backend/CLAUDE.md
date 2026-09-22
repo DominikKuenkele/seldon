@@ -14,6 +14,15 @@ JSON/REST endpoints are auth (`/auth/*`) and item search (`/items/*`).
   concurrency; a mismatch is rejected as `version_conflict`, never merged.
 - Idempotency: `processed_commands (user_id, command_id)` dedupes retried commands and
   replays the stored outcome — see `Handler::execute` in `domain/command.rs`.
+- Every command transaction opens by taking `pg_advisory_xact_lock(hashtextextended(user_id::text, 0))`,
+  serializing one user's commands across however many devices they run for the lifetime
+  of the transaction. Without it, two concurrent commands from the same user could both
+  read the same `expected_version` before either commits (both getting accepted instead
+  of the second being rejected as `version_conflict`), and their `sync_changes` rows
+  (cursor is allocated at INSERT time, not commit time) could commit out of order,
+  permanently skipping one from a client that already advanced past the higher cursor.
+  Scoped per-user rather than global since `pull_changes` only ever orders/filters
+  within one `user_id`.
 - Every accepted mutation increments the entity's `version`, rebuilds a full JSON
   snapshot, and appends a row to `sync_changes`, keyed by a global per-user cursor (not a
   timestamp — avoids clock-skew/tie problems). Clients pull with `after_cursor` and
@@ -50,12 +59,20 @@ hashing is needed for two devices to converge on the same item.
 ## basket_items lifecycle
 
 Soft-deleted via `removed_at`, never hard-deleted. Re-adding an item that was previously
-removed/consumed **reactivates** the existing row (same id) instead of inserting a new
-one, so `consumption_history` (and future graph edges) stay keyed on one stable
-`basket_item_id` per (basket, item) slot rather than fragmenting across a new id every
-cycle. Uniqueness is a partial index —
+removed/consumed **reactivates** the existing row instead of inserting a new one, so
+`consumption_history` (and future graph edges) stay keyed on one stable `basket_item_id`
+per (basket, item) slot rather than fragmenting across a new id every cycle. The
+reactivated row adopts the *client's* freshly-generated `basket_item_id` (the id in the
+`AddBasketItem` command), not the old row's id — `consumption_history.basket_item_id`
+has an `ON UPDATE CASCADE` foreign key (migration `0002`) specifically so this id change
+propagates instead of being blocked. This keeps the client and server always in
+agreement on the id of an item the client just optimistically added; the client has no
+other way to learn a server-assigned id until a full `pull_changes` snapshot. `added_at`
+is also reset on reactivation, so the item re-sorts to the end like a genuine fresh add
+instead of resurrecting its original position. Uniqueness is a partial index —
 `(basket_id, item_id) WHERE removed_at IS NULL` — only one *active* row per item per
-basket; history can pile up underneath it.
+basket; history can pile up underneath it. A second partial index on the opposite
+predicate (`WHERE removed_at IS NOT NULL`) backs the reactivation lookup itself.
 
 ## Ordering feature
 

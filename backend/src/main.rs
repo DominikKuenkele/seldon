@@ -1,5 +1,5 @@
 use clap::Parser;
-use shopping::{config::config::Config, di::DIContainer, webserver};
+use shopping::{config::Config, di::DIContainer, webserver};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[derive(Parser, Debug)]
@@ -24,7 +24,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn init_tracing(
-    log_config: &shopping::config::config::Tracing,
+    log_config: &shopping::config::Tracing,
 ) -> Result<(), Box<dyn std::error::Error>> {
     // tower_http request/response tracing is always emitted at debug,
     // independent of the app's configured log level.
@@ -56,7 +56,7 @@ fn init_tracing(
                 )
                 .init();
         }
-        "pretty" | _ => {
+        _ => {
             tracing_subscriber::registry()
                 .with(env_filter)
                 .with(fmt_layer.pretty())

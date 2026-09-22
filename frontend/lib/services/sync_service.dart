@@ -5,12 +5,15 @@ import 'dart:convert';
 import 'package:fixnum/fixnum.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
 
 import '../constants/app_constants.dart';
 import '../generated/shopping_sync.pb.dart';
 import 'auth_service.dart';
 import 'connectivity_service.dart';
 import 'database.dart';
+
+const _uuid = Uuid();
 
 /// A command the server refused to apply (e.g. a stale `expected_version`
 /// because another device changed the entity first, or a validation error).
@@ -42,6 +45,7 @@ class SyncService {
   static const int _pullBatchSize = 500;
   static const Duration _baseBackoff = Duration(seconds: 5);
   static const Duration _maxBackoff = Duration(minutes: 5);
+  static const int _maxRebaseRetries = 5;
 
   final String baseUrl = AppConstants.apiBaseUrl;
   final DatabaseService _database = DatabaseService();
@@ -49,6 +53,7 @@ class SyncService {
   final AuthService _authService = AuthService();
 
   bool _isSyncing = false;
+  bool _syncAgainRequested = false;
   int _consecutiveFailures = 0;
   DateTime? _nextRetryAt;
   StreamSubscription<bool>? _connectivitySubscription;
@@ -99,19 +104,33 @@ class SyncService {
   /// queued command; a no-op while offline, already syncing, or backing off
   /// after repeated failures (unless [force] is set).
   Future<bool> sync({bool force = false}) async {
-    if (_isSyncing) return false;
-    if (!_connectivity.isOnline) return false;
-    final nextRetryAt = _nextRetryAt;
-    if (!force && nextRetryAt != null && DateTime.now().isBefore(nextRetryAt)) {
+    if (_isSyncing) {
+      // A mutation raced an in-flight sync: that sync's pull may already be
+      // building its snapshot without this new local change, so it can't be
+      // relied on to carry it. Coalesce into one more run right after the
+      // current one finishes, instead of silently dropping this request.
+      _syncAgainRequested = true;
       return false;
     }
-
-    final sessionId = await _authService.getSessionId();
-    if (sessionId == null) return false;
-
+    // Claimed synchronously, with no `await` between the check above and
+    // this assignment — otherwise two calls arriving close together (e.g.
+    // the periodic timer and a post-mutation call) could both observe
+    // `_isSyncing == false` during the first `await` below and both end up
+    // running `_pushLoop`/`_pull` at the same time.
     _isSyncing = true;
-    _notifySyncStatus();
     try {
+      if (!_connectivity.isOnline) return false;
+      final nextRetryAt = _nextRetryAt;
+      if (!force &&
+          nextRetryAt != null &&
+          DateTime.now().isBefore(nextRetryAt)) {
+        return false;
+      }
+
+      final sessionId = await _authService.getSessionId();
+      if (sessionId == null) return false;
+
+      _notifySyncStatus();
       final pushed = await _push(sessionId);
       final succeeded = pushed && await _pull(sessionId);
       _recordAttemptResult(succeeded);
@@ -119,6 +138,10 @@ class SyncService {
     } finally {
       _isSyncing = false;
       _notifySyncStatus();
+      if (_syncAgainRequested) {
+        _syncAgainRequested = false;
+        unawaited(sync());
+      }
     }
   }
 
@@ -245,6 +268,15 @@ class SyncService {
   /// endpoint, so the simplest correct fix is to drop the local replica
   /// cache entirely and rebuild it from cursor 0 — the change log always
   /// contains full snapshots, so this reconstructs authoritative state.
+  ///
+  /// A `version_conflict` on one queued command also drags down every
+  /// command queued after it for the same basket/shop, since each one's
+  /// `expected_version` was chained off the previous command's assumed
+  /// (never actually applied) bump — not because those later commands are
+  /// themselves in genuine conflict. Once the replica reflects authoritative
+  /// state again, `_rebaseVersionConflicts` rebuilds those specific
+  /// commands against it and requeues them, so a real user action isn't
+  /// silently lost just because it happened to be queued behind one.
   Future<void> _reconcileRejections(
     String sessionId,
     List<SyncRejection> rejections,
@@ -263,6 +295,326 @@ class SyncService {
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
     await _pull(sessionId);
+    if (await _rebaseVersionConflicts(db)) {
+      // Rebased commands are back in the outbox as 'pending'; coalesce
+      // into one more sync pass right after this one finishes.
+      _syncAgainRequested = true;
+    }
+  }
+
+  /// Rebuilds and requeues outbox commands that were rejected with
+  /// `version_conflict` against the just-reconciled, authoritative local
+  /// state. Only `version_conflict` is retried this way — every other
+  /// rejection code (validation errors, not-found, etc.) is a genuine,
+  /// non-transient problem that rebuilding the command can't fix, and
+  /// retrying it would just loop. Capped by `retry_count` (already tracked
+  /// per outbox row) so a sustained edit war between devices can't retry
+  /// forever. Returns whether anything was requeued.
+  Future<bool> _rebaseVersionConflicts(Database db) async {
+    final rows = await db.query(
+      'outbox_commands',
+      where: "state = 'rejected' AND rejection_code = 'version_conflict' "
+          'AND retry_count < ?',
+      whereArgs: [_maxRebaseRetries],
+      orderBy: 'sequence ASC',
+    );
+    if (rows.isEmpty) return false;
+
+    var rebasedAny = false;
+    await db.transaction((transaction) async {
+      for (final row in rows) {
+        final original = CommandEnvelope.fromBuffer(
+          row['command'] as List<int>,
+        );
+        final outcome = await _rebuildForRetry(transaction, original);
+        final rebuilt = outcome.rebuilt;
+        if (rebuilt != null) {
+          await transaction.update(
+            'outbox_commands',
+            {
+              'command_id': rebuilt.commandId,
+              'command': rebuilt.writeToBuffer(),
+              'state': 'pending',
+              'rejection_code': null,
+              'rejection_message': null,
+              'retry_count': (row['retry_count'] as int) + 1,
+            },
+            where: 'sequence = ?',
+            whereArgs: [row['sequence']],
+          );
+          rebasedAny = true;
+        } else if (outcome.satisfied) {
+          // The reconciled snapshot already reflects what this command was
+          // trying to achieve (e.g. another device already removed/deleted
+          // the same target) — nothing left to retry.
+          await transaction.update(
+            'outbox_commands',
+            {'state': 'acknowledged'},
+            where: 'sequence = ?',
+            whereArgs: [row['sequence']],
+          );
+        }
+        // Otherwise abandoned (e.g. the basket/shop itself is gone): leave
+        // the row as its original terminal 'rejected' state.
+      }
+    });
+    return rebasedAny;
+  }
+
+  Future<_RetryOutcome> _rebuildForRetry(
+    Transaction transaction,
+    CommandEnvelope original,
+  ) {
+    switch (original.whichCommand()) {
+      case CommandEnvelope_Command.addBasketItem:
+        return _rebuildAddBasketItem(transaction, original);
+      case CommandEnvelope_Command.removeBasketItem:
+        return _rebuildRemoveBasketItem(transaction, original);
+      case CommandEnvelope_Command.consumeBasketItem:
+        return _rebuildConsumeBasketItem(transaction, original);
+      case CommandEnvelope_Command.deleteBasket:
+        return _rebuildDeleteBasket(transaction, original);
+      case CommandEnvelope_Command.deleteShop:
+        return _rebuildDeleteShop(transaction, original);
+      case CommandEnvelope_Command.createBasket:
+      case CommandEnvelope_Command.createShop:
+      case CommandEnvelope_Command.notSet:
+        // CreateBasket/CreateShop carry no expected_version and so never
+        // get version_conflict in the first place.
+        return Future.value(const _RetryOutcome.abandoned());
+    }
+  }
+
+  Future<_RetryOutcome> _rebuildAddBasketItem(
+    Transaction transaction,
+    CommandEnvelope original,
+  ) async {
+    final add = original.addBasketItem;
+    final basketRows = await transaction.query(
+      'baskets',
+      columns: ['version'],
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [add.basketId],
+    );
+    if (basketRows.isEmpty) return const _RetryOutcome.abandoned();
+
+    final existing = await transaction.query(
+      'basket_items',
+      where: 'id = ?',
+      whereArgs: [add.basketItemId],
+    );
+    if (existing.isEmpty) {
+      final nextOrder =
+          Sqflite.firstIntValue(
+            await transaction.rawQuery(
+              'SELECT COALESCE(MAX(display_order), -1) + 1 FROM basket_items WHERE basket_id = ?',
+              [add.basketId],
+            ),
+          ) ??
+          0;
+      await transaction.insert('basket_items', {
+        'id': add.basketItemId,
+        'basket_id': add.basketId,
+        'canonical_item_id': '',
+        'name': add.itemName,
+        'display_order': nextOrder,
+      });
+    }
+    final expectedVersion = basketRows.first['version'] as int;
+    await transaction.update(
+      'baskets',
+      {
+        'version': expectedVersion + 1,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: [add.basketId],
+    );
+    return _RetryOutcome.rebuilt(
+      CommandEnvelope(
+        commandId: _uuid.v4(),
+        deviceId: original.deviceId,
+        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+        addBasketItem: AddBasketItem(
+          basketId: add.basketId,
+          basketItemId: add.basketItemId,
+          itemName: add.itemName,
+          expectedBasketVersion: Int64(expectedVersion),
+        ),
+      ),
+    );
+  }
+
+  Future<_RetryOutcome> _rebuildRemoveBasketItem(
+    Transaction transaction,
+    CommandEnvelope original,
+  ) async {
+    final remove = original.removeBasketItem;
+    final basketRows = await transaction.query(
+      'baskets',
+      columns: ['version'],
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [remove.basketId],
+    );
+    if (basketRows.isEmpty) return const _RetryOutcome.abandoned();
+
+    final itemRows = await transaction.query(
+      'basket_items',
+      where: 'id = ? AND basket_id = ?',
+      whereArgs: [remove.basketItemId, remove.basketId],
+    );
+    if (itemRows.isEmpty) return const _RetryOutcome.satisfied();
+
+    await transaction.delete(
+      'basket_items',
+      where: 'id = ? AND basket_id = ?',
+      whereArgs: [remove.basketItemId, remove.basketId],
+    );
+    final expectedVersion = basketRows.first['version'] as int;
+    await transaction.update(
+      'baskets',
+      {
+        'version': expectedVersion + 1,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: [remove.basketId],
+    );
+    return _RetryOutcome.rebuilt(
+      CommandEnvelope(
+        commandId: _uuid.v4(),
+        deviceId: original.deviceId,
+        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+        removeBasketItem: RemoveBasketItem(
+          basketId: remove.basketId,
+          basketItemId: remove.basketItemId,
+          expectedBasketVersion: Int64(expectedVersion),
+        ),
+      ),
+    );
+  }
+
+  Future<_RetryOutcome> _rebuildConsumeBasketItem(
+    Transaction transaction,
+    CommandEnvelope original,
+  ) async {
+    final consume = original.consumeBasketItem;
+    final basketRows = await transaction.query(
+      'baskets',
+      columns: ['version'],
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [consume.basketId],
+    );
+    if (basketRows.isEmpty) return const _RetryOutcome.abandoned();
+
+    final shopRows = await transaction.query(
+      'shops',
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [consume.shopId],
+    );
+    if (shopRows.isEmpty) return const _RetryOutcome.abandoned();
+
+    final itemRows = await transaction.query(
+      'basket_items',
+      where: 'id = ? AND basket_id = ?',
+      whereArgs: [consume.basketItemId, consume.basketId],
+    );
+    if (itemRows.isEmpty) return const _RetryOutcome.satisfied();
+
+    await transaction.delete(
+      'basket_items',
+      where: 'id = ? AND basket_id = ?',
+      whereArgs: [consume.basketItemId, consume.basketId],
+    );
+    final expectedVersion = basketRows.first['version'] as int;
+    await transaction.update(
+      'baskets',
+      {
+        'version': expectedVersion + 1,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: [consume.basketId],
+    );
+    return _RetryOutcome.rebuilt(
+      CommandEnvelope(
+        commandId: _uuid.v4(),
+        deviceId: original.deviceId,
+        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+        consumeBasketItem: ConsumeBasketItem(
+          basketId: consume.basketId,
+          basketItemId: consume.basketItemId,
+          shopId: consume.shopId,
+          expectedBasketVersion: Int64(expectedVersion),
+        ),
+      ),
+    );
+  }
+
+  Future<_RetryOutcome> _rebuildDeleteBasket(
+    Transaction transaction,
+    CommandEnvelope original,
+  ) async {
+    final delete = original.deleteBasket;
+    final basketRows = await transaction.query(
+      'baskets',
+      columns: ['version'],
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [delete.basketId],
+    );
+    if (basketRows.isEmpty) return const _RetryOutcome.satisfied();
+
+    await transaction.update(
+      'baskets',
+      {'deleted_at': DateTime.now().millisecondsSinceEpoch},
+      where: 'id = ?',
+      whereArgs: [delete.basketId],
+    );
+    final expectedVersion = basketRows.first['version'] as int;
+    return _RetryOutcome.rebuilt(
+      CommandEnvelope(
+        commandId: _uuid.v4(),
+        deviceId: original.deviceId,
+        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+        deleteBasket: DeleteBasket(
+          basketId: delete.basketId,
+          expectedVersion: Int64(expectedVersion),
+        ),
+      ),
+    );
+  }
+
+  Future<_RetryOutcome> _rebuildDeleteShop(
+    Transaction transaction,
+    CommandEnvelope original,
+  ) async {
+    final delete = original.deleteShop;
+    final shopRows = await transaction.query(
+      'shops',
+      columns: ['version'],
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [delete.shopId],
+    );
+    if (shopRows.isEmpty) return const _RetryOutcome.satisfied();
+
+    await transaction.update(
+      'shops',
+      {'deleted_at': DateTime.now().millisecondsSinceEpoch},
+      where: 'id = ?',
+      whereArgs: [delete.shopId],
+    );
+    final expectedVersion = shopRows.first['version'] as int;
+    return _RetryOutcome.rebuilt(
+      CommandEnvelope(
+        commandId: _uuid.v4(),
+        deviceId: original.deviceId,
+        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+        deleteShop: DeleteShop(
+          shopId: delete.shopId,
+          expectedVersion: Int64(expectedVersion),
+        ),
+      ),
+    );
   }
 
   Future<void> _revertInFlight(Database db) async {
@@ -443,6 +795,20 @@ class SyncService {
     _rejectionController.close();
     _authenticationFailureController.close();
   }
+}
+
+/// Outcome of rebuilding a rejected command against reconciled local state:
+/// either a corrected [CommandEnvelope] to requeue, confirmation that the
+/// command's goal is already satisfied, or that retrying it makes no sense.
+class _RetryOutcome {
+  const _RetryOutcome.rebuilt(CommandEnvelope envelope)
+    : rebuilt = envelope,
+      satisfied = false;
+  const _RetryOutcome.satisfied() : rebuilt = null, satisfied = true;
+  const _RetryOutcome.abandoned() : rebuilt = null, satisfied = false;
+
+  final CommandEnvelope? rebuilt;
+  final bool satisfied;
 }
 
 class SyncStatus {

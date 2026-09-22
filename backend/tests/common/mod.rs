@@ -23,7 +23,7 @@ pub async fn setup() -> (PgPool, Uuid) {
     let database_url = std::env::var("TEST_DATABASE_URL")
         .unwrap_or_else(|_| DEFAULT_TEST_DATABASE_URL.to_string());
 
-    let pool = shopping::libs::postgres::connect(&shopping::config::config::Postgres {
+    let pool = shopping::libs::postgres::connect(&shopping::config::Postgres {
         database_url,
         max_connections: 5,
     })

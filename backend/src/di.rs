@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::{config::config::Config, domain, libs::postgres};
+use crate::{config::Config, domain, libs::postgres};
 
 pub struct DIContainer {
     pub config: Arc<Config>,

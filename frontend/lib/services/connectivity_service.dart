@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
 
 class ConnectivityService {
   static final ConnectivityService _instance = ConnectivityService._internal();
@@ -16,27 +17,27 @@ class ConnectivityService {
 
   Stream<bool> get onlineStatusStream => _onlineStatusController.stream;
   bool get isOnline {
-    print(
+    debugPrint(
       '[ConnectivityService] isOnline getter called, returning: $_isOnline',
     );
     return _isOnline;
   }
 
   Future<void> initialize() async {
-    print('[ConnectivityService] Initializing...');
+    debugPrint('[ConnectivityService] Initializing...');
     // Check initial connectivity and wait for result
     final result = await _connectivity.checkConnectivity();
-    print('[ConnectivityService] Initial connectivity: $result');
+    debugPrint('[ConnectivityService] Initial connectivity: $result');
     _updateOnlineStatus(result);
-    print('[ConnectivityService] isOnline = $_isOnline');
+    debugPrint('[ConnectivityService] isOnline = $_isOnline');
 
     // Listen for connectivity changes
     _connectivitySubscription = _connectivity.onConnectivityChanged.listen((
       List<ConnectivityResult> result,
     ) {
-      print('[ConnectivityService] Connectivity changed: $result');
+      debugPrint('[ConnectivityService] Connectivity changed: $result');
       _updateOnlineStatus(result);
-      print('[ConnectivityService] isOnline = $_isOnline');
+      debugPrint('[ConnectivityService] isOnline = $_isOnline');
     });
   }
 
@@ -49,22 +50,22 @@ class ConnectivityService {
         results.isNotEmpty &&
         results.any((result) => result != ConnectivityResult.none);
 
-    print('[ConnectivityService] _updateOnlineStatus:');
-    print('  results: $results');
-    print('  wasOnline: $wasOnline');
-    print('  newOnlineStatus: $newOnlineStatus');
-    print('  hasListener: ${_onlineStatusController.hasListener}');
+    debugPrint('[ConnectivityService] _updateOnlineStatus:');
+    debugPrint('  results: $results');
+    debugPrint('  wasOnline: $wasOnline');
+    debugPrint('  newOnlineStatus: $newOnlineStatus');
+    debugPrint('  hasListener: ${_onlineStatusController.hasListener}');
 
     _isOnline = newOnlineStatus;
 
     // Notify listeners on status change
     if (wasOnline != _isOnline) {
-      print(
+      debugPrint(
         '[ConnectivityService] *** STATUS CHANGED *** Notifying listeners: $_isOnline',
       );
       _onlineStatusController.add(_isOnline);
     } else {
-      print('[ConnectivityService] No status change, not notifying');
+      debugPrint('[ConnectivityService] No status change, not notifying');
     }
   }
 
@@ -75,9 +76,9 @@ class ConnectivityService {
 
   /// Manually refresh connectivity status (useful for testing)
   Future<void> forceCheck() async {
-    print('[ConnectivityService] Force checking connectivity...');
+    debugPrint('[ConnectivityService] Force checking connectivity...');
     final result = await _connectivity.checkConnectivity();
-    print('[ConnectivityService] Force check result: $result');
+    debugPrint('[ConnectivityService] Force check result: $result');
     _updateOnlineStatus(result);
   }
 }

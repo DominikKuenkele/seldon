@@ -17,6 +17,18 @@ pub struct Handler {
     pool: PgPool,
 }
 
+/// One row to append to `sync_changes`, bundled to keep `append_change`'s
+/// argument count down.
+struct ChangeRecord<'a> {
+    entity_type: &'a str,
+    entity_id: Uuid,
+    operation: &'a str,
+    version: i64,
+    snapshot: Value,
+}
+
+type SyncChangeRow = (i64, Uuid, String, Uuid, String, i64, Option<Json<Value>>);
+
 #[derive(Debug)]
 pub enum CommandError {
     InvalidEntityId,
@@ -54,6 +66,19 @@ impl Handler {
             }
         };
         let mut transaction = self.pool.begin().await?;
+
+        // Serializes all of one user's commands (across however many devices
+        // they run) for the lifetime of this transaction: without this, two
+        // concurrent commands can both read the same expected_version before
+        // either commits and both get applied, and their sync_changes rows
+        // (cursor is allocated at INSERT time, not commit time) can commit
+        // out of order, permanently skipping one from a client that already
+        // advanced past the higher cursor. Scoped per-user, not global,
+        // since pull_changes only ever orders/filters within one user_id.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
+            .bind(user_id)
+            .execute(&mut *transaction)
+            .await?;
 
         let claimed = sqlx::query(
             "INSERT INTO processed_commands (user_id, command_id, outcome) \
@@ -137,11 +162,13 @@ impl Handler {
                     transaction,
                     user_id,
                     command_id,
-                    "basket",
-                    basket_id,
-                    "upsert",
-                    1,
-                    json!({"id": basket_id, "name": command.name.trim(), "version": 1, "items": []}),
+                    ChangeRecord {
+                        entity_type: "basket",
+                        entity_id: basket_id,
+                        operation: "upsert",
+                        version: 1,
+                        snapshot: json!({"id": basket_id, "name": command.name.trim(), "version": 1, "items": []}),
+                    },
                 )
                 .await?;
                 accepted(envelope.command_id.clone())
@@ -149,7 +176,13 @@ impl Handler {
             Command::DeleteBasket(command) => {
                 let basket_id = parse_uuid(&command.basket_id)?;
                 match check_basket_version(transaction, basket_id, user_id).await? {
-                    None => {}
+                    None => {
+                        return Ok(rejected(
+                            envelope.command_id.clone(),
+                            "basket_not_found",
+                            "Basket does not exist",
+                        ));
+                    }
                     Some(current) if current != command.expected_version => {
                         return Ok(version_conflict(envelope.command_id.clone(), current));
                     }
@@ -166,11 +199,13 @@ impl Handler {
                             transaction,
                             user_id,
                             command_id,
-                            "basket",
-                            basket_id,
-                            "delete",
-                            version,
-                            Value::Null,
+                            ChangeRecord {
+                                entity_type: "basket",
+                                entity_id: basket_id,
+                                operation: "delete",
+                                version,
+                                snapshot: Value::Null,
+                            },
                         )
                         .await?;
                     }
@@ -189,11 +224,13 @@ impl Handler {
                     transaction,
                     user_id,
                     command_id,
-                    "shop",
-                    shop_id,
-                    "upsert",
-                    1,
-                    json!({"id": shop_id, "name": command.name.trim(), "version": 1, "ordered_canonical_item_ids": []}),
+                    ChangeRecord {
+                        entity_type: "shop",
+                        entity_id: shop_id,
+                        operation: "upsert",
+                        version: 1,
+                        snapshot: json!({"id": shop_id, "name": command.name.trim(), "version": 1, "ordered_canonical_item_ids": []}),
+                    },
                 )
                 .await?;
                 accepted(envelope.command_id.clone())
@@ -201,7 +238,13 @@ impl Handler {
             Command::DeleteShop(command) => {
                 let shop_id = parse_uuid(&command.shop_id)?;
                 match check_shop_version(transaction, shop_id, user_id).await? {
-                    None => {}
+                    None => {
+                        return Ok(rejected(
+                            envelope.command_id.clone(),
+                            "shop_not_found",
+                            "Shop does not exist",
+                        ));
+                    }
                     Some(current) if current != command.expected_version => {
                         return Ok(version_conflict(envelope.command_id.clone(), current));
                     }
@@ -218,11 +261,13 @@ impl Handler {
                             transaction,
                             user_id,
                             command_id,
-                            "shop",
-                            shop_id,
-                            "delete",
-                            version,
-                            Value::Null,
+                            ChangeRecord {
+                                entity_type: "shop",
+                                entity_id: shop_id,
+                                operation: "delete",
+                                version,
+                                snapshot: Value::Null,
+                            },
                         )
                         .await?;
                     }
@@ -267,13 +312,22 @@ impl Handler {
                 .await?;
 
                 // Re-adding a previously removed/consumed item should revive its
-                // existing row (keeping its id and consumption_history stable)
-                // rather than piling up a fresh duplicate row for the same item.
+                // existing row rather than piling up a fresh duplicate row for
+                // the same item. The row adopts the client's freshly-generated
+                // basket_item_id (via consumption_history's ON UPDATE CASCADE
+                // foreign key) so the client and server always agree on the
+                // id of the item it just optimistically added, instead of the
+                // client only discovering a server-assigned id via a later
+                // full pull_changes snapshot. added_at is reset so the
+                // reactivated item re-sorts to the end like a genuine fresh
+                // add instead of resurrecting its original position.
                 let reactivated = sqlx::query(
-                    "UPDATE basket_items SET removed_at = NULL, display_name = $1, updated_at = NOW() \
-                     WHERE basket_id = $2 AND item_id = $3 AND removed_at IS NOT NULL \
-                     AND EXISTS (SELECT 1 FROM baskets WHERE id = $2 AND owner_id = $4 AND deleted_at IS NULL)",
+                    "UPDATE basket_items SET id = $1, removed_at = NULL, display_name = $2, \
+                     added_at = NOW(), updated_at = NOW() \
+                     WHERE basket_id = $3 AND item_id = $4 AND removed_at IS NOT NULL \
+                     AND EXISTS (SELECT 1 FROM baskets WHERE id = $3 AND owner_id = $5 AND deleted_at IS NULL)",
                 )
+                .bind(basket_item_id)
                 .bind(display_name)
                 .bind(basket_id)
                 .bind(item_id)
@@ -313,11 +367,13 @@ impl Handler {
                     transaction,
                     user_id,
                     command_id,
-                    "basket",
-                    basket_id,
-                    "upsert",
-                    version,
-                    snapshot,
+                    ChangeRecord {
+                        entity_type: "basket",
+                        entity_id: basket_id,
+                        operation: "upsert",
+                        version,
+                        snapshot,
+                    },
                 )
                 .await?;
                 accepted(envelope.command_id.clone())
@@ -350,21 +406,28 @@ impl Handler {
                 .await?
                 .rows_affected()
                     == 1;
-                if removed {
-                    let version = increment_basket_version(transaction, basket_id, user_id).await?;
-                    let snapshot = basket_snapshot(transaction, basket_id).await?;
-                    self.append_change(
-                        transaction,
-                        user_id,
-                        command_id,
-                        "basket",
-                        basket_id,
-                        "upsert",
+                if !removed {
+                    return Ok(rejected(
+                        envelope.command_id.clone(),
+                        "basket_item_not_found",
+                        "Basket item does not exist or was already removed",
+                    ));
+                }
+                let version = increment_basket_version(transaction, basket_id, user_id).await?;
+                let snapshot = basket_snapshot(transaction, basket_id).await?;
+                self.append_change(
+                    transaction,
+                    user_id,
+                    command_id,
+                    ChangeRecord {
+                        entity_type: "basket",
+                        entity_id: basket_id,
+                        operation: "upsert",
                         version,
                         snapshot,
-                    )
-                    .await?;
-                }
+                    },
+                )
+                .await?;
                 accepted(envelope.command_id.clone())
             }
             Command::ConsumeBasketItem(command) => {
@@ -409,65 +472,72 @@ impl Handler {
                 .bind(user_id)
                 .fetch_optional(&mut **transaction)
                 .await?;
-                if let Some(item_id) = consumed {
-                    // Previous item consumed in this same basket, if any —
-                    // looked up before inserting this event's own history
-                    // row so it doesn't see itself.
-                    let previous_item_id: Option<Uuid> = sqlx::query_scalar(
-                        "SELECT bi.item_id FROM consumption_history ch \
-                         JOIN basket_items bi ON bi.id = ch.basket_item_id \
-                         WHERE ch.basket_id = $1 \
-                         ORDER BY ch.sequence DESC LIMIT 1",
-                    )
-                    .bind(basket_id)
-                    .fetch_optional(&mut **transaction)
-                    .await?;
+                let Some(item_id) = consumed else {
+                    return Ok(rejected(
+                        envelope.command_id.clone(),
+                        "basket_item_not_found",
+                        "Basket item does not exist or was already removed",
+                    ));
+                };
+                // Previous item consumed in this same basket, if any —
+                // looked up before inserting this event's own history
+                // row so it doesn't see itself.
+                let previous_item_id: Option<Uuid> = sqlx::query_scalar(
+                    "SELECT bi.item_id FROM consumption_history ch \
+                     JOIN basket_items bi ON bi.id = ch.basket_item_id \
+                     WHERE ch.basket_id = $1 \
+                     ORDER BY ch.sequence DESC LIMIT 1",
+                )
+                .bind(basket_id)
+                .fetch_optional(&mut **transaction)
+                .await?;
 
-                    sqlx::query(
-                        "INSERT INTO consumption_history (id, user_id, basket_id, basket_item_id, shop_id) \
-                         VALUES ($1, $2, $3, $4, $5)",
-                    )
-                    .bind(Uuid::new_v4())
-                    .bind(user_id)
-                    .bind(basket_id)
-                    .bind(basket_item_id)
-                    .bind(shop_id)
-                    .execute(&mut **transaction)
-                    .await?;
+                sqlx::query(
+                    "INSERT INTO consumption_history (id, user_id, basket_id, basket_item_id, shop_id) \
+                     VALUES ($1, $2, $3, $4, $5)",
+                )
+                .bind(Uuid::new_v4())
+                .bind(user_id)
+                .bind(basket_id)
+                .bind(basket_item_id)
+                .bind(shop_id)
+                .execute(&mut **transaction)
+                .await?;
 
-                    let version = increment_basket_version(transaction, basket_id, user_id).await?;
-                    let snapshot = basket_snapshot(transaction, basket_id).await?;
-                    self.append_change(
-                        transaction,
-                        user_id,
-                        command_id,
-                        "basket",
-                        basket_id,
-                        "upsert",
+                let version = increment_basket_version(transaction, basket_id, user_id).await?;
+                let snapshot = basket_snapshot(transaction, basket_id).await?;
+                self.append_change(
+                    transaction,
+                    user_id,
+                    command_id,
+                    ChangeRecord {
+                        entity_type: "basket",
+                        entity_id: basket_id,
+                        operation: "upsert",
                         version,
                         snapshot,
+                    },
+                )
+                .await?;
+
+                if let Some(previous_item_id) = previous_item_id
+                    && previous_item_id != item_id
+                {
+                    sqlx::query(
+                        "INSERT INTO shop_item_transitions (shop_id, from_item_id, to_item_id, weight) \
+                         VALUES ($1, $2, $3, 1) \
+                         ON CONFLICT (shop_id, from_item_id, to_item_id) \
+                         DO UPDATE SET weight = shop_item_transitions.weight + 1",
                     )
+                    .bind(shop_id)
+                    .bind(previous_item_id)
+                    .bind(item_id)
+                    .execute(&mut **transaction)
                     .await?;
-
-                    if let Some(previous_item_id) = previous_item_id
-                        && previous_item_id != item_id
-                    {
-                        sqlx::query(
-                            "INSERT INTO shop_item_transitions (shop_id, from_item_id, to_item_id, weight) \
-                             VALUES ($1, $2, $3, 1) \
-                             ON CONFLICT (shop_id, from_item_id, to_item_id) \
-                             DO UPDATE SET weight = shop_item_transitions.weight + 1",
-                        )
-                        .bind(shop_id)
-                        .bind(previous_item_id)
-                        .bind(item_id)
-                        .execute(&mut **transaction)
-                        .await?;
-                    }
-
-                    self.resolve_shop_order(transaction, user_id, command_id, shop_id, item_id)
-                        .await?;
                 }
+
+                self.resolve_shop_order(transaction, user_id, command_id, shop_id, item_id)
+                    .await?;
                 accepted(envelope.command_id.clone())
             }
         };
@@ -481,17 +551,16 @@ impl Handler {
         limit: u32,
     ) -> Result<PullChangesResponse, CommandError> {
         let limit = limit.clamp(1, 500) as i64;
-        let rows: Vec<(i64, Uuid, String, Uuid, String, i64, Option<Json<Value>>)> =
-            sqlx::query_as(
-                "SELECT cursor, command_id, entity_type, entity_id, operation, version, snapshot \
+        let rows: Vec<SyncChangeRow> = sqlx::query_as(
+            "SELECT cursor, command_id, entity_type, entity_id, operation, version, snapshot \
              FROM sync_changes WHERE user_id = $1 AND cursor > $2 \
              ORDER BY cursor LIMIT $3",
-            )
-            .bind(user_id)
-            .bind(after_cursor)
-            .bind(limit + 1)
-            .fetch_all(&self.pool)
-            .await?;
+        )
+        .bind(user_id)
+        .bind(after_cursor)
+        .bind(limit + 1)
+        .fetch_all(&self.pool)
+        .await?;
 
         let has_more = rows.len() as i64 > limit;
         let mut changes = Vec::new();
@@ -538,11 +607,7 @@ impl Handler {
         transaction: &mut Transaction<'_, Postgres>,
         user_id: Uuid,
         command_id: Uuid,
-        entity_type: &str,
-        entity_id: Uuid,
-        operation: &str,
-        version: i64,
-        snapshot: Value,
+        change: ChangeRecord<'_>,
     ) -> Result<(), sqlx::Error> {
         sqlx::query(
             "INSERT INTO sync_changes \
@@ -551,11 +616,11 @@ impl Handler {
         )
         .bind(user_id)
         .bind(command_id)
-        .bind(entity_type)
-        .bind(entity_id)
-        .bind(operation)
-        .bind(version)
-        .bind(Json(snapshot))
+        .bind(change.entity_type)
+        .bind(change.entity_id)
+        .bind(change.operation)
+        .bind(change.version)
+        .bind(Json(change.snapshot))
         .execute(&mut **transaction)
         .await?;
         Ok(())
@@ -591,7 +656,13 @@ impl Handler {
             nodes.insert(to_item_id);
             graph.entry(to_item_id).or_default().insert(from_item_id, weight);
         }
-        let nodes: Vec<Uuid> = nodes.into_iter().collect();
+        // Sorted for determinism: HashSet's iteration order depends on the
+        // process's randomly-seeded hasher, which would otherwise make the
+        // starting vector fed into graph::solve's fixed-seed shuffles (and
+        // therefore the resolved order) vary across server restarts even
+        // with byte-identical transition data.
+        let mut nodes: Vec<Uuid> = nodes.into_iter().collect();
+        nodes.sort();
 
         let order = graph::solve(&graph, &nodes);
 
@@ -616,11 +687,13 @@ impl Handler {
             transaction,
             user_id,
             command_id,
-            "shop",
-            shop_id,
-            "upsert",
-            version,
-            snapshot,
+            ChangeRecord {
+                entity_type: "shop",
+                entity_id: shop_id,
+                operation: "upsert",
+                version,
+                snapshot,
+            },
         )
         .await
     }

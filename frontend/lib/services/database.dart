@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -92,7 +93,7 @@ class DatabaseService {
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
-          print(
+          debugPrint(
             '[DatabaseService] Migrating to version 2: recreating basket_items',
           );
           await db.execute('DROP TABLE IF EXISTS basket_items');
@@ -112,7 +113,7 @@ class DatabaseService {
           );
         }
         if (oldVersion < 3) {
-          print(
+          debugPrint(
             '[DatabaseService] Migrating to version 3: adding sync metadata columns',
           );
           await db.execute(

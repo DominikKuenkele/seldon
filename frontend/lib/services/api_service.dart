@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../constants/app_constants.dart';
@@ -58,15 +59,15 @@ class ApiService {
       _checkAuthError(response);
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
-        print('[ApiService] searchItems: ${data.length} results for "$query"');
+        debugPrint('[ApiService] searchItems: ${data.length} results for "$query"');
         return data.map((item) => Item.fromJson(item)).toList();
       }
-      print(
+      debugPrint(
         '[ApiService] searchItems: status ${response.statusCode} for "$query"',
       );
       return [];
     } catch (e) {
-      print('[ApiService] searchItems error: $e');
+      debugPrint('[ApiService] searchItems error: $e');
       if (e is UnauthorizedException) rethrow;
       return [];
     }

@@ -1,6 +1,6 @@
 use sqlx::{PgPool, postgres::PgPoolOptions};
 
-use crate::config::config::Postgres;
+use crate::config::Postgres;
 
 pub async fn connect(config: &Postgres) -> Result<PgPool, sqlx::Error> {
     let pool = PgPoolOptions::new()

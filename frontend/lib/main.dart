@@ -9,11 +9,11 @@ import 'services/sync_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  print('[main] Starting app initialization...');
+  debugPrint('[main] Starting app initialization...');
 
   await SyncService().initialize();
 
-  print('[main] Sync service initialized, starting app...');
+  debugPrint('[main] Sync service initialized, starting app...');
 
   runApp(const MainApp());
 }

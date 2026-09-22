@@ -27,6 +27,25 @@ connectivity returns, and every 30s:
    recovery from any local/server drift.
 3. **Pull**: incremental, cursor-based (`sync_state.server_cursor`), applies snapshots
    transactionally.
+4. **Rebase-and-retry**: a `version_conflict` on one queued command also chain-fails
+   every command queued after it for the same basket/shop, since each one's
+   `expected_version` was built off the previous command's assumed (never actually
+   applied) local bump — not because those later commands are themselves in conflict.
+   `SyncService._rebaseVersionConflicts` rebuilds those specific outbox rows (a fresh
+   `expected_version` off the just-reconciled replica, a new `command_id` — required,
+   since `processed_commands` dedupes by `command_id` and would otherwise just replay
+   the old rejection forever) and requeues them as `pending`. Only `rejection_code ==
+   "version_conflict"` is retried this way; every other rejection is a genuine,
+   non-transient problem a rebase can't fix. Capped by the outbox's `retry_count`
+   column. If the rebuilt command's target already reflects the desired end state (e.g.
+   the item was already removed by another device), the row is marked `acknowledged`
+   instead of resubmitted; if the basket/shop itself is gone, it's left `rejected`.
+   Successful rebasing sets a "sync again" flag so the next queued sync pass (see
+   below) picks the re-armed commands up.
+5. A second mutation racing an in-flight `sync()` call doesn't just no-op: `sync()`
+   coalesces it into one more automatic pass right after the current one finishes, so
+   a change made mid-sync isn't left stranded in the outbox until the next periodic
+   tick.
 
 ## Item search/autocomplete
 
