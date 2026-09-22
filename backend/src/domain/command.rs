@@ -1,11 +1,16 @@
+use std::collections::{HashMap, HashSet};
+
 use serde_json::{Value, json};
 use sqlx::{PgPool, Postgres, Transaction, types::Json};
 use uuid::Uuid;
 
-use crate::entities::protocol::sync::{
-    BasketChange, BasketItemSnapshot, BasketSnapshot, ChangeEnvelope, CommandEnvelope,
-    CommandResult, PullChangesResponse, ShopChange, ShopSnapshot, change_envelope::Change,
-    command_envelope::Command,
+use crate::{
+    domain::graph,
+    entities::protocol::sync::{
+        BasketChange, BasketItemSnapshot, BasketSnapshot, ChangeEnvelope, CommandEnvelope,
+        CommandResult, PullChangesResponse, ShopChange, ShopSnapshot, change_envelope::Change,
+        command_envelope::Command,
+    },
 };
 
 pub struct Handler {
@@ -405,6 +410,19 @@ impl Handler {
                 .fetch_optional(&mut **transaction)
                 .await?;
                 if let Some(item_id) = consumed {
+                    // Previous item consumed in this same basket, if any —
+                    // looked up before inserting this event's own history
+                    // row so it doesn't see itself.
+                    let previous_item_id: Option<Uuid> = sqlx::query_scalar(
+                        "SELECT bi.item_id FROM consumption_history ch \
+                         JOIN basket_items bi ON bi.id = ch.basket_item_id \
+                         WHERE ch.basket_id = $1 \
+                         ORDER BY ch.sequence DESC LIMIT 1",
+                    )
+                    .bind(basket_id)
+                    .fetch_optional(&mut **transaction)
+                    .await?;
+
                     sqlx::query(
                         "INSERT INTO consumption_history (id, user_id, basket_id, basket_item_id, shop_id) \
                          VALUES ($1, $2, $3, $4, $5)",
@@ -416,6 +434,7 @@ impl Handler {
                     .bind(shop_id)
                     .execute(&mut **transaction)
                     .await?;
+
                     let version = increment_basket_version(transaction, basket_id, user_id).await?;
                     let snapshot = basket_snapshot(transaction, basket_id).await?;
                     self.append_change(
@@ -429,7 +448,25 @@ impl Handler {
                         snapshot,
                     )
                     .await?;
-                    let _ = item_id;
+
+                    if let Some(previous_item_id) = previous_item_id
+                        && previous_item_id != item_id
+                    {
+                        sqlx::query(
+                            "INSERT INTO shop_item_transitions (shop_id, from_item_id, to_item_id, weight) \
+                             VALUES ($1, $2, $3, 1) \
+                             ON CONFLICT (shop_id, from_item_id, to_item_id) \
+                             DO UPDATE SET weight = shop_item_transitions.weight + 1",
+                        )
+                        .bind(shop_id)
+                        .bind(previous_item_id)
+                        .bind(item_id)
+                        .execute(&mut **transaction)
+                        .await?;
+                    }
+
+                    self.resolve_shop_order(transaction, user_id, command_id, shop_id, item_id)
+                        .await?;
                 }
                 accepted(envelope.command_id.clone())
             }
@@ -523,6 +560,70 @@ impl Handler {
         .await?;
         Ok(())
     }
+
+    /// Re-solves a shop's learned item order after a consumption changes its
+    /// transition graph, persists it, and appends the resulting shop
+    /// snapshot as a change like any other mutation.
+    async fn resolve_shop_order(
+        &self,
+        transaction: &mut Transaction<'_, Postgres>,
+        user_id: Uuid,
+        command_id: Uuid,
+        shop_id: Uuid,
+        current_item_id: Uuid,
+    ) -> Result<(), sqlx::Error> {
+        let edges: Vec<(Uuid, Uuid, i32)> = sqlx::query_as(
+            "SELECT from_item_id, to_item_id, weight FROM shop_item_transitions WHERE shop_id = $1",
+        )
+        .bind(shop_id)
+        .fetch_all(&mut **transaction)
+        .await?;
+
+        // The node set is every item that has ever appeared in this shop's
+        // transitions, plus the item just consumed — that union is what lets
+        // a shop's very first-ever consumption (no edge yet) still get a
+        // position, which `graph.keys()` alone would miss.
+        let mut graph: HashMap<Uuid, HashMap<Uuid, i32>> = HashMap::new();
+        let mut nodes: HashSet<Uuid> = HashSet::new();
+        nodes.insert(current_item_id);
+        for (from_item_id, to_item_id, weight) in edges {
+            nodes.insert(from_item_id);
+            nodes.insert(to_item_id);
+            graph.entry(to_item_id).or_default().insert(from_item_id, weight);
+        }
+        let nodes: Vec<Uuid> = nodes.into_iter().collect();
+
+        let order = graph::solve(&graph, &nodes);
+
+        sqlx::query("DELETE FROM shop_item_order WHERE shop_id = $1")
+            .bind(shop_id)
+            .execute(&mut **transaction)
+            .await?;
+        for (position, item_id) in order.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO shop_item_order (shop_id, item_id, position) VALUES ($1, $2, $3)",
+            )
+            .bind(shop_id)
+            .bind(item_id)
+            .bind(position as i32)
+            .execute(&mut **transaction)
+            .await?;
+        }
+
+        let version = increment_shop_version(transaction, shop_id, user_id).await?;
+        let snapshot = shop_snapshot(transaction, shop_id).await?;
+        self.append_change(
+            transaction,
+            user_id,
+            command_id,
+            "shop",
+            shop_id,
+            "upsert",
+            version,
+            snapshot,
+        )
+        .await
+    }
 }
 
 fn parse_uuid(value: &str) -> Result<Uuid, CommandError> {
@@ -572,6 +673,44 @@ async fn increment_basket_version(
     .bind(user_id)
     .fetch_one(&mut **transaction)
     .await
+}
+
+async fn increment_shop_version(
+    transaction: &mut Transaction<'_, Postgres>,
+    shop_id: Uuid,
+    user_id: Uuid,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "UPDATE shops SET version = version + 1, updated_at = NOW() \
+         WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL RETURNING version",
+    )
+    .bind(shop_id)
+    .bind(user_id)
+    .fetch_one(&mut **transaction)
+    .await
+}
+
+async fn shop_snapshot(
+    transaction: &mut Transaction<'_, Postgres>,
+    shop_id: Uuid,
+) -> Result<Value, sqlx::Error> {
+    let (name, version): (String, i64) =
+        sqlx::query_as("SELECT name, version FROM shops WHERE id = $1")
+            .bind(shop_id)
+            .fetch_one(&mut **transaction)
+            .await?;
+    let ordered_item_ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT item_id FROM shop_item_order WHERE shop_id = $1 ORDER BY position",
+    )
+    .bind(shop_id)
+    .fetch_all(&mut **transaction)
+    .await?;
+    Ok(json!({
+        "id": shop_id,
+        "name": name,
+        "version": version,
+        "ordered_canonical_item_ids": ordered_item_ids,
+    }))
 }
 
 async fn basket_snapshot(

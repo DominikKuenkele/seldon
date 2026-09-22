@@ -24,20 +24,28 @@ JSON/REST endpoints are auth (`/auth/*`) and item search (`/items/*`).
 ## Item identity
 
 `items` is one global table with no `owner_id` — "Milk" is the same row for every user
-and every basket. Identity is resolved server-side only: the client never creates an
-`items` row, it sends a plain name string in `AddBasketItem`, and the server upserts on
-`canonical_name` (trim + lowercase + collapse whitespace, `libs/text.rs`), returning
-whichever id already exists. That alone is enough for correctness under offline/
-multi-device use — no client-side deterministic ID hashing is needed for two devices to
-converge on the same item.
+and every basket, so identity/dedup happens server-side once, cheaply. Visibility is a
+separate concern from that shared identity: nothing about `items` being global should
+ever be observable to a user. The client never creates an `items` row, it sends a plain
+name string in `AddBasketItem`, and the server upserts on `canonical_name` (trim +
+lowercase + collapse whitespace, `libs/text.rs`), returning whichever id already
+exists — silently, without revealing that another user already had it. That alone is
+enough for correctness under offline/multi-device use — no client-side deterministic ID
+hashing is needed for two devices to converge on the same item.
 
 - Matching is exact-canonical-name only: "Tomatos" and "Tomatoes" are different items.
-  The mitigation is `GET /items/search?q=` (prefix match on `canonical_name`) driving
-  autocomplete client-side — steering users onto an existing spelling is cheaper than
-  reconciling diverged history after the fact.
-- `DELETE /items/{id}` refuses rather than cascades: `409` if an active `basket_items`
-  row references it ("still on a list"), `409` if only removed/historical rows do
-  (deleting would orphan `consumption_history`), `204` only if truly never used.
+  The mitigation is `GET /items/search?q=` driving autocomplete client-side — steering
+  users onto an existing spelling is cheaper than reconciling diverged history after
+  the fact.
+- `GET /items/search` and `DELETE /items/{id}` (`domain/item.rs`) are scoped to the
+  requesting user's own usage, not the global catalog: search only ever suggests items
+  the user has a `basket_items` row for (active or historical) through a basket they
+  own — an item only some other user has used is never surfaced. `DELETE` never
+  touches the global `items` row; it hard-deletes the *requesting user's own*
+  historical `basket_items` rows for that item (`409 InUse` if still active on one of
+  their lists), which cascades away their own `consumption_history` for it — accepted
+  tradeoff, so its learned ordering starts over if they re-add it later. Other users
+  and the global catalog are never affected either way.
 
 ## basket_items lifecycle
 
@@ -49,24 +57,44 @@ cycle. Uniqueness is a partial index —
 `(basket_id, item_id) WHERE removed_at IS NULL` — only one *active* row per item per
 basket; history can pile up underneath it.
 
-## Ordering feature (designed, not yet built)
+## Ordering feature
 
-Goal: auto-sort each shop's item list in the order items are usually bought there,
-learned from `consumption_history`.
+Auto-sorts each shop's item list in the order items are usually bought there, learned
+from `consumption_history`. Built server-side, deliberately — the graph aggregates
+consumption events across however many devices a user has, so computing it per-device
+would mean syncing the full event log to every device and risking devices converging on
+different results depending on sync timing, the exact class of problem the
+command-sourcing model exists to avoid. The client's only job is applying an
+already-solved result (see `frontend/CLAUDE.md`); no graph logic runs on-device.
 
-- `consumption_history` is currently write-only — one row per `ConsumeBasketItem`,
-  nothing reads it yet.
-- Plan: on consume, look up the previous item consumed *in the same basket* (needs a
-  `sequence BIGSERIAL` added to `consumption_history` for unambiguous ordering — the
-  existing `consumed_at` alone can tie), and increment an edge in a new
-  `shop_item_transitions(shop_id, from_item_id, to_item_id, weight)` table. Re-solve that
-  shop's graph — port the window-swap local-search heuristic from the deleted prototype
-  (`git show ca4005b -- backend/src/domain/graph.rs`) — and write the result into the
-  already-existing-but-unused `shop_item_order(shop_id, item_id, position)` table, then
-  bump the shop's version/snapshot/change-log entry like any other mutation.
+- On `ConsumeBasketItem` (`domain/command.rs`, `Command::ConsumeBasketItem` arm), after
+  recording the `consumption_history` row: look up the previous item consumed *in the
+  same basket* (ordered by `consumption_history.sequence`, a `BIGSERIAL` added
+  specifically because `consumed_at` alone can tie), and upsert-increment an edge in
+  `shop_item_transitions(shop_id, from_item_id, to_item_id, weight)`. Transitions
+  aggregate across every basket that's ever visited that shop, not just the current one.
+- `Handler::resolve_shop_order` then re-solves that shop's graph — `domain/graph.rs`,
+  a ported version of a deleted prototype's heuristic
+  (`git show ca4005b -- backend/src/domain/graph.rs`): randomized multi-start local
+  search (shuffle, repeatedly swap adjacent triples in a sliding window if it improves
+  the window's score, keep the best-scoring restart). The node set passed in is built
+  explicitly (every item in the shop's transitions, unioned with the item just
+  consumed) rather than taken from the edge map's keys, so an item with only outgoing
+  edges — or a shop's very first-ever consumption, with no edge at all yet — still gets
+  a position; the original prototype's `graph.keys()` approach silently dropped those.
+- The result is written to `shop_item_order(shop_id, item_id, position)`, then the shop's
+  version/snapshot/change-log entry is bumped exactly like any other mutation
+  (`increment_shop_version`/`shop_snapshot`, mirroring the basket equivalents), so the
+  new order reaches clients through the same pull mechanism as everything else — no new
+  sync surface.
 - Because `items.id` is global, seeding a new shop's graph from an existing one (to
-  jump-start ordering) is just copying `shop_item_transitions` rows with `shop_id`
-  swapped — no identity-mapping step needed, as long as item identity stays canonical.
+  jump-start ordering) would just be copying `shop_item_transitions` rows with `shop_id`
+  swapped — no identity-mapping step needed. Not built; not asked for yet.
+- Tests: `backend/tests/graph_ordering.rs`. Deliberately does not assert the solver
+  found the "best" order (it's a randomized heuristic; asserting exact optimal output
+  would make the suite flaky) — instead tests the deterministic plumbing around it:
+  edge weights recorded/reinforced correctly, the node-set-completeness fix above, and
+  that `pull_changes` carries the updated order.
 
 ## Logging
 
@@ -82,4 +110,5 @@ bytes aren't human-readable.
 
 - No unique constraint on `(owner_id, name)` for baskets or shops — a user can create two
   baskets with the same name.
-- The ordering feature above.
+- The ordering feature's backend is built, but nothing applies the result client-side
+  yet — see "Known gaps" in `frontend/CLAUDE.md`.

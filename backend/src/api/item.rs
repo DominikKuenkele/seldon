@@ -46,22 +46,16 @@ pub async fn search(
 
 pub async fn delete(
     State(handler): State<Arc<Handler>>,
+    Extension(auth): Extension<AuthState>,
     Path(item_id): Path<Uuid>,
 ) -> impl IntoResponse {
-    match handler.delete(item_id).await {
+    match handler.delete(auth.user_id, item_id).await {
         Ok(DeleteOutcome::Deleted) => StatusCode::NO_CONTENT.into_response(),
         Ok(DeleteOutcome::NotFound) => StatusCode::NOT_FOUND.into_response(),
         Ok(DeleteOutcome::InUse) => (
             StatusCode::CONFLICT,
             Json(ErrorResponse {
                 error: "Item is still on a list".to_string(),
-            }),
-        )
-            .into_response(),
-        Ok(DeleteOutcome::HasHistory) => (
-            StatusCode::CONFLICT,
-            Json(ErrorResponse {
-                error: "Item has consumption history and cannot be deleted".to_string(),
             }),
         )
             .into_response(),

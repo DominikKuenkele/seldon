@@ -1,5 +1,5 @@
 use serde::Serialize;
-use sqlx::{PgPool, error::ErrorKind};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::libs::text::canonical_name;
@@ -15,14 +15,11 @@ pub struct ItemSuggestion {
 #[derive(Debug, PartialEq, Eq)]
 pub enum DeleteOutcome {
     Deleted,
+    /// The requesting user has no basket_items row (active or historical)
+    /// for this item at all.
     NotFound,
-    /// Still on someone's list right now (an active `basket_items` row
-    /// references it).
+    /// Still active on one of the requesting user's own lists right now.
     InUse,
-    /// Nothing has it on a list anymore, but a removed/consumed
-    /// `basket_items` row (and its `consumption_history`) still references
-    /// it, so deleting it would orphan that history.
-    HasHistory,
 }
 
 pub struct Handler {
@@ -34,10 +31,16 @@ impl Handler {
         Self { pool }
     }
 
-    /// Suggests existing catalog items whose name starts with `query`, so
-    /// users pick an already-used spelling instead of minting a near-duplicate
-    /// item. Items already active in `basket_id` (when given and owned by
-    /// `user_id`) are excluded, since re-adding them is redundant.
+    /// Suggests items the requesting user has used before (on any basket
+    /// they own, active or historical) whose name starts with `query`, so
+    /// users pick an already-used spelling instead of minting a
+    /// near-duplicate item. Scoped to the user's own usage so one user's
+    /// item names are never revealed to another — a brand-new item nobody
+    /// (from this user's view) has used simply won't be suggested; typing it
+    /// fresh still dedupes silently server-side against the global catalog
+    /// if it happens to match another user's item. Items already active in
+    /// `basket_id` (when given and owned by `user_id`) are excluded, since
+    /// re-adding them is redundant.
     pub async fn search(
         &self,
         user_id: Uuid,
@@ -53,6 +56,11 @@ impl Handler {
         sqlx::query_as(
             "SELECT i.id, i.display_name AS name FROM items i \
              WHERE i.canonical_name LIKE $1 ESCAPE '\\' \
+             AND EXISTS ( \
+                 SELECT 1 FROM basket_items bi \
+                 JOIN baskets b ON b.id = bi.basket_id \
+                 WHERE bi.item_id = i.id AND b.owner_id = $3 \
+             ) \
              AND NOT EXISTS ( \
                  SELECT 1 FROM basket_items bi \
                  JOIN baskets b ON b.id = bi.basket_id \
@@ -75,43 +83,50 @@ impl Handler {
         })
     }
 
-    /// Deletes an item from the global catalog. Refuses (rather than
-    /// cascading) if anything still references it: an active basket_items
-    /// row means it's genuinely still in use; a removed one means deleting
-    /// it would orphan consumption_history/graph data for that item.
-    pub async fn delete(&self, item_id: Uuid) -> Result<DeleteOutcome, sqlx::Error> {
+    /// Removes an item from the requesting user's own view only: deletes
+    /// their own historical (already removed/consumed) `basket_items` rows
+    /// for it, which cascades away their own `consumption_history` for that
+    /// item too (accepted — its learned ordering starts over if re-added).
+    /// Never touches the global `items` row or any other user's data.
+    /// Refuses if the item is still active on one of the user's own lists.
+    pub async fn delete(&self, user_id: Uuid, item_id: Uuid) -> Result<DeleteOutcome, sqlx::Error> {
         let result = sqlx::query(
-            "DELETE FROM items WHERE id = $1 \
+            "DELETE FROM basket_items \
+             WHERE item_id = $1 \
+             AND removed_at IS NOT NULL \
+             AND basket_id IN (SELECT id FROM baskets WHERE owner_id = $2) \
              AND NOT EXISTS ( \
-                 SELECT 1 FROM basket_items WHERE item_id = $1 AND removed_at IS NULL \
+                 SELECT 1 FROM basket_items bi \
+                 JOIN baskets b ON b.id = bi.basket_id \
+                 WHERE bi.item_id = $1 AND b.owner_id = $2 AND bi.removed_at IS NULL \
              )",
         )
         .bind(item_id)
+        .bind(user_id)
         .execute(&self.pool)
-        .await;
+        .await?;
 
-        match result {
-            Ok(result) if result.rows_affected() == 1 => Ok(DeleteOutcome::Deleted),
-            Ok(_) => {
-                let in_use: bool = sqlx::query_scalar(
-                    "SELECT EXISTS ( \
-                         SELECT 1 FROM basket_items WHERE item_id = $1 AND removed_at IS NULL \
-                     )",
-                )
-                .bind(item_id)
-                .fetch_one(&self.pool)
-                .await?;
-                Ok(if in_use {
-                    DeleteOutcome::InUse
-                } else {
-                    DeleteOutcome::NotFound
-                })
-            }
-            Err(sqlx::Error::Database(error)) if error.kind() == ErrorKind::ForeignKeyViolation => {
-                Ok(DeleteOutcome::HasHistory)
-            }
-            Err(error) => Err(error),
+        if result.rows_affected() > 0 {
+            return Ok(DeleteOutcome::Deleted);
         }
+
+        let in_use: bool = sqlx::query_scalar(
+            "SELECT EXISTS ( \
+                 SELECT 1 FROM basket_items bi \
+                 JOIN baskets b ON b.id = bi.basket_id \
+                 WHERE bi.item_id = $1 AND b.owner_id = $2 AND bi.removed_at IS NULL \
+             )",
+        )
+        .bind(item_id)
+        .bind(user_id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(if in_use {
+            DeleteOutcome::InUse
+        } else {
+            DeleteOutcome::NotFound
+        })
     }
 }
 
