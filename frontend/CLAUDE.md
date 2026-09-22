@@ -4,6 +4,15 @@ Offline-first: SQLite (`sqflite`) is the source of truth on-device. The backend 
 ever reached through the sync protocol described in `backend/CLAUDE.md`, plus a couple of
 online-only reads (`GET /items/search`, `DELETE /items/{id}`).
 
+## Generated protobuf bindings
+
+Unlike the backend (`build.rs` regenerates its Rust bindings from
+`contracts/shopping_sync.proto` on every `cargo build`, so they're never stale and never
+checked in), Dart has no equivalent automatic build-time codegen step. `lib/generated/`
+is checked into git and only ever refreshed by hand via `task fe:gen-proto` (wraps
+`scripts/generate_contracts.sh`) — run it whenever `shopping_sync.proto` changes. One-time
+setup: `protoc` installed, plus `dart pub global activate protoc_plugin`.
+
 ## Write path
 
 `LocalCommandRepository` (`lib/services/local_command_repository.dart`) is the only place

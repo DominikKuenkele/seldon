@@ -37,3 +37,14 @@ tasks:
     desc: Build the Android debug APK
     cmds:
       - flutter build apk --debug
+
+  gen-proto:
+    desc: >
+      Regenerate lib/generated/ from contracts/shopping_sync.proto (wraps
+      scripts/generate_contracts.sh). Unlike the backend (build.rs
+      regenerates its Rust bindings on every build), the Dart bindings are
+      checked in and only ever refreshed by hand — run this whenever the
+      .proto file changes. One-time setup: `protoc` installed, plus
+      `dart pub global activate protoc_plugin`.
+    cmds:
+      - ../scripts/generate_contracts.sh
