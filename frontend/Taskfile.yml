@@ -1,0 +1,39 @@
+version: "3"
+
+tasks:
+  up:
+    desc: Fetch dependencies and run the Flutter app on Android
+    cmds:
+      - flutter pub get
+      - flutter run
+
+  down:
+    desc: Stop any running Flutter Android run process
+    cmds:
+      - pkill -f "flutter run" || true
+
+  web:up:
+    desc: Fetch dependencies and run the Flutter app in a web dev server
+    cmds:
+      - flutter pub get
+      - flutter run -d web-server --web-port 8080
+
+  web:down:
+    desc: Stop any running Flutter web-server process
+    cmds:
+      - pkill -f "flutter run -d web-server" || true
+
+  analyze:
+    desc: Analyze the Flutter project
+    cmds:
+      - flutter analyze
+
+  test:
+    desc: Run Flutter tests
+    cmds:
+      - flutter test
+
+  build:apk:
+    desc: Build the Android debug APK
+    cmds:
+      - flutter build apk --debug

@@ -1,20 +1,15 @@
+# Development configuration for shopping backend
 application:
   port: 3000
 
-database:
-  host: "localhost"
-  port: "27017"
-  user: "root"
-  password: "password"
-  database: "shopping"
+postgres:
+  database_url: "postgres://shopping:shopping@localhost:5433/shopping"
+  max_connections: 10
 
 tracing:
   level: "debug"
   target: true
-  format: "pretty"
-
-graph:
-  random_starts: 10
+  format: "yaml"
 
 session:
   ttl_seconds: 86400

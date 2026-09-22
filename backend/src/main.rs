@@ -1,16 +1,6 @@
-use crate::{config::config::Config, di::DIContainer};
 use clap::Parser;
+use shopping::{config::config::Config, di::DIContainer, webserver};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
-
-mod api;
-mod config;
-mod di;
-mod domain;
-mod entities;
-mod infrastructure;
-mod libs;
-mod middleware;
-mod webserver;
 
 #[derive(Parser, Debug)]
 #[command(name = "shopping")]
@@ -33,8 +23,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn init_tracing(log_config: &config::config::Tracing) -> Result<(), Box<dyn std::error::Error>> {
-    let env_filter = format!("shopping={0},tower_http={0}", log_config.level);
+fn init_tracing(
+    log_config: &shopping::config::config::Tracing,
+) -> Result<(), Box<dyn std::error::Error>> {
+    // tower_http request/response tracing is always emitted at debug,
+    // independent of the app's configured log level.
+    let env_filter = format!("shopping={0},tower_http=debug", log_config.level);
     let env_filter = tracing_subscriber::EnvFilter::try_new(env_filter)?;
 
     let fmt_layer = tracing_subscriber::fmt::layer().with_target(log_config.target);
@@ -50,6 +44,16 @@ fn init_tracing(log_config: &config::config::Tracing) -> Result<(), Box<dyn std:
             tracing_subscriber::registry()
                 .with(env_filter)
                 .with(fmt_layer.compact())
+                .init();
+        }
+        "yaml" => {
+            tracing_subscriber::registry()
+                .with(env_filter)
+                .with(
+                    fmt_layer
+                        .with_ansi(false)
+                        .event_format(shopping::libs::log_format::YamlEventFormat),
+                )
                 .init();
         }
         "pretty" | _ => {

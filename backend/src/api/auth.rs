@@ -1,4 +1,4 @@
-use crate::domain::auth::{AuthError, Handler};
+use crate::domain::postgres_auth::{AuthError, Handler};
 use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -54,7 +54,7 @@ pub async fn register(
             .into_response();
     }
 
-    match handler.register(req.email, req.password).await {
+    match handler.register(&req.email, &req.password).await {
         Ok(session_id) => (StatusCode::CREATED, Json(AuthResponse { session_id })).into_response(),
         Err(AuthError::UserAlreadyExists) => {
             tracing::warn!("Registration failed: user already exists");
@@ -93,7 +93,7 @@ pub async fn login(
             .into_response();
     }
 
-    match handler.login(req.email, req.password).await {
+    match handler.login(&req.email, &req.password).await {
         Ok(session_id) => (StatusCode::OK, Json(AuthResponse { session_id })).into_response(),
         Err(AuthError::InvalidCredentials) => {
             tracing::warn!("Login failed: invalid credentials");
@@ -132,7 +132,13 @@ pub async fn logout(
             .into_response();
     }
 
-    let success = handler.logout(&req.session_id).await;
+    let success = match handler.logout(&req.session_id).await {
+        Ok(success) => success,
+        Err(error) => {
+            tracing::error!("Logout failed: {error}");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
 
     if success {
         StatusCode::NO_CONTENT.into_response()

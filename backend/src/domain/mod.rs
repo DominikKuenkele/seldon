@@ -1,5 +1,3 @@
-pub mod auth;
-pub mod basket;
-pub mod graph;
+pub mod command;
 pub mod item;
-pub mod shop;
+pub mod postgres_auth;

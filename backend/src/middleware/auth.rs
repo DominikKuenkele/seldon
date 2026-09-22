@@ -4,16 +4,16 @@ use axum::{
     middleware::Next,
     response::Response,
 };
-use mongodb::bson::oid::ObjectId;
 use std::sync::Arc;
+use uuid::Uuid;
 
-use crate::domain::auth::Handler;
+use crate::domain::postgres_auth::Handler;
 
 const SESSION_HEADER: &str = "x-session-id";
 
 #[derive(Clone)]
 pub struct AuthState {
-    pub user_id: ObjectId,
+    pub user_id: Uuid,
 }
 
 pub async fn auth_middleware(
@@ -36,6 +36,8 @@ pub async fn auth_middleware(
     let user_id = auth_handler
         .verify_session(session_id)
         .await
+        .ok()
+        .flatten()
         .ok_or_else(|| {
             tracing::warn!("Authentication failed: invalid or expired session");
             StatusCode::UNAUTHORIZED

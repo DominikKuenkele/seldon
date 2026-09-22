@@ -1,0 +1,14 @@
+application:
+  port: 3000
+
+postgres:
+  database_url: "postgres://shopping:shopping@postgres:5432/shopping"
+  max_connections: 20
+
+tracing:
+  level: "info"
+  target: false
+  format: "json"
+
+session:
+  ttl_seconds: 86400

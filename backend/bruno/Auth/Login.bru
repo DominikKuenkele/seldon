@@ -1,0 +1,30 @@
+meta {
+  name: Login
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "{{email}}",
+    "password": "{{password}}"
+  }
+}
+
+script:post-response {
+  if (res.body && res.body.session_id) {
+    bru.setEnvVar("sessionId", res.body.session_id);
+  }
+}
+
+docs {
+  Logs in an existing user and returns a session_id.
+  200 OK on success, 401 Unauthorized on bad credentials.
+  Stores the session_id in the {{sessionId}} env var for use by other requests.
+}

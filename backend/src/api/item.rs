@@ -6,64 +6,68 @@ use axum::{
     http::StatusCode,
     response::IntoResponse,
 };
-use mongodb::bson::oid::ObjectId;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
-use crate::{domain::item::Handler, entities::item::Item, middleware::auth::AuthState};
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ItemResponse {
-    pub id: String,
-    pub name: String,
-}
-
-impl From<Item> for ItemResponse {
-    fn from(item: Item) -> Self {
-        Self {
-            id: item
-                .id
-                .map(|oid| oid.to_hex())
-                .unwrap_or_else(|| "unknown".to_string()),
-            name: item.name,
-        }
-    }
-}
-
-pub async fn get_item(
-    State(handler): State<Arc<Handler>>,
-    Path(id): Path<ObjectId>,
-) -> impl IntoResponse {
-    match handler.get_item(id).await {
-        Some(item) => (StatusCode::OK, Json(ItemResponse::from(item))).into_response(),
-        None => (StatusCode::NOT_FOUND, "Item not found").into_response(),
-    }
-}
+use crate::{
+    domain::item::{DeleteOutcome, Handler},
+    middleware::auth::AuthState,
+};
 
 #[derive(Debug, Deserialize)]
 pub struct SearchQuery {
-    pub q: String,
-    pub basket_id: String,
+    q: String,
+    basket_id: Option<String>,
 }
 
-pub async fn search_item(
+#[derive(Debug, Serialize)]
+pub struct ErrorResponse {
+    pub error: String,
+}
+
+pub async fn search(
     State(handler): State<Arc<Handler>>,
     Extension(auth): Extension<AuthState>,
     Query(params): Query<SearchQuery>,
 ) -> impl IntoResponse {
-    let basket_id = match ObjectId::parse_str(&params.basket_id) {
-        Ok(id) => id,
-        Err(_) => return (StatusCode::BAD_REQUEST, "Invalid basket_id").into_response(),
-    };
+    let basket_id = params
+        .basket_id
+        .as_deref()
+        .and_then(|id| Uuid::parse_str(id).ok());
 
-    let items = handler
-        .search_items_for_user(auth.user_id, &params.q, basket_id)
-        .await;
-    Json(
-        items
-            .into_iter()
-            .map(|item| ItemResponse::from(item))
-            .collect::<Vec<_>>(),
-    )
-    .into_response()
+    match handler.search(auth.user_id, &params.q, basket_id).await {
+        Ok(suggestions) => Json(suggestions).into_response(),
+        Err(error) => {
+            tracing::error!("Item search failed: {error}");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+pub async fn delete(
+    State(handler): State<Arc<Handler>>,
+    Path(item_id): Path<Uuid>,
+) -> impl IntoResponse {
+    match handler.delete(item_id).await {
+        Ok(DeleteOutcome::Deleted) => StatusCode::NO_CONTENT.into_response(),
+        Ok(DeleteOutcome::NotFound) => StatusCode::NOT_FOUND.into_response(),
+        Ok(DeleteOutcome::InUse) => (
+            StatusCode::CONFLICT,
+            Json(ErrorResponse {
+                error: "Item is still on a list".to_string(),
+            }),
+        )
+            .into_response(),
+        Ok(DeleteOutcome::HasHistory) => (
+            StatusCode::CONFLICT,
+            Json(ErrorResponse {
+                error: "Item has consumption history and cannot be deleted".to_string(),
+            }),
+        )
+            .into_response(),
+        Err(error) => {
+            tracing::error!("Item delete failed: {error}");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
 }

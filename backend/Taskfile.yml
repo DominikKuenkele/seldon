@@ -1,0 +1,34 @@
+version: "3"
+
+tasks:
+  up:
+    desc: Start Postgres (Docker) and run the backend server locally
+    cmds:
+      - task: db:up
+      - cargo run -- --config-file config/dev.yaml
+
+  down:
+    desc: Stop the backend server and Postgres
+    cmds:
+      - pkill -f "target/debug/shopping" || true
+      - task: db:down
+
+  db:up:
+    desc: Start Postgres in Docker
+    cmds:
+      - docker compose up -d
+
+  db:down:
+    desc: Stop Postgres
+    cmds:
+      - docker compose down
+
+  db:clean:
+    desc: Stop Postgres and remove volumes
+    cmds:
+      - docker compose down -v
+
+  db:logs:
+    desc: Show Postgres logs
+    cmds:
+      - docker compose logs -f

@@ -1,0 +1,29 @@
+meta {
+  name: Pull Changes
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/sync/changes
+  body: binary
+  auth: none
+}
+
+headers {
+  x-session-id: {{sessionId}}
+  Content-Type: application/x-protobuf
+}
+
+docs {
+  Pulls changes since a cursor (PullChangesRequest, protobuf-encoded) and
+  returns a PullChangesResponse.
+
+  Requires the `x-session-id` header set to a valid session (see Auth/Login).
+
+  Bruno does not encode/decode protobuf natively, so the request body must be
+  the raw bytes of a serialized PullChangesRequest message (see
+  contracts/shopping_sync.proto), e.g. `{ after_cursor: 0, limit: 50 }`.
+  Generate the payload with `protoc --encode` or a small script and attach it
+  here as the binary body.
+}

@@ -1,0 +1,914 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../constants/app_constants.dart';
+import '../constants/app_styles.dart';
+import '../models/basket.dart';
+import '../models/basket_metadata.dart';
+import '../models/item.dart';
+import '../models/shop_metadata.dart';
+import '../services/api_service.dart';
+import '../services/auth_service.dart';
+import '../services/sync_service.dart';
+import '../widgets/bottom_action_bar.dart';
+import '../widgets/selection_sheet.dart';
+import '../widgets/sheet_handle.dart';
+import '../widgets/shopping_item_card.dart';
+
+class ShoppingListScreen extends StatefulWidget {
+  const ShoppingListScreen({super.key});
+
+  @override
+  State<ShoppingListScreen> createState() => _ShoppingListScreenState();
+}
+
+class _ShoppingListScreenState extends State<ShoppingListScreen>
+    with SingleTickerProviderStateMixin {
+  final ApiService _apiService = ApiService();
+  final AuthService _authService = AuthService();
+  final SyncService _syncService = SyncService();
+  final TextEditingController _textController = TextEditingController();
+  final FocusNode _focusNode = FocusNode();
+  StreamSubscription<void>? _dataRefreshSubscription;
+  StreamSubscription<SyncRejection>? _rejectionSubscription;
+  StreamSubscription<void>? _authenticationFailureSubscription;
+
+  Basket? basket;
+  List<BasketMetadata> baskets = [];
+  String currentBasketId = '';
+  List<ShopMetadata> shops = [];
+  String currentShopId = '';
+  bool isLoading = true;
+  bool isLoadingBaskets = true;
+  bool isLoadingShops = true;
+  String? errorMessage;
+  bool isFabExpanded = false;
+  List<Item> suggestions = [];
+  String _lastSearchQuery = '';
+  Map<String, bool> consumedItems = {};
+  Map<String, bool> slidingItems = {};
+  Map<String, bool> deletingItems = {};
+
+  late AnimationController _fabAnimationController;
+  late Animation<double> _fabAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBaskets();
+    _loadShops();
+    _textController.addListener(_onSearchChanged);
+    _focusNode.addListener(_onFocusChanged);
+    _initializeAnimation();
+    _setupSyncListener();
+  }
+
+  void _setupSyncListener() {
+    print('[ShoppingListScreen] Setting up data refresh listener...');
+    _dataRefreshSubscription = _syncService.dataRefreshStream.listen((_) {
+      print('[ShoppingListScreen] Cache updated by sync — refreshing UI');
+      if (mounted) {
+        _loadBaskets();
+        _loadShops();
+        if (currentBasketId.isNotEmpty) _loadData();
+      }
+    });
+    _rejectionSubscription = _syncService.rejectionStream.listen((rejection) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Change could not be saved: ${rejection.message}'),
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    });
+    _authenticationFailureSubscription = _syncService
+        .authenticationFailureStream
+        .listen((_) {
+          if (mounted) _navigateToAuth();
+        });
+  }
+
+  void _navigateToAuth() {
+    Navigator.of(context).pushReplacementNamed('/auth');
+  }
+
+  void _initializeAnimation() {
+    _fabAnimationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 300),
+    );
+    _fabAnimation = CurvedAnimation(
+      parent: _fabAnimationController,
+      curve: Curves.easeInOut,
+    );
+  }
+
+  @override
+  void dispose() {
+    _dataRefreshSubscription?.cancel();
+    _rejectionSubscription?.cancel();
+    _authenticationFailureSubscription?.cancel();
+    _textController.removeListener(_onSearchChanged);
+    _focusNode.removeListener(_onFocusChanged);
+    _textController.dispose();
+    _focusNode.dispose();
+    _fabAnimationController.dispose();
+    super.dispose();
+  }
+
+  // ==================== Data Loading ====================
+
+  void _onSearchChanged() => _searchItems(_textController.text);
+
+  void _onFocusChanged() {
+    if (!_focusNode.hasFocus && isFabExpanded) {
+      _collapseFab();
+    }
+  }
+
+  Future<void> _searchItems(String query) async {
+    _lastSearchQuery = query;
+
+    if (query.trim().isEmpty) {
+      setState(() => suggestions = []);
+      return;
+    }
+
+    // Can't search without a basket
+    if (currentBasketId.isEmpty) {
+      setState(() => suggestions = []);
+      return;
+    }
+
+    try {
+      final results = await _apiService.searchItems(query, currentBasketId);
+      // Discard stale results if the user has typed more since this call started
+      if (_lastSearchQuery != query || !mounted) return;
+      setState(() {
+        suggestions = results.take(AppConstants.maxSearchSuggestions).toList();
+      });
+    } on UnauthorizedException {
+      await _authService.invalidateSession();
+      if (mounted) _navigateToAuth();
+    } catch (e) {
+      if (_lastSearchQuery != query || !mounted) return;
+      setState(() => suggestions = []);
+    }
+  }
+
+  Future<void> _loadBaskets() async {
+    setState(() => isLoadingBaskets = true);
+
+    try {
+      final loadedBaskets = await _apiService.listBaskets();
+      setState(() {
+        baskets = loadedBaskets;
+        isLoadingBaskets = false;
+        if (baskets.isNotEmpty && currentBasketId.isEmpty) {
+          currentBasketId = baskets.first.id;
+        }
+      });
+      if (currentBasketId.isNotEmpty) await _loadData();
+    } on UnauthorizedException {
+      setState(() => isLoadingBaskets = false);
+      await _authService.invalidateSession();
+      if (mounted) _navigateToAuth();
+    } catch (e) {
+      setState(() => isLoadingBaskets = false);
+    }
+  }
+
+  Future<void> _loadShops() async {
+    setState(() => isLoadingShops = true);
+
+    try {
+      final loadedShops = await _apiService.listShops();
+      setState(() {
+        shops = loadedShops;
+        isLoadingShops = false;
+        if (shops.isNotEmpty && currentShopId.isEmpty) {
+          currentShopId = shops.first.id;
+        }
+      });
+    } on UnauthorizedException {
+      setState(() => isLoadingShops = false);
+      await _authService.invalidateSession();
+      if (mounted) _navigateToAuth();
+    } catch (e) {
+      setState(() => isLoadingShops = false);
+    }
+  }
+
+  Future<void> _loadData() async {
+    if (currentBasketId.isEmpty) {
+      setState(() => isLoading = false);
+      return;
+    }
+
+    setState(() {
+      isLoading = true;
+      errorMessage = null;
+    });
+
+    try {
+      final loadedBasket = await _apiService.getBasket(
+        currentBasketId,
+        shopId: currentShopId.isEmpty ? null : currentShopId,
+      );
+      setState(() {
+        basket = loadedBasket;
+        isLoading = false;
+      });
+    } on UnauthorizedException {
+      setState(() => isLoading = false);
+      await _authService.invalidateSession();
+      if (mounted) _navigateToAuth();
+    } catch (e) {
+      setState(() {
+        errorMessage = 'Failed to load data: $e';
+        isLoading = false;
+      });
+    }
+  }
+
+  // ==================== Item Actions ====================
+
+  void _handleItemSelection(String itemName) async {
+    // Keep focus to prevent keyboard from closing
+    if (!_focusNode.hasFocus) {
+      _focusNode.requestFocus();
+    }
+
+    _textController.clear();
+
+    setState(() {
+      suggestions = [];
+    });
+
+    await _addItemToBasket(itemName);
+  }
+
+  Future<void> _toggleItemConsumption(String itemId) async {
+    if (consumedItems[itemId] ?? false) return;
+
+    if (currentShopId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Create or select a shop before marking items as bought'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => consumedItems[itemId] = true);
+
+    await Future.delayed(const Duration(milliseconds: 800));
+
+    setState(() => slidingItems[itemId] = true);
+
+    await Future.delayed(const Duration(milliseconds: 300));
+
+    try {
+      await _apiService.consumeItem(currentBasketId, itemId, currentShopId);
+      if (mounted && basket != null) {
+        setState(() {
+          consumedItems.remove(itemId);
+          slidingItems.remove(itemId);
+          basket = Basket(
+            id: basket!.id,
+            name: basket!.name,
+            items: basket!.items
+                .where((item) => item.itemId != itemId)
+                .toList(),
+          );
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          consumedItems[itemId] = false;
+          slidingItems[itemId] = false;
+        });
+        await _loadData();
+      }
+    }
+  }
+
+  Future<void> _deleteItem(String itemId) async {
+    if (deletingItems[itemId] ?? false) return;
+
+    setState(() => deletingItems[itemId] = true);
+
+    await Future.delayed(const Duration(milliseconds: 300));
+
+    try {
+      await _apiService.removeItemFromBasket(currentBasketId, itemId);
+      if (mounted && basket != null) {
+        setState(() {
+          deletingItems.remove(itemId);
+          basket = Basket(
+            id: basket!.id,
+            name: basket!.name,
+            items: basket!.items
+                .where((item) => item.itemId != itemId)
+                .toList(),
+          );
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => deletingItems[itemId] = false);
+        await _loadData();
+      }
+    }
+  }
+
+  Future<void> _swipeDeleteItem(String itemId) async {
+    try {
+      await _apiService.removeItemFromBasket(currentBasketId, itemId);
+      if (mounted && basket != null) {
+        setState(() {
+          basket = Basket(
+            id: basket!.id,
+            name: basket!.name,
+            items: basket!.items
+                .where((item) => item.itemId != itemId)
+                .toList(),
+          );
+        });
+      }
+    } catch (e) {
+      // On error, reload to restore actual state
+      if (mounted) {
+        await _loadData();
+      }
+    }
+  }
+
+  Future<void> _deleteSearchItem(String itemId) async {
+    try {
+      await _apiService.deleteItem(itemId);
+      if (mounted) {
+        setState(() {
+          suggestions.removeWhere((item) => item.id == itemId);
+        });
+      }
+    } catch (e) {
+      // Silent fail
+    }
+  }
+
+  Future<void> _addItemToBasket(String itemName) async {
+    if (currentBasketId.isEmpty) return;
+
+    try {
+      await _apiService.addItemToBasket(currentBasketId, itemName);
+      await _loadData();
+    } catch (e) {
+      // Silent fail
+    }
+  }
+
+  // ==================== FAB Actions ====================
+
+  void _expandFab() {
+    setState(() => isFabExpanded = true);
+    _fabAnimationController.forward();
+    _focusNode.requestFocus();
+  }
+
+  void _collapseFab() {
+    setState(() {
+      isFabExpanded = false;
+      _textController.clear();
+      suggestions = [];
+    });
+    _fabAnimationController.reverse();
+    _focusNode.unfocus();
+  }
+
+  void _submitItem() {
+    final itemName = _textController.text.trim();
+    if (itemName.isNotEmpty) {
+      // Request focus immediately to prevent keyboard from closing
+      _focusNode.requestFocus();
+      _handleItemSelection(itemName);
+    }
+  }
+
+  // ==================== Selection Actions ====================
+
+  void _switchBasket(BasketMetadata basketMeta) {
+    Navigator.of(context).pop();
+    if (basketMeta.id != currentBasketId) {
+      setState(() {
+        currentBasketId = basketMeta.id;
+        consumedItems.clear();
+      });
+      _loadData();
+    }
+  }
+
+  void _switchShop(ShopMetadata shopMeta) {
+    Navigator.of(context).pop();
+    if (shopMeta.id != currentShopId) {
+      setState(() => currentShopId = shopMeta.id);
+    }
+  }
+
+  Future<void> _createBasket() async {
+    Navigator.of(context).pop();
+    final name = await _showNameInputDialog(
+      'Create Basket',
+      'Enter basket name',
+    );
+    if (name != null && name.isNotEmpty) {
+      try {
+        final newBasketId = await _apiService.createBasket(name);
+        await _loadBaskets();
+        setState(() {
+          currentBasketId = newBasketId;
+          consumedItems.clear();
+        });
+        await _loadData();
+      } catch (e) {
+        // Silent fail
+      }
+    }
+  }
+
+  Future<void> _createShop() async {
+    Navigator.of(context).pop();
+    final name = await _showNameInputDialog('Create Shop', 'Enter shop name');
+    if (name != null && name.isNotEmpty) {
+      try {
+        final newShopId = await _apiService.createShop(name);
+        await _loadShops();
+        setState(() => currentShopId = newShopId);
+      } catch (e) {
+        // Silent fail
+      }
+    }
+  }
+
+  Future<bool> _confirmDeleteBasket(BasketMetadata basket) async {
+    final confirmed = await _showConfirmDialog(
+      'Delete Basket',
+      'Are you sure you want to delete "${basket.name}"?',
+    );
+
+    if (confirmed == true) {
+      try {
+        await _apiService.deleteBasket(basket.id);
+        await _loadBaskets();
+        if (basket.id == currentBasketId) {
+          setState(() {
+            currentBasketId = baskets.isNotEmpty ? baskets.first.id : '';
+            consumedItems.clear();
+          });
+          await _loadData();
+        }
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  Future<bool> _confirmDeleteShop(ShopMetadata shop) async {
+    final confirmed = await _showConfirmDialog(
+      'Delete Shop',
+      'Are you sure you want to delete "${shop.name}"?',
+    );
+
+    if (confirmed == true) {
+      try {
+        await _apiService.deleteShop(shop.id);
+        await _loadShops();
+        if (shop.id == currentShopId) {
+          setState(
+            () => currentShopId = shops.isNotEmpty ? shops.first.id : '',
+          );
+        }
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  Future<bool?> _showConfirmDialog(String title, String message) async {
+    return showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Delete', style: TextStyle(color: Colors.red)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<String?> _showNameInputDialog(String title, String hint) async {
+    final controller = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text(title),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: InputDecoration(
+              hintText: hint,
+              border: const OutlineInputBorder(),
+            ),
+            onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+            ),
+            TextButton(
+              onPressed: () =>
+                  Navigator.of(context).pop(controller.text.trim()),
+              child: const Text(
+                'Create',
+                style: TextStyle(color: Colors.black),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    await Future.delayed(const Duration(milliseconds: 100));
+    controller.dispose();
+    return result;
+  }
+
+  // ==================== Helper Methods ====================
+
+  String _getCurrentBasketName() {
+    if (basket != null) return basket!.name;
+    if (isLoadingBaskets) return 'Loading...';
+    if (currentBasketId.isEmpty) return 'No Basket';
+
+    return baskets
+        .firstWhere(
+          (b) => b.id == currentBasketId,
+          orElse: () => BasketMetadata(id: '', name: 'Shopping List'),
+        )
+        .name;
+  }
+
+  String _getCurrentShopName() {
+    if (isLoadingShops) return 'Loading...';
+    if (currentShopId.isEmpty) return 'No Shop';
+
+    return shops
+        .firstWhere(
+          (s) => s.id == currentShopId,
+          orElse: () => ShopMetadata(id: '', name: 'Select Shop'),
+        )
+        .name;
+  }
+
+  // ==================== Sheet Builders ====================
+
+  void _showBottomSheet(String type) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        if (type == 'basket') {
+          return SelectionSheet<BasketMetadata>(
+            title: 'Select Basket',
+            items: baskets,
+            isLoading: isLoadingBaskets,
+            getLabel: (basket) => basket.name,
+            getId: (basket) => basket.id,
+            selectedId: currentBasketId,
+            icon: Icons.shopping_basket,
+            onSelect: _switchBasket,
+            onDelete: _confirmDeleteBasket,
+            onCreate: _createBasket,
+          );
+        } else {
+          return SelectionSheet<ShopMetadata>(
+            title: 'Select Shop',
+            items: shops,
+            isLoading: isLoadingShops,
+            getLabel: (shop) => shop.name,
+            getId: (shop) => shop.id,
+            selectedId: currentShopId,
+            icon: Icons.store,
+            onSelect: _switchShop,
+            onDelete: _confirmDeleteShop,
+            onCreate: _createShop,
+          );
+        }
+      },
+    );
+  }
+
+  void _showSettings() {
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 300),
+      pageBuilder: (context, animation, secondaryAnimation) {
+        return Align(
+          alignment: Alignment.topCenter,
+          child: Material(
+            color: Colors.transparent,
+            child: _buildSettingsSheet(animation),
+          ),
+        );
+      },
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, -1),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOut)),
+          child: child,
+        );
+      },
+    );
+  }
+
+  // ==================== UI Builders ====================
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppStyles.backgroundWhite,
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildTopBar(),
+            Expanded(
+              child: Stack(
+                children: [
+                  GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: () {
+                      if (isFabExpanded) _collapseFab();
+                    },
+                    child: _buildItemsList(),
+                  ),
+                  if (isFabExpanded && suggestions.isNotEmpty)
+                    Positioned(
+                      bottom: 0,
+                      left: 20,
+                      right: 20,
+                      child: _buildSearchResults(),
+                    ),
+                ],
+              ),
+            ),
+            BottomActionBar(
+              basketLabel: _getCurrentBasketName(),
+              shopLabel: _getCurrentShopName(),
+              isFabExpanded: isFabExpanded,
+              fabAnimation: _fabAnimation,
+              textController: _textController,
+              focusNode: _focusNode,
+              onBasketTap: () => _showBottomSheet('basket'),
+              onShopTap: () => _showBottomSheet('shop'),
+              onFabTap: _expandFab,
+              onFabSubmit: _submitItem,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchResults() {
+    return Container(
+      constraints: const BoxConstraints(maxHeight: 300),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: Colors.black, width: 2),
+        borderRadius: BorderRadius.circular(32),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 10,
+            offset: const Offset(0, -2),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(30),
+        child: ListView.builder(
+          padding: EdgeInsets.zero,
+          shrinkWrap: true,
+          itemCount: suggestions.length,
+          itemBuilder: (context, index) {
+            final item = suggestions[index];
+            return Dismissible(
+              key: ValueKey(item.id),
+              direction: DismissDirection.startToEnd,
+              onDismissed: (direction) => _deleteSearchItem(item.id),
+              background: Container(
+                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.only(left: 20),
+                color: Colors.red.withValues(alpha: 0.2),
+                child: const Icon(Icons.delete, color: Colors.red, size: 24),
+              ),
+              child: InkWell(
+                onTap: () => _handleItemSelection(item.name),
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 16,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.search,
+                            size: 20,
+                            color: Colors.grey,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              item.name,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                color: Colors.black,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (index < suggestions.length - 1)
+                      const Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: Color(0xFFEEEEEE),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopBar() {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _showSettings,
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.only(top: 16, bottom: 8),
+            child: Column(
+              children: [
+                Text(
+                  'Shopping',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Icon(
+                  Icons.keyboard_arrow_down,
+                  size: 24,
+                  color: Colors.grey[600],
+                ),
+              ],
+            ),
+          ),
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 20),
+            height: 1,
+            color: AppStyles.borderGray,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildItemsList() {
+    if (isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppStyles.primaryBlack),
+      );
+    }
+
+    if (errorMessage != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppStyles.spacingLarge),
+          child: Text(
+            errorMessage!,
+            style: TextStyle(color: Colors.red[700]),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+
+    if (basket == null || basket!.items.isEmpty) {
+      return const Center(
+        child: Text('No items in basket', style: TextStyle(color: Colors.grey)),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 0, top: AppStyles.spacingSmall),
+      reverse: true,
+      itemCount: basket!.items.length,
+      itemBuilder: (context, index) {
+        final item = basket!.items[index];
+        return ShoppingItemCard(
+          item: item,
+          isConsumed: consumedItems[item.itemId] ?? false,
+          isSliding: slidingItems[item.itemId] ?? false,
+          isDeleting: deletingItems[item.itemId] ?? false,
+          onConsume: () => _toggleItemConsumption(item.itemId),
+          onDelete: () => _deleteItem(item.itemId),
+          onSwipeDelete: () => _swipeDeleteItem(item.itemId),
+        );
+      },
+    );
+  }
+
+  Widget _buildSettingsSheet(Animation<double> animation) {
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        color: AppStyles.backgroundWhite,
+        borderRadius: BorderRadius.vertical(
+          bottom: Radius.circular(AppStyles.sheetRadius),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 16),
+          const Text('Settings', style: AppStyles.sheetTitleStyle),
+          const SizedBox(height: 8),
+          const SheetHandle(),
+          const SizedBox(height: AppStyles.spacingLarge),
+          ListTile(
+            leading: const Icon(Icons.refresh, color: AppStyles.primaryBlack),
+            title: const Text('Refresh'),
+            onTap: () {
+              Navigator.pop(context);
+              _loadData();
+            },
+          ),
+          ListTile(
+            leading: const Icon(
+              Icons.info_outline,
+              color: AppStyles.primaryBlack,
+            ),
+            title: const Text('About'),
+            onTap: () => Navigator.pop(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.logout, color: Colors.red),
+            title: const Text('Logout', style: TextStyle(color: Colors.red)),
+            onTap: () async {
+              Navigator.pop(context);
+              await _authService.logout();
+              if (mounted) {
+                Navigator.of(context).pushReplacementNamed('/auth');
+              }
+            },
+          ),
+          const SizedBox(height: 16),
+        ],
+      ),
+    );
+  }
+}

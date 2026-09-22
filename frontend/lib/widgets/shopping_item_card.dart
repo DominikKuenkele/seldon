@@ -1,0 +1,134 @@
+import 'package:flutter/material.dart';
+
+import '../models/basket.dart';
+
+class ShoppingItemCard extends StatelessWidget {
+  final BasketItem item;
+  final bool isConsumed;
+  final bool isSliding;
+  final bool isDeleting;
+  final VoidCallback onConsume;
+  final VoidCallback onDelete;
+  final VoidCallback onSwipeDelete;
+
+  const ShoppingItemCard({
+    required this.item,
+    required this.isConsumed,
+    required this.isSliding,
+    required this.isDeleting,
+    required this.onConsume,
+    required this.onDelete,
+    required this.onSwipeDelete,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Dismissible(
+      key: ValueKey(item.itemId),
+      direction: DismissDirection.horizontal,
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.endToStart) {
+          // Swipe left to consume
+          if (!isConsumed && !isSliding && !isDeleting) {
+            onConsume();
+          }
+          return false;
+        } else if (direction == DismissDirection.startToEnd) {
+          // Swipe right to delete - allow full dismissal
+          return !isDeleting && !isSliding;
+        }
+        return false;
+      },
+      onDismissed: (direction) {
+        if (direction == DismissDirection.startToEnd) {
+          onSwipeDelete();
+        }
+      },
+      background: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 20),
+        color: Colors.red.withValues(alpha: 0.2),
+        child: const Icon(Icons.delete, color: Colors.red, size: 32),
+      ),
+      secondaryBackground: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        color: Colors.green.withValues(alpha: 0.2),
+        child: const Icon(Icons.check, color: Colors.green, size: 32),
+      ),
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 300),
+        opacity: isSliding || isDeleting ? 0.0 : 1.0,
+        child: AnimatedSlide(
+          duration: const Duration(milliseconds: 300),
+          offset: isSliding
+              ? const Offset(-1, 0)
+              : (isDeleting ? const Offset(1, 0) : Offset.zero),
+          child: Container(
+            decoration: const BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: Color(0xFFEEEEEE), width: 1),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: Row(
+                children: [
+                  _buildCheckbox(),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      item.name,
+                      style: TextStyle(
+                        fontSize: 18,
+                        color: Colors.black,
+                        decoration: isConsumed
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
+                    ),
+                  ),
+                  _buildDeleteButton(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCheckbox() {
+    return GestureDetector(
+      onTap: onConsume,
+      child: Container(
+        width: 24,
+        height: 24,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.black, width: 2),
+          color: isConsumed ? Colors.black : Colors.transparent,
+        ),
+        child: isConsumed
+            ? const Icon(Icons.check, size: 14, color: Colors.white)
+            : null,
+      ),
+    );
+  }
+
+  Widget _buildDeleteButton() {
+    return GestureDetector(
+      onTap: onDelete,
+      child: Container(
+        width: 32,
+        height: 32,
+        alignment: Alignment.center,
+        child: Text(
+          '×',
+          style: TextStyle(fontSize: 24, color: Colors.grey[600]),
+        ),
+      ),
+    );
+  }
+}

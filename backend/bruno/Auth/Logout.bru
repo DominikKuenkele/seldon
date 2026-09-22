@@ -1,0 +1,22 @@
+meta {
+  name: Logout
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/auth/logout
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "session_id": "{{sessionId}}"
+  }
+}
+
+docs {
+  Invalidates the session stored in {{sessionId}}.
+  204 No Content on success, 404 Not Found if the session doesn't exist.
+}

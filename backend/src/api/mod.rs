@@ -1,4 +1,3 @@
 pub mod auth;
-pub mod basket;
+pub mod command_sync;
 pub mod item;
-pub mod shop;

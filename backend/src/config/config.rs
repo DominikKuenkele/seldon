@@ -1,12 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct Database {
-    pub host: String,
-    pub port: u16,
-    pub user: String,
-    pub password: String,
-    pub database: String,
+pub struct Postgres {
+    pub database_url: String,
+    pub max_connections: u32,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -22,11 +19,6 @@ pub struct Tracing {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct Graph {
-    pub random_starts: u64,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Session {
     pub ttl_seconds: i64,
 }
@@ -34,9 +26,8 @@ pub struct Session {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Config {
     pub application: Application,
-    pub database: Database,
+    pub postgres: Postgres,
     pub tracing: Tracing,
-    pub graph: Graph,
     pub session: Session,
 }
 

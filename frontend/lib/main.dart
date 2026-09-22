@@ -1,0 +1,99 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import 'screens/auth_screen.dart';
+import 'screens/shopping_list_screen.dart';
+import 'services/auth_service.dart';
+import 'services/sync_service.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  print('[main] Starting app initialization...');
+
+  await SyncService().initialize();
+
+  print('[main] Sync service initialized, starting app...');
+
+  runApp(const MainApp());
+}
+
+class MainApp extends StatelessWidget {
+  const MainApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Shopping List',
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.black,
+          primary: Colors.black,
+          secondary: Colors.black87,
+        ),
+        useMaterial3: true,
+        textTheme: GoogleFonts.prataTextTheme().copyWith(
+          bodyLarge: GoogleFonts.prata(fontSize: 18, color: Colors.black),
+          bodyMedium: GoogleFonts.prata(fontSize: 16, color: Colors.black),
+          bodySmall: GoogleFonts.prata(fontSize: 14, color: Colors.black),
+          labelLarge: GoogleFonts.prata(fontSize: 16, color: Colors.black),
+          labelMedium: GoogleFonts.prata(fontSize: 14, color: Colors.black),
+          titleLarge: GoogleFonts.prata(
+            fontSize: 20,
+            fontWeight: FontWeight.w600,
+            color: Colors.black,
+          ),
+          titleMedium: GoogleFonts.prata(fontSize: 18, color: Colors.black),
+        ),
+        scaffoldBackgroundColor: Colors.white,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black,
+          elevation: 0,
+        ),
+      ),
+      routes: {
+        '/': (context) => const AuthChecker(),
+        '/auth': (context) => const AuthScreen(),
+        '/shopping': (context) => const ShoppingListScreen(),
+      },
+      initialRoute: '/',
+    );
+  }
+}
+
+class AuthChecker extends StatefulWidget {
+  const AuthChecker({super.key});
+
+  @override
+  State<AuthChecker> createState() => _AuthCheckerState();
+}
+
+class _AuthCheckerState extends State<AuthChecker> {
+  final AuthService _authService = AuthService();
+
+  @override
+  void initState() {
+    super.initState();
+    _checkAuth();
+  }
+
+  Future<void> _checkAuth() async {
+    final isLoggedIn = await _authService.isLoggedIn();
+    if (mounted) {
+      if (isLoggedIn) {
+        Navigator.of(context).pushReplacementNamed('/shopping');
+      } else {
+        Navigator.of(context).pushReplacementNamed('/auth');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      backgroundColor: Colors.white,
+      body: Center(child: CircularProgressIndicator(color: Colors.black)),
+    );
+  }
+}

@@ -1,0 +1,30 @@
+meta {
+  name: Push Commands
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/sync/
+  body: binary
+  auth: none
+}
+
+headers {
+  x-session-id: {{sessionId}}
+  Content-Type: application/x-protobuf
+}
+
+docs {
+  Pushes a batch of commands (PushCommandsRequest, protobuf-encoded) and
+  returns a PushCommandsResponse.
+
+  Requires the `x-session-id` header set to a valid session (see Auth/Login).
+
+  Bruno does not encode/decode protobuf natively, so the request body must be
+  the raw bytes of a serialized PushCommandsRequest message (see
+  contracts/shopping_sync.proto). Generate the payload with a small script
+  (e.g. `protoc --encode=shopping.sync.v1.PushCommandsRequest` piped from a
+  text-format message, or a one-off Node/Python snippet using the same
+  .proto), save it to a file, and attach it here as the binary body.
+}

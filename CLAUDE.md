@@ -1,0 +1,41 @@
+# Shopping List App
+
+Personal/family offline-first shopping list app whose actual goal is to auto-order each
+shop's list in the sequence items are usually bought there, learned from consumption
+history. Monorepo: `backend/` (Rust/Axum/Postgres) and `frontend/` (Flutter).
+
+## Running it
+
+- `task be:up` — Postgres (Docker) + backend on :3000
+- `task fe:up` — Flutter web dev server on :8080
+- `task be:down` / `task fe:down` to stop
+
+## Architecture at a glance
+
+- **Backend is a command-sourcing sync server**, not REST CRUD: the client pushes typed
+  commands (protobuf, `contracts/shopping_sync.proto`), the server validates and applies
+  them, and appends a full snapshot to an append-only change log that clients pull
+  incrementally by cursor. See `backend/CLAUDE.md`.
+- **Frontend is offline-first**: SQLite is the source of truth on-device, mutations go
+  through a local outbox and sync in the background. See `frontend/CLAUDE.md`.
+- **Items** (the product catalog — "Milk", "Apples", ...) are one global table shared
+  across all users and baskets, deduplicated by normalized name server-side. Detailed in
+  `backend/CLAUDE.md`.
+
+## In-flight work
+
+The ordering feature (shop lists auto-sorted by learned purchase sequence) is designed
+but not yet built — see "Ordering feature" in `backend/CLAUDE.md` for the plan and the
+schema already reserved for it.
+
+## Working conventions
+
+- Discuss non-trivial design/architecture questions before implementing — a question is
+  not authorization to go build it.
+- Never start/stop/restart the dev servers (backend or Flutter) — the user runs those
+  themselves, always. To verify a backend change against the dev DB, run a throwaway
+  instance on a spare port instead of touching the running one:
+  `sed 's/port: 3000/port: 3099/' backend/config/dev.yaml > /tmp/dev-test.yaml`.
+- Backend migrations run automatically on startup (`sqlx::migrate!` in
+  `backend/src/libs/postgres.rs`) — adding a file under `backend/migrations/` is enough,
+  no manual migrate step.
