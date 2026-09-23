@@ -11,6 +11,9 @@ class ShoppingItemCard extends StatelessWidget {
   final VoidCallback onDelete;
   final VoidCallback onSwipeDelete;
 
+  /// Shown under the name in debug mode; `null` hides it.
+  final String? debugCaption;
+
   const ShoppingItemCard({
     required this.item,
     required this.isConsumed,
@@ -19,6 +22,7 @@ class ShoppingItemCard extends StatelessWidget {
     required this.onConsume,
     required this.onDelete,
     required this.onSwipeDelete,
+    this.debugCaption,
     super.key,
   });
 
@@ -78,15 +82,29 @@ class ShoppingItemCard extends StatelessWidget {
                   _buildCheckbox(),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      item.name,
-                      style: TextStyle(
-                        fontSize: 18,
-                        color: Colors.black,
-                        decoration: isConsumed
-                            ? TextDecoration.lineThrough
-                            : null,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.name,
+                          style: TextStyle(
+                            fontSize: 18,
+                            color: Colors.black,
+                            decoration: isConsumed
+                                ? TextDecoration.lineThrough
+                                : null,
+                          ),
+                        ),
+                        if (debugCaption != null)
+                          Text(
+                            debugCaption!,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 11,
+                              color: Colors.grey[600],
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   _buildDeleteButton(),

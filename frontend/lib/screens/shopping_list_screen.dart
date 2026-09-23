@@ -10,8 +10,10 @@ import '../models/item.dart';
 import '../models/shop_metadata.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
+import '../services/debug_service.dart';
 import '../services/sync_service.dart';
 import '../widgets/bottom_action_bar.dart';
+import '../widgets/debug_sheet.dart';
 import '../widgets/selection_sheet.dart';
 import '../widgets/sheet_handle.dart';
 import '../widgets/shopping_item_card.dart';
@@ -28,6 +30,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   final ApiService _apiService = ApiService();
   final AuthService _authService = AuthService();
   final SyncService _syncService = SyncService();
+  final DebugService _debugService = DebugService();
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   StreamSubscription<void>? _dataRefreshSubscription;
@@ -49,6 +52,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   Map<String, bool> consumedItems = {};
   Map<String, bool> slidingItems = {};
   Map<String, bool> deletingItems = {};
+  // Selected shop's learned order, only used for debug captions.
+  List<String> shopOrder = [];
 
   late AnimationController _fabAnimationController;
   late Animation<double> _fabAnimation;
@@ -62,6 +67,12 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _focusNode.addListener(_onFocusChanged);
     _initializeAnimation();
     _setupSyncListener();
+    _debugService.addListener(_onDebugChanged);
+    _debugService.refresh();
+  }
+
+  void _onDebugChanged() {
+    if (mounted) setState(() {});
   }
 
   void _setupSyncListener() {
@@ -110,6 +121,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _dataRefreshSubscription?.cancel();
     _rejectionSubscription?.cancel();
     _authenticationFailureSubscription?.cancel();
+    _debugService.removeListener(_onDebugChanged);
     _textController.removeListener(_onSearchChanged);
     _focusNode.removeListener(_onFocusChanged);
     _textController.dispose();
@@ -242,8 +254,12 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         currentBasketId,
         shopId: currentShopId.isEmpty ? null : currentShopId,
       );
+      final loadedShopOrder = currentShopId.isEmpty
+          ? <String>[]
+          : await _apiService.shopItemOrder(currentShopId);
       setState(() {
         basket = loadedBasket;
+        shopOrder = loadedShopOrder;
         isLoading = false;
       });
     } on UnauthorizedException {
@@ -689,6 +705,28 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     );
   }
 
+  void _showDebugSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
+      builder: (context) => DebugSheet(
+        shopId: currentShopId,
+        basketId: currentBasketId,
+        shops: shops,
+      ),
+    );
+  }
+
+  String _debugCaption(BasketItem item) {
+    final position = shopOrder.indexOf(item.canonicalItemId);
+    final id = item.canonicalItemId.isEmpty
+        ? 'unresolved'
+        : item.canonicalItemId.substring(0, 8);
+    return '${position < 0 ? 'unordered' : 'pos $position'} · $id';
+  }
+
   // ==================== UI Builders ====================
 
   @override
@@ -820,6 +858,46 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   Widget _buildTopBar() {
+    return Stack(
+      children: [
+        _buildTitle(),
+        if (_debugService.isDebugUser)
+          Positioned(left: 12, top: 12, child: _buildDebugButtons()),
+      ],
+    );
+  }
+
+  Widget _buildDebugButtons() {
+    return Row(
+      children: [
+        FloatingActionButton.small(
+          heroTag: 'debug-toggle',
+          elevation: 0,
+          backgroundColor: _debugService.enabled
+              ? AppStyles.primaryBlack
+              : AppStyles.lightGray,
+          foregroundColor: _debugService.enabled
+              ? Colors.white
+              : AppStyles.primaryBlack,
+          tooltip: 'Debug mode',
+          onPressed: _debugService.toggle,
+          child: const Icon(Icons.bug_report_outlined),
+        ),
+        if (_debugService.enabled)
+          FloatingActionButton.small(
+            heroTag: 'debug-sheet',
+            elevation: 0,
+            backgroundColor: AppStyles.lightGray,
+            foregroundColor: AppStyles.primaryBlack,
+            tooltip: 'Ordering graph',
+            onPressed: _showDebugSheet,
+            child: const Icon(Icons.hub_outlined),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildTitle() {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _showSettings,
@@ -895,6 +973,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
           onConsume: () => _toggleItemConsumption(item.itemId),
           onDelete: () => _deleteItem(item.itemId),
           onSwipeDelete: () => _swipeDeleteItem(item.itemId),
+          debugCaption: _debugService.enabled ? _debugCaption(item) : null,
         );
       },
     );

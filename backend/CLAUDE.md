@@ -3,8 +3,43 @@
 Command-sourcing sync backend. No conventional REST CRUD for baskets/shops/items —
 mutations are typed commands over `POST /sync`, reads are an incremental change-log pull
 over `POST /sync/changes`. Wire format is protobuf (`contracts/shopping_sync.proto`),
-generated into `src/entities/protocol.rs` at build time (`build.rs`). The only plain
-JSON/REST endpoints are auth (`/auth/*`) and item search (`/items/*`).
+generated into `src/api/protocol.rs` at build time (`build.rs`). The only plain
+JSON/REST endpoints are auth (`/auth/*`), item search (`/items/*`) and debug views
+(`/debug/*`).
+
+## Layers
+
+Strict `api → domain → infrastructure`, with shared data types in `entities/`. Keep every
+new feature split this way; don't put queries in a domain handler.
+
+- **`api/`** is the entrypoint: axum handlers, serde request/response DTOs (with a `From<entity>`
+  per response), the protobuf wire contract (`api/protocol.rs`) and its mapping
+  (`api/command_sync.rs`), plus middleware (`api/middleware/`). It translates wire
+  formats into domain language and back. No SQL, no business rules. Malformed input is
+  rejected here: `to_domain` turns an invalid command id or entity id, or a missing
+  payload, into the `invalid_*`/`missing_command` rejections, which are never stored in
+  `processed_commands`. That's safe because they're deterministic.
+- **`domain/`** holds business logic plus the repository traits (ports) it depends on
+  (`AuthRepository`, `CommandRepository`/`CommandUnitOfWork`, `ItemRepository`,
+  `OrderingInsightsRepository`). No `sqlx`, protobuf or serde. Traits use `async-trait` and
+  are injected as `Arc<dyn …>`, and failures surface as `domain::error::StorageError`.
+  A `CommandUnitOfWork` (`domain/command/repository.rs`) is one command's transaction.
+  It only hands out small per-concern repositories that share that transaction:
+  `processed_commands()`, `baskets()`, `basket_items()`, `shops()`, `catalog()`,
+  `ordering()` and `change_log()`. Add new persistence needs to the fitting one, or add a
+  new accessor, rather than growing one big interface. `CommandRepository::begin` is
+  documented to hold the per-user lock until commit.
+- **`infrastructure/postgres/`** has the `Pg*` implementations of those traits, all the
+  SQL, pool setup and migrations (`connect`). `PgCommandUnitOfWork` implements every
+  command repository trait itself, one `impl` per file under `infrastructure/postgres/command/`,
+  so each accessor just returns `self`. The stored JSON shapes of
+  `sync_changes.snapshot` (`command/change_log.rs`) and `processed_commands.outcome`
+  (`command/processed_commands.rs`) are private serde structs. Keep their field names stable, since existing
+  rows are read back through them.
+- **`entities/`** holds plain domain data types (`Command`, `CommandOutcome`/`RejectionCode`,
+  snapshots, `Change`, ordering types, users) shared by all three layers.
+- `di.rs` wires the `Pg*` repositories into the domain handlers. Integration tests do the
+  same through the `tests/common` helpers (`command_handler(&pool)` etc.).
 
 ## Sync model
 
@@ -13,8 +48,8 @@ JSON/REST endpoints are auth (`/auth/*`) and item search (`/items/*`).
   mutating command carries an `expected_version`/`expected_basket_version` for optimistic
   concurrency; a mismatch is rejected as `version_conflict`, never merged.
 - Idempotency: `processed_commands (user_id, command_id)` dedupes retried commands and
-  replays the stored outcome — see `Handler::execute` in `domain/command.rs`.
-- Every command transaction opens by taking `pg_advisory_xact_lock(hashtextextended(user_id::text, 0))`,
+  replays the stored outcome — see `Handler::execute` in `domain/command/mod.rs`.
+- Every command transaction (`PgCommandRepository::begin`) opens by taking `pg_advisory_xact_lock(hashtextextended(user_id::text, 0))`,
   serializing one user's commands across however many devices they run for the lifetime
   of the transaction. Without it, two concurrent commands from the same user could both
   read the same `expected_version` before either commits (both getting accepted instead
@@ -84,13 +119,13 @@ different results depending on sync timing, the exact class of problem the
 command-sourcing model exists to avoid. The client's only job is applying an
 already-solved result (see `frontend/CLAUDE.md`); no graph logic runs on-device.
 
-- On `ConsumeBasketItem` (`domain/command.rs`, `Command::ConsumeBasketItem` arm), after
+- On `ConsumeBasketItem` (`domain/command/mod.rs`, `Command::ConsumeBasketItem` arm of `apply`), after
   recording the `consumption_history` row: look up the previous item consumed *in the
   same basket* (ordered by `consumption_history.sequence`, a `BIGSERIAL` added
   specifically because `consumed_at` alone can tie), and upsert-increment an edge in
   `shop_item_transitions(shop_id, from_item_id, to_item_id, weight)`. Transitions
   aggregate across every basket that's ever visited that shop, not just the current one.
-- `Handler::resolve_shop_order` then re-solves that shop's graph — `domain/graph.rs`,
+- `resolve_shop_order` (`domain/command/mod.rs`) then re-solves that shop's graph — `domain/graph.rs`,
   a ported version of a deleted prototype's heuristic
   (`git show ca4005b -- backend/src/domain/graph.rs`): randomized multi-start local
   search (shuffle, repeatedly swap adjacent triples in a sliding window if it improves
@@ -101,7 +136,8 @@ already-solved result (see `frontend/CLAUDE.md`); no graph logic runs on-device.
   a position; the original prototype's `graph.keys()` approach silently dropped those.
 - The result is written to `shop_item_order(shop_id, item_id, position)`, then the shop's
   version/snapshot/change-log entry is bumped exactly like any other mutation
-  (`increment_shop_version`/`shop_snapshot`, mirroring the basket equivalents), so the
+  (`ShopRepository::increment_version`/`snapshot`, mirroring the basket
+  equivalents), so the
   new order reaches clients through the same pull mechanism as everything else — no new
   sync surface.
 - Because `items.id` is global, seeding a new shop's graph from an existing one (to
@@ -113,13 +149,29 @@ already-solved result (see `frontend/CLAUDE.md`); no graph logic runs on-device.
   edge weights recorded/reinforced correctly, the node-set-completeness fix above, and
   that `pull_changes` carries the updated order.
 
+## Debug views
+
+Users with `users.is_debug` (migration `0003`, granted by hand in SQL — no admin UI) can
+read ordering internals: `GET /debug/shops/{id}/graph` (solved order, transition edges,
+`graph::total_score` of the stored order) and `GET /debug/baskets/{id}/consumptions`
+(recent `consumption_history`, newest first). Deliberately separate read endpoints rather
+than extra fields on sync: snapshots are persisted into the append-only change log, so
+debug data there would be written for every user and bump versions on every weight
+change. `auth_middleware` puts `is_debug` into `AuthState` (read per request, so a grant
+takes effect without re-login), and `require_debug` answers `404` for everyone else so
+the endpoints aren't advertised. Still owner-scoped like `/items/*`, and item names come
+from the user's own `basket_items.display_name`, never the global `items` row.
+`GET /auth/me` exposes the flag to the client. Code: `domain/debug.rs`, `api/debug.rs`,
+`infrastructure/postgres/debug.rs`;
+tests: `tests/debug_views.rs`.
+
 ## Logging
 
 `tracing` with a configurable `format` (`json`/`compact`/`pretty`/`yaml`) and `level` in
 `config/*.yaml`. `yaml` (`libs/log_format.rs`) is a custom formatter that pretty-prints
 JSON-shaped field values as block scalars instead of one escaped line — used in
 `config/dev.yaml` (`level: debug`, needed to see request/response bodies). Auth endpoints
-log redacted request/response bodies via `middleware/logging.rs`; the protobuf sync
+log redacted request/response bodies via `api/middleware/logging.rs`; the protobuf sync
 endpoints log their decoded structs directly in the handler instead, since raw protobuf
 bytes aren't human-readable.
 

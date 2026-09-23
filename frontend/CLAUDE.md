@@ -92,6 +92,16 @@ offline dedupe logic. This is intentional, not a gap: identity correctness doesn
 on it (see backend's item-identity model), it's purely a UX nudge toward reusing existing
 spellings.
 
+## Debug mode
+
+`DebugService` (`lib/services/debug_service.dart`) asks `GET /auth/me` for `is_debug` on
+every `ShoppingListScreen` start (cached in secure storage for offline starts, cleared on
+logout). Debug users get a small bug button top-left of the top bar that toggles debug
+mode (persisted). While on, item cards show `pos N · <canonical id>` from the locally
+synced shop order, and a second button opens `DebugSheet` (`lib/widgets/debug_sheet.dart`):
+local sync cursor/outbox counts, plus the online-only `/debug/*` graph and consumption
+views. Purely UI gating — the server enforces access on its own.
+
 ## Known gaps
 
 - An item added while offline has an empty local `canonical_item_id` until the next

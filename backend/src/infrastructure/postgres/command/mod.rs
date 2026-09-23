@@ -1,0 +1,147 @@
+use async_trait::async_trait;
+use sqlx::{PgPool, Postgres, Transaction, types::Json};
+use uuid::Uuid;
+
+use crate::{
+    domain::{
+        command::{
+            BasketItemRepository, BasketRepository, ChangeLog, CommandRepository,
+            CommandUnitOfWork, ItemCatalog, OrderingRepository, ProcessedCommands, ShopRepository,
+        },
+        error::StorageError,
+    },
+    entities::sync::{Change, ChangedEntity},
+};
+
+use change_log::{ENTITY_BASKET, ENTITY_SHOP, OPERATION_DELETE, SnapshotJson};
+
+mod basket_items;
+mod baskets;
+mod catalog;
+mod change_log;
+mod ordering;
+mod processed_commands;
+mod shops;
+
+type SyncChangeRow = (
+    i64,
+    Uuid,
+    String,
+    Uuid,
+    String,
+    i64,
+    Option<Json<serde_json::Value>>,
+);
+
+pub struct PgCommandRepository {
+    pool: PgPool,
+}
+
+impl PgCommandRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl CommandRepository for PgCommandRepository {
+    async fn begin(&self, user_id: Uuid) -> Result<Box<dyn CommandUnitOfWork>, StorageError> {
+        let mut transaction = self.pool.begin().await?;
+        // Released automatically when the transaction ends.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
+            .bind(user_id)
+            .execute(&mut *transaction)
+            .await?;
+        Ok(Box::new(PgCommandUnitOfWork { transaction }))
+    }
+
+    async fn changes_after(
+        &self,
+        user_id: Uuid,
+        after_cursor: i64,
+        limit: i64,
+    ) -> Result<Vec<Change>, StorageError> {
+        let rows: Vec<SyncChangeRow> = sqlx::query_as(
+            "SELECT cursor, command_id, entity_type, entity_id, operation, version, snapshot \
+             FROM sync_changes WHERE user_id = $1 AND cursor > $2 \
+             ORDER BY cursor LIMIT $3",
+        )
+        .bind(user_id)
+        .bind(after_cursor)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut changes = Vec::with_capacity(rows.len());
+        for (cursor, command_id, entity_type, entity_id, operation, version, snapshot) in rows {
+            // Deletes carry a JSON `null` snapshot.
+            let snapshot: Option<SnapshotJson> = match snapshot {
+                Some(Json(value)) if operation != OPERATION_DELETE => {
+                    Some(serde_json::from_value(value)?)
+                }
+                _ => None,
+            };
+            let entity = match entity_type.as_str() {
+                ENTITY_BASKET => ChangedEntity::Basket {
+                    id: entity_id,
+                    version,
+                    snapshot: snapshot.map(|s| s.into_basket(entity_id)),
+                },
+                ENTITY_SHOP => ChangedEntity::Shop {
+                    id: entity_id,
+                    version,
+                    snapshot: snapshot.map(|s| s.into_shop(entity_id)),
+                },
+                _ => continue,
+            };
+            changes.push(Change {
+                cursor,
+                command_id,
+                entity,
+            });
+        }
+        Ok(changes)
+    }
+}
+
+pub struct PgCommandUnitOfWork {
+    pub(super) transaction: Transaction<'static, Postgres>,
+}
+
+/// One command's transaction. Implements every repository trait itself (one
+/// `impl` per file in this module), so each accessor just hands out `self`.
+#[async_trait]
+impl CommandUnitOfWork for PgCommandUnitOfWork {
+    fn processed_commands(&mut self) -> &mut dyn ProcessedCommands {
+        self
+    }
+
+    fn baskets(&mut self) -> &mut dyn BasketRepository {
+        self
+    }
+
+    fn basket_items(&mut self) -> &mut dyn BasketItemRepository {
+        self
+    }
+
+    fn shops(&mut self) -> &mut dyn ShopRepository {
+        self
+    }
+
+    fn catalog(&mut self) -> &mut dyn ItemCatalog {
+        self
+    }
+
+    fn ordering(&mut self) -> &mut dyn OrderingRepository {
+        self
+    }
+
+    fn change_log(&mut self) -> &mut dyn ChangeLog {
+        self
+    }
+
+    async fn commit(self: Box<Self>) -> Result<(), StorageError> {
+        self.transaction.commit().await?;
+        Ok(())
+    }
+}

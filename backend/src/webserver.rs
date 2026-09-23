@@ -15,7 +15,15 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
         .route("/register", post(api::auth::register))
         .route("/login", post(api::auth::login))
         .route("/logout", post(api::auth::logout))
-        .route_layer(middleware::from_fn(crate::middleware::logging::log_body))
+        .route_layer(middleware::from_fn(crate::api::middleware::logging::log_body))
+        .with_state(di_container.auth_handler.clone());
+
+    let me_router = Router::new()
+        .route("/me", get(api::auth::me))
+        .route_layer(middleware::from_fn_with_state(
+            di_container.auth_handler.clone(),
+            crate::api::middleware::auth::auth_middleware,
+        ))
         .with_state(di_container.auth_handler.clone());
 
     let sync_router = Router::new()
@@ -23,7 +31,7 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
         .route("/changes", post(api::command_sync::pull))
         .route_layer(middleware::from_fn_with_state(
             di_container.auth_handler.clone(),
-            crate::middleware::auth::auth_middleware,
+            crate::api::middleware::auth::auth_middleware,
         ))
         .with_state(di_container.command_sync_handler);
 
@@ -32,9 +40,21 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
         .route("/{id}", delete(api::item::delete))
         .route_layer(middleware::from_fn_with_state(
             di_container.auth_handler.clone(),
-            crate::middleware::auth::auth_middleware,
+            crate::api::middleware::auth::auth_middleware,
         ))
         .with_state(di_container.item_handler);
+
+    // Layers run outermost-last-added: auth_middleware populates AuthState
+    // before require_debug reads it.
+    let debug_router = Router::new()
+        .route("/shops/{id}/graph", get(api::debug::shop_graph))
+        .route("/baskets/{id}/consumptions", get(api::debug::basket_consumptions))
+        .route_layer(middleware::from_fn(crate::api::middleware::auth::require_debug))
+        .route_layer(middleware::from_fn_with_state(
+            di_container.auth_handler.clone(),
+            crate::api::middleware::auth::auth_middleware,
+        ))
+        .with_state(di_container.debug_handler);
 
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -42,9 +62,10 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
         .allow_headers(Any);
 
     let router = Router::new()
-        .nest("/auth", auth_router)
+        .nest("/auth", auth_router.merge(me_router))
         .nest("/sync", sync_router)
         .nest("/items", items_router)
+        .nest("/debug", debug_router)
         .layer(
             // Log every request and response at debug, not just failures
             // (failures still log at error via the default on_failure hook).

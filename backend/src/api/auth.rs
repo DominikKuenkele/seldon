@@ -1,5 +1,7 @@
-use crate::domain::postgres_auth::{AuthError, Handler};
-use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
+use crate::api::middleware::auth::AuthState;
+use crate::domain::auth::{AuthError, Handler};
+use crate::entities::user::UserProfile;
+use axum::{Extension, Json, extract::State, http::StatusCode, response::IntoResponse};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -23,6 +25,23 @@ pub struct LogoutRequest {
 #[derive(Debug, Serialize)]
 pub struct AuthResponse {
     pub session_id: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ProfileResponse {
+    pub user_id: uuid::Uuid,
+    pub email: String,
+    pub is_debug: bool,
+}
+
+impl From<UserProfile> for ProfileResponse {
+    fn from(profile: UserProfile) -> Self {
+        Self {
+            user_id: profile.user_id,
+            email: profile.email,
+            is_debug: profile.is_debug,
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -150,5 +169,19 @@ pub async fn logout(
             }),
         )
             .into_response()
+    }
+}
+
+pub async fn me(
+    State(handler): State<Arc<Handler>>,
+    Extension(auth): Extension<AuthState>,
+) -> impl IntoResponse {
+    match handler.profile(auth.user_id).await {
+        Ok(Some(profile)) => Json(ProfileResponse::from(profile)).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => {
+            tracing::error!("Profile lookup failed: {error}");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
     }
 }

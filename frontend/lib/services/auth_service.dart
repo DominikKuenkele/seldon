@@ -13,6 +13,8 @@ class AuthService {
 
   static const String _sessionKey = 'session_id';
   static const String _accountKey = 'account_email';
+  static const String _isDebugKey = 'is_debug';
+  static const String debugModeKey = 'debug_mode_enabled';
 
   AuthService({
     this.baseUrl = AppConstants.apiBaseUrl,
@@ -80,9 +82,7 @@ class AuthService {
         // Ignore errors, just clear local session
       }
     }
-    await _storage.delete(key: _sessionKey);
-    await _storage.delete(key: _accountKey);
-    await DatabaseService().clearAll();
+    await _clearAccountState();
   }
 
   // Get current session ID
@@ -104,8 +104,42 @@ class AuthService {
   /// Clears credentials and local account data after the server rejects a
   /// session. Network failures must use a different path and keep both.
   Future<void> invalidateSession() async {
+    await _clearAccountState();
+  }
+
+  /// Asks the server whether this user may see debug information and caches
+  /// the answer, so the debug toggle still shows up when starting offline.
+  /// Falls back to the cached value on any network failure.
+  Future<bool> fetchIsDebug() async {
+    final sessionId = await getSessionId();
+    if (sessionId == null) return false;
+    try {
+      final response = await http
+          .get(
+            Uri.parse('$baseUrl/auth/me'),
+            headers: {'x-session-id': sessionId},
+          )
+          .timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final isDebug = json.decode(response.body)['is_debug'] == true;
+        await _storage.write(key: _isDebugKey, value: isDebug.toString());
+        return isDebug;
+      }
+    } catch (_) {}
+    return await _storage.read(key: _isDebugKey) == 'true';
+  }
+
+  Future<bool> readFlag(String key) async =>
+      await _storage.read(key: key) == 'true';
+
+  Future<void> writeFlag(String key, bool value) =>
+      _storage.write(key: key, value: value.toString());
+
+  Future<void> _clearAccountState() async {
     await _storage.delete(key: _sessionKey);
     await _storage.delete(key: _accountKey);
+    await _storage.delete(key: _isDebugKey);
+    await _storage.delete(key: debugModeKey);
     await DatabaseService().clearAll();
   }
 

@@ -1,16 +1,18 @@
 mod common;
 
-use common::{add_item, create_basket, envelope, item_id_for, setup};
-use shopping::domain::{command, item};
-use shopping::entities::protocol::sync::{ConsumeBasketItem, CreateShop, command_envelope::Command};
+use common::{
+    add_item, command_handler, consume, create_basket, create_shop, item_handler, item_id_for,
+    setup,
+};
+use shopping::domain::item;
 use uuid::Uuid;
 
 #[tokio::test]
 async fn search_excludes_items_only_another_user_has_used() {
     let (pool, user_a) = setup().await;
     let (_, user_b) = setup().await;
-    let commands = command::Handler::new(pool.clone());
-    let items = item::Handler::new(pool.clone());
+    let commands = command_handler(&pool);
+    let items = item_handler(&pool);
 
     let basket_b = Uuid::new_v4();
     create_basket(&commands, user_b, basket_b).await;
@@ -26,23 +28,11 @@ async fn search_excludes_items_only_another_user_has_used() {
 #[tokio::test]
 async fn search_includes_items_the_user_has_used_active_or_historical() {
     let (pool, user_id) = setup().await;
-    let commands = command::Handler::new(pool.clone());
-    let items = item::Handler::new(pool.clone());
+    let commands = command_handler(&pool);
+    let items = item_handler(&pool);
 
     let shop_id = Uuid::new_v4();
-    commands
-        .execute(
-            user_id,
-            &envelope(
-                Uuid::new_v4(),
-                Command::CreateShop(CreateShop {
-                    shop_id: shop_id.to_string(),
-                    name: "Corner Store".to_string(),
-                }),
-            ),
-        )
-        .await
-        .unwrap();
+    create_shop(&commands, user_id, shop_id).await;
 
     let basket_id = Uuid::new_v4();
     create_basket(&commands, user_id, basket_id).await;
@@ -54,22 +44,7 @@ async fn search_includes_items_the_user_has_used_active_or_historical() {
     // Historical (consumed) item.
     let bread_item_id = Uuid::new_v4();
     add_item(&commands, user_id, basket_id, bread_item_id, "Bread", 2).await;
-    let consume_result = commands
-        .execute(
-            user_id,
-            &envelope(
-                Uuid::new_v4(),
-                Command::ConsumeBasketItem(ConsumeBasketItem {
-                    basket_id: basket_id.to_string(),
-                    basket_item_id: bread_item_id.to_string(),
-                    shop_id: shop_id.to_string(),
-                    expected_basket_version: 3,
-                }),
-            ),
-        )
-        .await
-        .unwrap();
-    assert_eq!(consume_result.status, 1, "ConsumeBasketItem must be accepted");
+    consume(&commands, user_id, basket_id, bread_item_id, shop_id, 3).await;
 
     let milk_results = items.search(user_id, "mil", None).await.unwrap();
     assert!(
@@ -97,8 +72,8 @@ async fn search_includes_items_the_user_has_used_active_or_historical() {
 #[tokio::test]
 async fn delete_active_item_is_rejected_as_in_use() {
     let (pool, user_id) = setup().await;
-    let commands = command::Handler::new(pool.clone());
-    let items = item::Handler::new(pool.clone());
+    let commands = command_handler(&pool);
+    let items = item_handler(&pool);
 
     let basket_id = Uuid::new_v4();
     create_basket(&commands, user_id, basket_id).await;
@@ -122,43 +97,16 @@ async fn delete_active_item_is_rejected_as_in_use() {
 #[tokio::test]
 async fn delete_historical_item_removes_it_and_cascades_history_without_touching_catalog() {
     let (pool, user_id) = setup().await;
-    let commands = command::Handler::new(pool.clone());
-    let items = item::Handler::new(pool.clone());
+    let commands = command_handler(&pool);
+    let items = item_handler(&pool);
 
     let shop_id = Uuid::new_v4();
-    commands
-        .execute(
-            user_id,
-            &envelope(
-                Uuid::new_v4(),
-                Command::CreateShop(CreateShop {
-                    shop_id: shop_id.to_string(),
-                    name: "Corner Store".to_string(),
-                }),
-            ),
-        )
-        .await
-        .unwrap();
+    create_shop(&commands, user_id, shop_id).await;
     let basket_id = Uuid::new_v4();
     create_basket(&commands, user_id, basket_id).await;
     let basket_item_id = Uuid::new_v4();
     add_item(&commands, user_id, basket_id, basket_item_id, "Bread", 1).await;
-    let consume_result = commands
-        .execute(
-            user_id,
-            &envelope(
-                Uuid::new_v4(),
-                Command::ConsumeBasketItem(ConsumeBasketItem {
-                    basket_id: basket_id.to_string(),
-                    basket_item_id: basket_item_id.to_string(),
-                    shop_id: shop_id.to_string(),
-                    expected_basket_version: 2,
-                }),
-            ),
-        )
-        .await
-        .unwrap();
-    assert_eq!(consume_result.status, 1);
+    consume(&commands, user_id, basket_id, basket_item_id, shop_id, 2).await;
 
     let item_id = item_id_for(&pool, "Bread").await;
 
@@ -200,8 +148,8 @@ async fn delete_historical_item_removes_it_and_cascades_history_without_touching
 async fn delete_by_a_user_who_never_used_the_item_is_not_found_and_does_not_affect_others() {
     let (pool, user_a) = setup().await;
     let (_, user_b) = setup().await;
-    let commands = command::Handler::new(pool.clone());
-    let items = item::Handler::new(pool.clone());
+    let commands = command_handler(&pool);
+    let items = item_handler(&pool);
 
     let basket_b = Uuid::new_v4();
     create_basket(&commands, user_b, basket_b).await;

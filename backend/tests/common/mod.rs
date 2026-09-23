@@ -3,10 +3,12 @@
 // (command_pipeline, item_search, graph_ordering).
 #![allow(dead_code)]
 
-use shopping::domain::command;
-use shopping::entities::protocol::sync::{
-    AddBasketItem, CommandEnvelope, ConsumeBasketItem, CreateBasket, CreateShop,
-    command_envelope::Command,
+use std::sync::Arc;
+
+use shopping::domain::{auth, command, debug, item};
+use shopping::entities::command::{Command, CommandOutcome};
+use shopping::infrastructure::postgres::{
+    PgAuthRepository, PgCommandRepository, PgItemRepository, PgOrderingInsightsRepository,
 };
 use shopping::libs::text::canonical_name;
 use sqlx::PgPool;
@@ -23,7 +25,7 @@ pub async fn setup() -> (PgPool, Uuid) {
     let database_url = std::env::var("TEST_DATABASE_URL")
         .unwrap_or_else(|_| DEFAULT_TEST_DATABASE_URL.to_string());
 
-    let pool = shopping::libs::postgres::connect(&shopping::config::Postgres {
+    let pool = shopping::infrastructure::postgres::connect(&shopping::config::Postgres {
         database_url,
         max_connections: 5,
     })
@@ -41,47 +43,69 @@ pub async fn setup() -> (PgPool, Uuid) {
     (pool, user_id)
 }
 
-pub fn envelope(command_id: Uuid, command: Command) -> CommandEnvelope {
-    CommandEnvelope {
-        command_id: command_id.to_string(),
-        device_id: "test-device".to_string(),
-        client_timestamp_ms: 0,
-        command: Some(command),
-    }
+pub fn command_handler(pool: &PgPool) -> command::Handler {
+    command::Handler::new(Arc::new(PgCommandRepository::new(pool.clone())))
+}
+
+pub fn item_handler(pool: &PgPool) -> item::Handler {
+    item::Handler::new(Arc::new(PgItemRepository::new(pool.clone())))
+}
+
+pub fn debug_handler(pool: &PgPool) -> debug::Handler {
+    debug::Handler::new(Arc::new(PgOrderingInsightsRepository::new(pool.clone())))
+}
+
+pub fn auth_handler(pool: &PgPool, session_ttl_seconds: i64) -> auth::Handler {
+    auth::Handler::new(
+        Arc::new(PgAuthRepository::new(pool.clone())),
+        session_ttl_seconds,
+    )
+}
+
+/// Executes `command` under a fresh command id.
+pub async fn execute(
+    handler: &command::Handler,
+    user_id: Uuid,
+    command: Command,
+) -> CommandOutcome {
+    handler
+        .execute(user_id, Uuid::new_v4(), &command)
+        .await
+        .unwrap()
 }
 
 pub async fn create_basket(handler: &command::Handler, user_id: Uuid, basket_id: Uuid) {
-    let result = handler
-        .execute(
-            user_id,
-            &envelope(
-                Uuid::new_v4(),
-                Command::CreateBasket(CreateBasket {
-                    basket_id: basket_id.to_string(),
-                    name: "Groceries".to_string(),
-                }),
-            ),
-        )
-        .await
-        .unwrap();
-    assert_eq!(result.status, 1, "CreateBasket must be accepted");
+    let outcome = execute(
+        handler,
+        user_id,
+        Command::CreateBasket {
+            basket_id,
+            name: "Groceries".to_string(),
+        },
+    )
+    .await;
+    assert_eq!(
+        outcome,
+        CommandOutcome::Accepted,
+        "CreateBasket must be accepted"
+    );
 }
 
 pub async fn create_shop(handler: &command::Handler, user_id: Uuid, shop_id: Uuid) {
-    let result = handler
-        .execute(
-            user_id,
-            &envelope(
-                Uuid::new_v4(),
-                Command::CreateShop(CreateShop {
-                    shop_id: shop_id.to_string(),
-                    name: "Corner Store".to_string(),
-                }),
-            ),
-        )
-        .await
-        .unwrap();
-    assert_eq!(result.status, 1, "CreateShop must be accepted");
+    let outcome = execute(
+        handler,
+        user_id,
+        Command::CreateShop {
+            shop_id,
+            name: "Corner Store".to_string(),
+        },
+    )
+    .await;
+    assert_eq!(
+        outcome,
+        CommandOutcome::Accepted,
+        "CreateShop must be accepted"
+    );
 }
 
 pub async fn add_item(
@@ -92,22 +116,22 @@ pub async fn add_item(
     name: &str,
     expected_basket_version: i64,
 ) {
-    let result = handler
-        .execute(
-            user_id,
-            &envelope(
-                Uuid::new_v4(),
-                Command::AddBasketItem(AddBasketItem {
-                    basket_id: basket_id.to_string(),
-                    basket_item_id: basket_item_id.to_string(),
-                    item_name: name.to_string(),
-                    expected_basket_version,
-                }),
-            ),
-        )
-        .await
-        .unwrap();
-    assert_eq!(result.status, 1, "AddBasketItem must be accepted");
+    let outcome = execute(
+        handler,
+        user_id,
+        Command::AddBasketItem {
+            basket_id,
+            basket_item_id,
+            item_name: name.to_string(),
+            expected_basket_version,
+        },
+    )
+    .await;
+    assert_eq!(
+        outcome,
+        CommandOutcome::Accepted,
+        "AddBasketItem must be accepted"
+    );
 }
 
 pub async fn consume(
@@ -118,22 +142,22 @@ pub async fn consume(
     shop_id: Uuid,
     expected_basket_version: i64,
 ) {
-    let result = handler
-        .execute(
-            user_id,
-            &envelope(
-                Uuid::new_v4(),
-                Command::ConsumeBasketItem(ConsumeBasketItem {
-                    basket_id: basket_id.to_string(),
-                    basket_item_id: basket_item_id.to_string(),
-                    shop_id: shop_id.to_string(),
-                    expected_basket_version,
-                }),
-            ),
-        )
-        .await
-        .unwrap();
-    assert_eq!(result.status, 1, "ConsumeBasketItem must be accepted");
+    let outcome = execute(
+        handler,
+        user_id,
+        Command::ConsumeBasketItem {
+            basket_id,
+            basket_item_id,
+            shop_id,
+            expected_basket_version,
+        },
+    )
+    .await;
+    assert_eq!(
+        outcome,
+        CommandOutcome::Accepted,
+        "ConsumeBasketItem must be accepted"
+    );
 }
 
 pub async fn item_id_for(pool: &PgPool, name: &str) -> Uuid {

@@ -2,14 +2,16 @@ use std::collections::HashSet;
 
 mod common;
 
-use common::{add_item, consume, create_basket, create_shop, item_id_for, setup, shop_order};
-use shopping::domain::command;
+use common::{
+    add_item, command_handler, consume, create_basket, create_shop, item_id_for, setup, shop_order,
+};
+use shopping::entities::sync::ChangedEntity;
 use uuid::Uuid;
 
 #[tokio::test]
 async fn first_ever_consumption_at_a_shop_gets_a_single_order_entry() {
     let (pool, user_id) = setup().await;
-    let handler = command::Handler::new(pool.clone());
+    let handler = command_handler(&pool);
 
     let shop_id = Uuid::new_v4();
     create_shop(&handler, user_id, shop_id).await;
@@ -31,7 +33,7 @@ async fn first_ever_consumption_at_a_shop_gets_a_single_order_entry() {
 #[tokio::test]
 async fn consuming_records_a_transition_edge_reinforced_across_baskets_at_the_same_shop() {
     let (pool, user_id) = setup().await;
-    let handler = command::Handler::new(pool.clone());
+    let handler = command_handler(&pool);
 
     let shop_id = Uuid::new_v4();
     create_shop(&handler, user_id, shop_id).await;
@@ -69,7 +71,7 @@ async fn consuming_records_a_transition_edge_reinforced_across_baskets_at_the_sa
 #[tokio::test]
 async fn shop_item_order_contains_exactly_every_item_ever_in_its_transitions() {
     let (pool, user_id) = setup().await;
-    let handler = command::Handler::new(pool.clone());
+    let handler = command_handler(&pool);
 
     let shop_id = Uuid::new_v4();
     create_shop(&handler, user_id, shop_id).await;
@@ -110,7 +112,7 @@ async fn shop_item_order_contains_exactly_every_item_ever_in_its_transitions() {
 #[tokio::test]
 async fn pull_changes_reflects_the_updated_shop_order_after_a_consume() {
     let (pool, user_id) = setup().await;
-    let handler = command::Handler::new(pool.clone());
+    let handler = command_handler(&pool);
 
     let shop_id = Uuid::new_v4();
     create_shop(&handler, user_id, shop_id).await;
@@ -123,21 +125,16 @@ async fn pull_changes_reflects_the_updated_shop_order_after_a_consume() {
     let milk_id = item_id_for(&pool, "Milk").await;
 
     let page = handler.pull_changes(user_id, 0, 100).await.unwrap();
-    let shop_change = page
+    let snapshot = page
         .changes
         .iter()
-        .filter_map(|c| match &c.change {
-            Some(shopping::entities::protocol::sync::change_envelope::Change::Shop(shop)) => {
-                Some(shop)
-            }
+        .filter_map(|c| match &c.entity {
+            ChangedEntity::Shop { snapshot, .. } => Some(snapshot),
             _ => None,
         })
         .next_back()
-        .expect("a shop change must have been recorded");
-
-    let snapshot = shop_change
-        .snapshot
+        .expect("a shop change must have been recorded")
         .as_ref()
         .expect("an upsert must carry a snapshot");
-    assert_eq!(snapshot.ordered_canonical_item_ids, vec![milk_id.to_string()]);
+    assert_eq!(snapshot.ordered_item_ids, vec![milk_id]);
 }

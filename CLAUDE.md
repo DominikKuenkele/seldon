@@ -37,5 +37,5 @@ schema already reserved for it.
   instance on a spare port instead of touching the running one:
   `sed 's/port: 3000/port: 3099/' backend/config/dev.yaml > /tmp/dev-test.yaml`.
 - Backend migrations run automatically on startup (`sqlx::migrate!` in
-  `backend/src/libs/postgres.rs`) — adding a file under `backend/migrations/` is enough,
+  `backend/src/infrastructure/postgres/mod.rs`) — adding a file under `backend/migrations/` is enough,
   no manual migrate step.

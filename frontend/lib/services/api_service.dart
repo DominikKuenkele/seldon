@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../constants/app_constants.dart';
 import '../models/basket.dart';
 import '../models/basket_metadata.dart';
+import '../models/debug_info.dart';
 import '../models/item.dart';
 import '../models/shop_metadata.dart';
 import 'auth_service.dart';
@@ -50,16 +51,17 @@ class ApiService {
   // Items API (online-only — search and item management require the server)
   Future<List<Item>> searchItems(String query, String basketId) async {
     try {
-      final uri = Uri.parse(
-        '$baseUrl/items/search',
-      ).replace(queryParameters: {'q': query, 'basket_id': basketId});
+      final uri = Uri.parse('$baseUrl/items/search')
+          .replace(queryParameters: {'q': query, 'basket_id': basketId});
       final response = await http
           .get(uri, headers: await _getHeaders())
           .timeout(const Duration(seconds: 10));
       _checkAuthError(response);
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
-        debugPrint('[ApiService] searchItems: ${data.length} results for "$query"');
+        debugPrint(
+          '[ApiService] searchItems: ${data.length} results for "$query"',
+        );
         return data.map((item) => Item.fromJson(item)).toList();
       }
       debugPrint(
@@ -84,6 +86,43 @@ class ApiService {
       _checkAuthError(response);
     } catch (_) {}
   }
+
+  // ── Debug (online-only, debug users only — 404 for everyone else) ───────
+
+  Future<ShopGraph> getShopGraph(String shopId) async {
+    final response = await http
+        .get(
+          Uri.parse('$baseUrl/debug/shops/$shopId/graph'),
+          headers: await _getHeaders(),
+        )
+        .timeout(const Duration(seconds: 10));
+    _checkAuthError(response);
+    if (response.statusCode != 200) {
+      throw Exception('status ${response.statusCode}');
+    }
+    return ShopGraph.fromJson(json.decode(response.body));
+  }
+
+  Future<List<Consumption>> getBasketConsumptions(String basketId) async {
+    final response = await http
+        .get(
+          Uri.parse('$baseUrl/debug/baskets/$basketId/consumptions'),
+          headers: await _getHeaders(),
+        )
+        .timeout(const Duration(seconds: 10));
+    _checkAuthError(response);
+    if (response.statusCode != 200) {
+      throw Exception('status ${response.statusCode}');
+    }
+    final List<dynamic> data = json.decode(response.body);
+    return data
+        .map((row) => Consumption.fromJson(row as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// The shop's learned order as currently synced locally (no network).
+  Future<List<String>> shopItemOrder(String shopId) =>
+      _replica.shopItemOrder(shopId);
 
   // ── Baskets (replica-first reads, outbox-queued writes) ───────────────────
 

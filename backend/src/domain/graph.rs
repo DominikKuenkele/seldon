@@ -4,10 +4,25 @@ use rand::seq::SliceRandom;
 use rand::{SeedableRng, rngs::SmallRng};
 use uuid::Uuid;
 
+use crate::entities::ordering::TransitionEdge;
+
 /// Number of random restarts for the local search below. Cheap to raise if
 /// results look under-optimized for shops with many distinct items; not
 /// worth making configurable for a single small tuning knob.
 const RANDOM_STARTS: u64 = 20;
+
+/// Adjacency map in the shape `solve`/`total_score` expect:
+/// `graph[to][from] = weight`.
+pub fn adjacency(edges: &[TransitionEdge]) -> HashMap<Uuid, HashMap<Uuid, i32>> {
+    let mut graph: HashMap<Uuid, HashMap<Uuid, i32>> = HashMap::new();
+    for edge in edges {
+        graph
+            .entry(edge.to_item_id)
+            .or_default()
+            .insert(edge.from_item_id, edge.weight);
+    }
+    graph
+}
 
 /// Orders a shop's items to maximize adjacency to their learned
 /// predecessors: a randomized multi-start local search (shuffle, then
@@ -74,8 +89,9 @@ fn window_cost(graph: &HashMap<Uuid, HashMap<Uuid, i32>>, order: &[Uuid], i: usi
         + graph.get(d).and_then(|e| e.get(c)).copied().unwrap_or(0)
 }
 
+/// Sum of edge weights between adjacent items in `order`.
 #[inline]
-fn total_score(graph: &HashMap<Uuid, HashMap<Uuid, i32>>, order: &[Uuid]) -> i32 {
+pub fn total_score(graph: &HashMap<Uuid, HashMap<Uuid, i32>>, order: &[Uuid]) -> i32 {
     order
         .windows(2)
         .map(|pair| {

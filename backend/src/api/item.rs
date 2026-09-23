@@ -10,14 +10,30 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
+    api::middleware::auth::AuthState,
     domain::item::{DeleteOutcome, Handler},
-    middleware::auth::AuthState,
+    entities::item::ItemSuggestion,
 };
 
 #[derive(Debug, Deserialize)]
 pub struct SearchQuery {
     q: String,
     basket_id: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ItemSuggestionResponse {
+    pub id: Uuid,
+    pub name: String,
+}
+
+impl From<ItemSuggestion> for ItemSuggestionResponse {
+    fn from(suggestion: ItemSuggestion) -> Self {
+        Self {
+            id: suggestion.id,
+            name: suggestion.name,
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -36,7 +52,13 @@ pub async fn search(
         .and_then(|id| Uuid::parse_str(id).ok());
 
     match handler.search(auth.user_id, &params.q, basket_id).await {
-        Ok(suggestions) => Json(suggestions).into_response(),
+        Ok(suggestions) => Json(
+            suggestions
+                .into_iter()
+                .map(ItemSuggestionResponse::from)
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
         Err(error) => {
             tracing::error!("Item search failed: {error}");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
