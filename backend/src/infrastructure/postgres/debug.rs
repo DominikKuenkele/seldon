@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
-use sqlx::PgPool;
+use sqlx::{PgPool, types::Json};
 use uuid::Uuid;
 
 use crate::{
@@ -43,13 +43,18 @@ impl OrderingInsightsRepository for PgOrderingInsightsRepository {
         .await?)
     }
 
-    async fn shop_order(&self, shop_id: Uuid) -> Result<Vec<(Uuid, i32)>, StorageError> {
-        Ok(sqlx::query_as(
-            "SELECT item_id, position FROM shop_item_order WHERE shop_id = $1 ORDER BY position",
+    async fn current_order(&self, user_id: Uuid, shop_id: Uuid) -> Result<Vec<Uuid>, StorageError> {
+        let order: Option<Json<Option<Vec<Uuid>>>> = sqlx::query_scalar(
+            "SELECT snapshot -> 'ordered_canonical_item_ids' FROM sync_changes \
+             WHERE user_id = $1 AND entity_type = 'shop' AND entity_id = $2 \
+             AND operation = 'upsert' \
+             ORDER BY cursor DESC LIMIT 1",
         )
+        .bind(user_id)
         .bind(shop_id)
-        .fetch_all(&self.pool)
-        .await?)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(order.and_then(|Json(order)| order).unwrap_or_default())
     }
 
     async fn transitions(&self, shop_id: Uuid) -> Result<Vec<TransitionEdge>, StorageError> {

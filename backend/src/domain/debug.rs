@@ -18,8 +18,9 @@ const CONSUMPTION_LIMIT: i64 = 200;
 pub trait OrderingInsightsRepository: Send + Sync {
     async fn owns_shop(&self, user_id: Uuid, shop_id: Uuid) -> Result<bool, StorageError>;
     async fn owns_basket(&self, user_id: Uuid, basket_id: Uuid) -> Result<bool, StorageError>;
-    /// `(item_id, position)` ordered by position.
-    async fn shop_order(&self, shop_id: Uuid) -> Result<Vec<(Uuid, i32)>, StorageError>;
+    /// The order clients currently have: the one in the shop's latest
+    /// snapshot. Empty if it was never solved.
+    async fn current_order(&self, user_id: Uuid, shop_id: Uuid) -> Result<Vec<Uuid>, StorageError>;
     /// Heaviest first.
     async fn transitions(&self, shop_id: Uuid) -> Result<Vec<TransitionEdge>, StorageError>;
     /// Names from the user's own `basket_items` rows (most recently added
@@ -60,10 +61,9 @@ impl Handler {
             return Ok(None);
         }
 
-        let order = self.repository.shop_order(shop_id).await?;
+        let ordered_ids = self.repository.current_order(user_id, shop_id).await?;
         let edges = self.repository.transitions(shop_id).await?;
 
-        let ordered_ids: Vec<Uuid> = order.iter().map(|(item_id, _)| *item_id).collect();
         let score = graph::total_score(&graph::adjacency(&edges), &ordered_ids);
 
         // Items with edges but no stored position (shouldn't normally
@@ -79,9 +79,10 @@ impl Handler {
         let all_ids: Vec<Uuid> = ordered_ids.iter().chain(&unordered).copied().collect();
         let names = self.repository.display_names(user_id, &all_ids).await?;
 
-        let nodes = order
-            .into_iter()
-            .map(|(item_id, position)| (item_id, Some(position)))
+        let nodes = ordered_ids
+            .iter()
+            .enumerate()
+            .map(|(position, item_id)| (*item_id, Some(position as i32)))
             .chain(unordered.into_iter().map(|item_id| (item_id, None)))
             .map(|(item_id, position)| GraphNode {
                 item_id,

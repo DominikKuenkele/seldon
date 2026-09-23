@@ -23,7 +23,7 @@ Pay particular attention to invariants specific to this codebase (see
 `backend/CLAUDE.md` and `frontend/CLAUDE.md` for the full architecture):
 
 - Optimistic concurrency and idempotency in the command-sourcing sync model
-  (`backend/src/domain/command.rs`): every mutating command must check
+  (`backend/src/domain/command/mod.rs`): every mutating command must check
   `expected_version`, dedupe via `processed_commands`, and never partially apply state
   on rejection.
 - Item identity and per-user ownership scoping (`backend/src/domain/item.rs`,

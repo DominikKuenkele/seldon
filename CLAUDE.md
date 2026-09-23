@@ -24,9 +24,9 @@ history. Monorepo: `backend/` (Rust/Axum/Postgres) and `frontend/` (Flutter).
 
 ## In-flight work
 
-The ordering feature (shop lists auto-sorted by learned purchase sequence) is designed
-but not yet built — see "Ordering feature" in `backend/CLAUDE.md` for the plan and the
-schema already reserved for it.
+The ordering feature (shop lists auto-sorted by learned purchase sequence) is built — see
+"Ordering feature" in `backend/CLAUDE.md`. Open security findings from the last review are
+tracked in `SECURITY_REVIEW.md`.
 
 ## Working conventions
 

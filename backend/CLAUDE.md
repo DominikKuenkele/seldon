@@ -159,12 +159,13 @@ already-solved result (see `frontend/CLAUDE.md`); no graph logic runs on-device.
   consumed) rather than taken from the edge map's keys, so an item with only outgoing
   edges — or a shop's very first-ever consumption, with no edge at all yet — still gets
   a position; the original prototype's `graph.keys()` approach silently dropped those.
-- The result is written to `shop_item_order(shop_id, item_id, position)`, then the shop's
-  version/snapshot/change-log entry is bumped exactly like any other mutation
-  (`ShopRepository::increment_version`/`snapshot`, mirroring the basket
-  equivalents), so the
-  new order reaches clients through the same pull mechanism as everything else — no new
-  sync surface.
+- The result goes straight into a new shop snapshot: the version is bumped and a change-log
+  entry appended exactly like any other mutation, so the new order reaches clients through
+  the same pull mechanism as everything else, with no new sync surface. **That snapshot in
+  `sync_changes` is the only stored copy of the order.** There's deliberately no order table
+  (migration `0004` dropped `shop_item_order`), because clients only ever receive the
+  snapshot. The debug view reads the order from the shop's latest snapshot too, so it shows
+  exactly what clients have.
 - Because `items.id` is global, seeding a new shop's graph from an existing one (to
   jump-start ordering) would just be copying `shop_item_transitions` rows with `shop_id`
   swapped — no identity-mapping step needed. Not built; not asked for yet.

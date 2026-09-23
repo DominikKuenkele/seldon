@@ -19,7 +19,7 @@ the report — the diff's own changes are the point.
 Pay particular attention to invariants specific to this codebase:
 
 - Optimistic concurrency: `expected_version`/`expected_basket_version` checks in
-  `backend/src/domain/command.rs` must reject on mismatch without partially mutating
+  `backend/src/domain/command/mod.rs` must reject on mismatch without partially mutating
   state.
 - Item identity and ownership scoping: anything touching `items`, `basket_items`, or
   `backend/src/domain/item.rs` must not leak one user's usage/history to another (see
@@ -29,5 +29,5 @@ Pay particular attention to invariants specific to this codebase:
   must stay consistent with what the corresponding command will do server-side, and
   rejection handling must not leave the local replica diverged from the server.
 - Anything touching the sync protocol (`contracts/shopping_sync.proto`,
-  `backend/src/domain/command.rs`, the Dart sync services) for backward compatibility
+  `backend/src/domain/command/mod.rs`, the Dart sync services) for backward compatibility
   and version-conflict handling.

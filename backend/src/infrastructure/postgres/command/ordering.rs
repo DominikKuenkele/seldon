@@ -79,22 +79,4 @@ impl OrderingRepository for PgCommandUnitOfWork {
             })
             .collect())
     }
-
-    async fn replace_order(&mut self, shop_id: Uuid, order: &[Uuid]) -> Result<(), StorageError> {
-        sqlx::query("DELETE FROM shop_item_order WHERE shop_id = $1")
-            .bind(shop_id)
-            .execute(&mut *self.transaction)
-            .await?;
-        for (position, item_id) in order.iter().enumerate() {
-            sqlx::query(
-                "INSERT INTO shop_item_order (shop_id, item_id, position) VALUES ($1, $2, $3)",
-            )
-            .bind(shop_id)
-            .bind(item_id)
-            .bind(position as i32)
-            .execute(&mut *self.transaction)
-            .await?;
-        }
-        Ok(())
-    }
 }

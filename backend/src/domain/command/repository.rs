@@ -13,7 +13,6 @@ use crate::{
         basket::BasketSnapshot,
         command::CommandOutcome,
         ordering::TransitionEdge,
-        shop::ShopSnapshot,
         sync::{Change, ChangedEntity},
     },
 };
@@ -153,7 +152,7 @@ pub trait ShopRepository: Send {
         shop_id: Uuid,
         owner_id: Uuid,
     ) -> Result<i64, StorageError>;
-    async fn snapshot(&mut self, shop_id: Uuid) -> Result<ShopSnapshot, StorageError>;
+    async fn name(&mut self, shop_id: Uuid) -> Result<String, StorageError>;
 }
 
 /// The global item catalog.
@@ -187,8 +186,6 @@ pub trait OrderingRepository: Send {
         to_item_id: Uuid,
     ) -> Result<(), StorageError>;
     async fn transitions(&mut self, shop_id: Uuid) -> Result<Vec<TransitionEdge>, StorageError>;
-    /// Replaces the shop's stored order; position = index in `order`.
-    async fn replace_order(&mut self, shop_id: Uuid, order: &[Uuid]) -> Result<(), StorageError>;
 }
 
 /// A user's append-only change log, pulled by clients.

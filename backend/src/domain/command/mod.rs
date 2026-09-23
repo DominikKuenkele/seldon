@@ -283,8 +283,9 @@ async fn apply(
 }
 
 /// Re-solves a shop's learned item order after a consumption changes its
-/// transition graph, persists it, and appends the resulting shop snapshot as
-/// a change like any other mutation.
+/// transition graph and appends the resulting shop snapshot as a change like
+/// any other mutation. That snapshot is the only place the order is stored:
+/// it's what clients receive, so there's no separate copy to keep in sync.
 async fn resolve_shop_order(
     unit: &mut dyn CommandUnitOfWork,
     user_id: Uuid,
@@ -311,11 +312,15 @@ async fn resolve_shop_order(
     let mut nodes: Vec<Uuid> = nodes.into_iter().collect();
     nodes.sort();
 
-    let order = graph::solve(&graph::adjacency(&edges), &nodes);
-    unit.ordering().replace_order(shop_id, &order).await?;
+    let ordered_item_ids = graph::solve(&graph::adjacency(&edges), &nodes);
 
-    unit.shops().increment_version(shop_id, user_id).await?;
-    let snapshot = unit.shops().snapshot(shop_id).await?;
+    let version = unit.shops().increment_version(shop_id, user_id).await?;
+    let snapshot = ShopSnapshot {
+        id: shop_id,
+        name: unit.shops().name(shop_id).await?,
+        version,
+        ordered_item_ids,
+    };
     unit.change_log()
         .append(user_id, command_id, &shop_upsert(snapshot))
         .await

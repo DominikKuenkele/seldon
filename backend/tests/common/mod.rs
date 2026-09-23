@@ -196,12 +196,23 @@ pub async fn item_id_for(pool: &PgPool, name: &str) -> Uuid {
         .unwrap()
 }
 
+/// `(item_id, position)` from the shop's latest snapshot in the change log,
+/// the only place the learned order is stored.
 pub async fn shop_order(pool: &PgPool, shop_id: Uuid) -> Vec<(Uuid, i32)> {
-    sqlx::query_as(
-        "SELECT item_id, position FROM shop_item_order WHERE shop_id = $1 ORDER BY position",
+    let order: Option<sqlx::types::Json<Vec<Uuid>>> = sqlx::query_scalar(
+        "SELECT snapshot -> 'ordered_canonical_item_ids' FROM sync_changes \
+         WHERE entity_type = 'shop' AND entity_id = $1 AND operation = 'upsert' \
+         ORDER BY cursor DESC LIMIT 1",
     )
     .bind(shop_id)
-    .fetch_all(pool)
+    .fetch_optional(pool)
     .await
-    .unwrap()
+    .unwrap();
+    order
+        .map(|order| order.0)
+        .unwrap_or_default()
+        .into_iter()
+        .enumerate()
+        .map(|(position, item_id)| (item_id, position as i32))
+        .collect()
 }

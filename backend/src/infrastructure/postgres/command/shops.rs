@@ -2,10 +2,7 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use super::PgCommandUnitOfWork;
-use crate::{
-    domain::{command::ShopRepository, error::StorageError},
-    entities::shop::ShopSnapshot,
-};
+use crate::domain::{command::ShopRepository, error::StorageError};
 
 #[async_trait]
 impl ShopRepository for PgCommandUnitOfWork {
@@ -64,23 +61,10 @@ impl ShopRepository for PgCommandUnitOfWork {
         .await?)
     }
 
-    async fn snapshot(&mut self, shop_id: Uuid) -> Result<ShopSnapshot, StorageError> {
-        let (name, version): (String, i64) =
-            sqlx::query_as("SELECT name, version FROM shops WHERE id = $1")
-                .bind(shop_id)
-                .fetch_one(&mut *self.transaction)
-                .await?;
-        let ordered_item_ids: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT item_id FROM shop_item_order WHERE shop_id = $1 ORDER BY position",
-        )
-        .bind(shop_id)
-        .fetch_all(&mut *self.transaction)
-        .await?;
-        Ok(ShopSnapshot {
-            id: shop_id,
-            name,
-            version,
-            ordered_item_ids,
-        })
+    async fn name(&mut self, shop_id: Uuid) -> Result<String, StorageError> {
+        Ok(sqlx::query_scalar("SELECT name FROM shops WHERE id = $1")
+            .bind(shop_id)
+            .fetch_one(&mut *self.transaction)
+            .await?)
     }
 }

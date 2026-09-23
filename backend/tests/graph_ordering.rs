@@ -69,7 +69,7 @@ async fn consuming_records_a_transition_edge_reinforced_across_baskets_at_the_sa
 }
 
 #[tokio::test]
-async fn shop_item_order_contains_exactly_every_item_ever_in_its_transitions() {
+async fn shop_order_contains_exactly_every_item_ever_in_its_transitions() {
     let (pool, user_id) = setup().await;
     let handler = command_handler(&pool);
 
