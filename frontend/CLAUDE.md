@@ -41,7 +41,11 @@ increment the server will apply if accepted.
 ## Sync loop
 
 `SyncService` (`lib/services/sync_service.dart`) runs after every local mutation, when
-connectivity returns, and every 30s:
+connectivity returns, when the app comes back to the foreground (`AppLifecycleListener`
+in `shopping_list_screen.dart`, forced past any backoff), when the server pokes via
+`SyncEventsService` (below), and on a periodic tick. The tick is every 30s, stretched to
+every 5 min while live updates are connected, since the server then announces changes
+itself:
 
 1. **Push**: batch-send all `pending` outbox commands; mark each `acknowledged`/
    `rejected` per the server's per-command result.
@@ -70,6 +74,18 @@ connectivity returns, and every 30s:
    coalesces it into one more automatic pass right after the current one finishes, so
    a change made mid-sync isn't left stranded in the outbox until the next periodic
    tick.
+
+## Live updates
+
+`SyncEventsService` (`lib/services/sync_events_service.dart`) holds a WebSocket to the
+backend's `/sync/events` while the logged-in screen is visible. It is started in
+`initState` and `onShow`, and stopped in `onHide` and `dispose`; the OS suspends
+backgrounded apps anyway. On `ready` or `changed` it just calls `SyncService.sync()`, whose
+coalescing absorbs the echo of this device's own changes.
+
+- **Reconnects:** a watchdog reconnects after 120s without any message (heartbeats come every
+  50s), with backoff from 1s to 60s. It reconnects immediately when connectivity returns.
+- **Status:** `isConnected` feeds `SyncService.liveUpdatesConnected` and the debug sheet.
 
 ## Item ordering
 

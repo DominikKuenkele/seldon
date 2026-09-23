@@ -3,10 +3,12 @@
 // (command_pipeline, item_search, graph_ordering).
 #![allow(dead_code)]
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use shopping::domain::notification::{ChangeNotifier, ChangeSubscription};
 use shopping::domain::{auth, command, debug, item};
 use shopping::entities::command::{Command, CommandOutcome};
+use shopping::infrastructure::notification::InProcessChangeNotifier;
 use shopping::infrastructure::postgres::{
     PgAuthRepository, PgCommandRepository, PgItemRepository, PgOrderingInsightsRepository,
 };
@@ -44,7 +46,33 @@ pub async fn setup() -> (PgPool, Uuid) {
 }
 
 pub fn command_handler(pool: &PgPool) -> command::Handler {
-    command::Handler::new(Arc::new(PgCommandRepository::new(pool.clone())))
+    command_handler_with(pool, Arc::new(InProcessChangeNotifier::new()))
+}
+
+pub fn command_handler_with(pool: &PgPool, notifier: Arc<dyn ChangeNotifier>) -> command::Handler {
+    command::Handler::new(Arc::new(PgCommandRepository::new(pool.clone())), notifier)
+}
+
+/// Records every `publish` instead of delivering it.
+#[derive(Default)]
+pub struct RecordingNotifier {
+    pub published: Mutex<Vec<Uuid>>,
+}
+
+impl RecordingNotifier {
+    pub fn published(&self) -> Vec<Uuid> {
+        self.published.lock().unwrap().clone()
+    }
+}
+
+impl ChangeNotifier for RecordingNotifier {
+    fn publish(&self, user_id: Uuid) {
+        self.published.lock().unwrap().push(user_id);
+    }
+
+    fn subscribe(&self, _user_id: Uuid) -> Box<dyn ChangeSubscription> {
+        unimplemented!("not needed by tests")
+    }
 }
 
 pub fn item_handler(pool: &PgPool) -> item::Handler {

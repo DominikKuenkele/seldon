@@ -4,7 +4,11 @@ use uuid::Uuid;
 
 pub use self::repository::*;
 use crate::{
-    domain::{error::StorageError, graph},
+    domain::{
+        error::StorageError,
+        graph,
+        notification::{ChangeNotifier, ChangeSubscription},
+    },
     entities::{
         basket::BasketSnapshot,
         command::{Command, CommandOutcome, RejectionCode},
@@ -20,16 +24,21 @@ const MAX_PULL_LIMIT: u32 = 500;
 
 pub struct Handler {
     repository: Arc<dyn CommandRepository>,
+    notifier: Arc<dyn ChangeNotifier>,
 }
 
 impl Handler {
-    pub fn new(repository: Arc<dyn CommandRepository>) -> Self {
-        Self { repository }
+    pub fn new(repository: Arc<dyn CommandRepository>, notifier: Arc<dyn ChangeNotifier>) -> Self {
+        Self {
+            repository,
+            notifier,
+        }
     }
 
     /// Applies a command at most once per `command_id`: a replayed id
     /// returns the stored outcome of the first attempt without re-applying
-    /// anything.
+    /// anything. Once an accepted command has committed, the user's other
+    /// clients are notified to pull.
     pub async fn execute(
         &self,
         user_id: Uuid,
@@ -52,7 +61,17 @@ impl Handler {
             .record_outcome(user_id, command_id, &outcome)
             .await?;
         unit.commit().await?;
+
+        // Only after commit, so a rolled-back command never triggers a pull.
+        if outcome == CommandOutcome::Accepted {
+            self.notifier.publish(user_id);
+        }
         Ok(outcome)
+    }
+
+    /// Fires whenever an accepted command of this user commits.
+    pub fn subscribe_changes(&self, user_id: Uuid) -> Box<dyn ChangeSubscription> {
+        self.notifier.subscribe(user_id)
     }
 
     pub async fn pull_changes(

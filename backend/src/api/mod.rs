@@ -7,3 +7,4 @@ pub mod debug;
 pub mod item;
 pub mod middleware;
 pub mod protocol;
+pub mod sync_events;

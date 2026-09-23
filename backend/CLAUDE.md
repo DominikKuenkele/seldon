@@ -65,6 +65,31 @@ new feature split this way; don't put queries in a domain handler.
 - `basket_id`/`shop_id`/`basket_item_id` are client-generated UUIDs (offline-safe, no
   round-trip needed to mint them). `items.id` is not client-chosen — see below.
 
+## Sync notifications
+
+`GET /sync/events` (`api/sync_events.rs`) is a WebSocket that pokes a user's connected
+clients so they pull right away instead of on their next poll. It only ever says "something
+changed". **Pulling stays the only data path**, so a lost poke, dropped socket or server
+restart loses nothing.
+
+- **Protocol:** JSON text frames. The client's first message is `{"type":"auth","session_id":…}`,
+  because browsers can't set the session header on a WebSocket handshake and a query
+  parameter would end up in logs. The server closes the socket without valid auth within 10s.
+  It subscribes **before** answering `ready`, and the client pulls on `ready`, so nothing
+  committed in between is missed. After that the server sends `changed` and a `heartbeat`
+  every 50s, which stays below common 60s proxy idle timeouts and lets clients detect dead
+  sockets. The route sits outside `auth_middleware` for this reason.
+- **Publishing:** `command::Handler::execute` publishes via the `ChangeNotifier` port
+  (`domain/notification.rs`) **after commit**, and only for newly accepted commands. Replays
+  and rejections change nothing, and a rolled-back command never pokes. Tested with a
+  recording fake in `tests/command_pipeline.rs`.
+- **Delivery:** `InProcessChangeNotifier` (`infrastructure/notification.rs`) is a per-user
+  `tokio::sync::broadcast`, so it only reaches clients connected to the **same process**.
+  Running more than one backend instance would need a shared channel (e.g. Postgres
+  `LISTEN/NOTIFY`) behind the same port.
+- **Deployment:** any reverse proxy in front must forward WebSocket upgrades and allow idle
+  reads longer than 50s. Otherwise clients silently fall back to 30s polling.
+
 ## Item identity
 
 `items` is one global table with no `owner_id` — "Milk" is the same row for every user

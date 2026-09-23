@@ -4,6 +4,7 @@ import '../models/debug_info.dart';
 import '../models/shop_metadata.dart';
 import '../services/api_service.dart';
 import '../services/debug_service.dart';
+import '../services/sync_events_service.dart';
 import 'sheet_handle.dart';
 
 const _mono = TextStyle(fontFamily: 'monospace', fontSize: 12);
@@ -92,7 +93,8 @@ class _DebugSheetState extends State<DebugSheet> {
             .join('  ');
         return Text(
           'cursor ${info.serverCursor}\n'
-          'outbox ${outbox.isEmpty ? 'empty' : outbox}',
+          'outbox ${outbox.isEmpty ? 'empty' : outbox}\n'
+          'live updates ${SyncEventsService().isConnected ? 'connected' : 'disconnected'}',
           style: _mono,
         );
       }),

@@ -10,7 +10,9 @@ import '../models/item.dart';
 import '../models/shop_metadata.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
+import '../services/connectivity_service.dart';
 import '../services/debug_service.dart';
+import '../services/sync_events_service.dart';
 import '../services/sync_service.dart';
 import '../widgets/bottom_action_bar.dart';
 import '../widgets/debug_sheet.dart';
@@ -31,6 +33,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   final AuthService _authService = AuthService();
   final SyncService _syncService = SyncService();
   final DebugService _debugService = DebugService();
+  final SyncEventsService _syncEvents = SyncEventsService();
+  late final AppLifecycleListener _lifecycleListener;
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   StreamSubscription<void>? _dataRefreshSubscription;
@@ -69,6 +73,16 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _setupSyncListener();
     _debugService.addListener(_onDebugChanged);
     _debugService.refresh();
+    _syncEvents.start();
+    // Live updates only while visible: the OS suspends backgrounded apps
+    // anyway, and coming back must not show stale data until the next poll.
+    _lifecycleListener = AppLifecycleListener(
+      onShow: () {
+        _syncService.sync(force: true);
+        _syncEvents.start();
+      },
+      onHide: _syncEvents.stop,
+    );
   }
 
   void _onDebugChanged() {
@@ -122,6 +136,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _rejectionSubscription?.cancel();
     _authenticationFailureSubscription?.cancel();
     _debugService.removeListener(_onDebugChanged);
+    _lifecycleListener.dispose();
+    _syncEvents.stop();
     _textController.removeListener(_onSearchChanged);
     _focusNode.removeListener(_onFocusChanged);
     _textController.dispose();
@@ -272,6 +288,19 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         isLoading = false;
       });
     }
+  }
+
+  /// Syncs with the server right away (past any failure backoff), then
+  /// reloads everything from the replica.
+  Future<void> _refresh() async {
+    if (!ConnectivityService().isOnline) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Offline — showing the last synced data')),
+      );
+    }
+    await _syncService.sync(force: true);
+    if (!mounted) return;
+    await Future.wait([_loadBaskets(), _loadShops()]);
   }
 
   // ==================== Item Actions ====================
@@ -1001,7 +1030,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             title: const Text('Refresh'),
             onTap: () {
               Navigator.pop(context);
-              _loadData();
+              _refresh();
             },
           ),
           ListTile(

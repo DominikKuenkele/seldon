@@ -155,3 +155,46 @@ async fn add_basket_item_rejects_stale_expected_version_without_mutating() {
         "a rejected command must not mutate the basket"
     );
 }
+
+#[tokio::test]
+async fn accepted_commands_notify_the_user_once_rejections_and_replays_do_not() {
+    let (pool, user_id) = setup().await;
+    let notifier = std::sync::Arc::new(common::RecordingNotifier::default());
+    let handler = common::command_handler_with(&pool, notifier.clone());
+
+    let command_id = Uuid::new_v4();
+    let basket_id = Uuid::new_v4();
+    let create = Command::CreateBasket {
+        basket_id,
+        name: "Groceries".to_string(),
+    };
+    handler.execute(user_id, command_id, &create).await.unwrap();
+    assert_eq!(
+        notifier.published(),
+        vec![user_id],
+        "accepted command notifies"
+    );
+
+    handler.execute(user_id, command_id, &create).await.unwrap();
+    assert_eq!(
+        notifier.published().len(),
+        1,
+        "a replay changes nothing, so no notification"
+    );
+
+    let stale = execute(
+        &handler,
+        user_id,
+        Command::DeleteBasket {
+            basket_id,
+            expected_version: 999,
+        },
+    )
+    .await;
+    assert_eq!(rejection_code(&stale), Some(RejectionCode::VersionConflict));
+    assert_eq!(
+        notifier.published().len(),
+        1,
+        "a rejection changes nothing, so no notification"
+    );
+}

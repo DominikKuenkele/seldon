@@ -33,7 +33,16 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
             di_container.auth_handler.clone(),
             crate::api::middleware::auth::auth_middleware,
         ))
-        .with_state(di_container.command_sync_handler);
+        .with_state(di_container.command_sync_handler.clone());
+
+    // Authenticates via its first message instead of the session header,
+    // which browsers can't set on a WebSocket handshake.
+    let sync_events_router = Router::new()
+        .route("/events", get(api::sync_events::events))
+        .with_state(api::sync_events::SyncEventsState {
+            auth: di_container.auth_handler.clone(),
+            commands: di_container.command_sync_handler.clone(),
+        });
 
     let items_router = Router::new()
         .route("/search", get(api::item::search))
@@ -63,7 +72,7 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
 
     let router = Router::new()
         .nest("/auth", auth_router.merge(me_router))
-        .nest("/sync", sync_router)
+        .nest("/sync", sync_router.merge(sync_events_router))
         .nest("/items", items_router)
         .nest("/debug", debug_router)
         .layer(

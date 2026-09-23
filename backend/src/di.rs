@@ -3,6 +3,7 @@ use std::sync::Arc;
 use crate::{
     config::Config,
     domain,
+    infrastructure::notification::InProcessChangeNotifier,
     infrastructure::postgres::{
         self, PgAuthRepository, PgCommandRepository, PgItemRepository, PgOrderingInsightsRepository,
     },
@@ -23,9 +24,10 @@ impl DIContainer {
             Arc::new(PgAuthRepository::new(pool.clone())),
             config.session.ttl_seconds,
         ));
-        let command_sync_handler = Arc::new(domain::command::Handler::new(Arc::new(
-            PgCommandRepository::new(pool.clone()),
-        )));
+        let command_sync_handler = Arc::new(domain::command::Handler::new(
+            Arc::new(PgCommandRepository::new(pool.clone())),
+            Arc::new(InProcessChangeNotifier::new()),
+        ));
         let item_handler = Arc::new(domain::item::Handler::new(Arc::new(PgItemRepository::new(
             pool.clone(),
         ))));

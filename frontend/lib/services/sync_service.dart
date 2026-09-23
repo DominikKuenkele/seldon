@@ -45,6 +45,10 @@ class SyncService {
   static const int _pullBatchSize = 500;
   static const Duration _baseBackoff = Duration(seconds: 5);
   static const Duration _maxBackoff = Duration(minutes: 5);
+
+  /// While the live-updates socket is connected, the server announces
+  /// changes, so polling only runs as a rare safety net.
+  static const Duration _fallbackPollInterval = Duration(minutes: 5);
   static const int _maxRebaseRetries = 5;
 
   final String baseUrl = AppConstants.apiBaseUrl;
@@ -56,6 +60,11 @@ class SyncService {
   bool _syncAgainRequested = false;
   int _consecutiveFailures = 0;
   DateTime? _nextRetryAt;
+  DateTime? _lastSuccessfulSyncAt;
+
+  /// Set by `SyncEventsService` while the server is notifying this client of
+  /// changes; stretches the periodic poll to [_fallbackPollInterval].
+  bool liveUpdatesConnected = false;
   StreamSubscription<bool>? _connectivitySubscription;
   Timer? _periodicSyncTimer;
   final StreamController<SyncStatus> _syncStatusController =
@@ -92,7 +101,7 @@ class SyncService {
     });
 
     _periodicSyncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (_connectivity.isOnline) sync();
+      if (_connectivity.isOnline && !_liveUpdatesCoverPolling) sync();
     });
 
     if (_connectivity.isOnline) {
@@ -145,11 +154,19 @@ class SyncService {
     }
   }
 
+  bool get _liveUpdatesCoverPolling {
+    final lastSuccess = _lastSuccessfulSyncAt;
+    return liveUpdatesConnected &&
+        lastSuccess != null &&
+        DateTime.now().difference(lastSuccess) < _fallbackPollInterval;
+  }
+
   /// Resets or grows the backoff window based on whether the last attempt
   /// succeeded, so repeated failures (offline, server errors) back off
   /// instead of hammering the network/battery every 30s.
   void _recordAttemptResult(bool succeeded) {
     if (succeeded) {
+      _lastSuccessfulSyncAt = DateTime.now();
       _consecutiveFailures = 0;
       _nextRetryAt = null;
       return;
@@ -313,7 +330,8 @@ class SyncService {
   Future<bool> _rebaseVersionConflicts(Database db) async {
     final rows = await db.query(
       'outbox_commands',
-      where: "state = 'rejected' AND rejection_code = 'version_conflict' "
+      where:
+          "state = 'rejected' AND rejection_code = 'version_conflict' "
           'AND retry_count < ?',
       whereArgs: [_maxRebaseRetries],
       orderBy: 'sequence ASC',

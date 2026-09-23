@@ -12,7 +12,7 @@ name = "shopping"
 path = "src/lib.rs"
 
 [dependencies]
-axum = "0.8.8"
+axum = { version = "0.8.8", features = ["ws"] }
 bcrypt = "0.17.0"
 clap = { version = "4.5.53", features = ["derive"] }
 config = "0.15.19"

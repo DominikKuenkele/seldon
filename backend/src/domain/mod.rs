@@ -4,3 +4,4 @@ pub mod debug;
 pub mod error;
 pub mod graph;
 pub mod item;
+pub mod notification;
