@@ -3,6 +3,7 @@ import 'dart:convert';
 
 // ignore: depend_on_referenced_packages
 import 'package:fixnum/fixnum.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
@@ -34,6 +35,7 @@ class SyncService {
 
   static const int _pushBatchSize = 200;
   static const int _pullBatchSize = 500;
+  static const Duration _requestTimeout = Duration(seconds: 30);
   static const Duration _baseBackoff = Duration(seconds: 5);
   static const Duration _maxBackoff = Duration(minutes: 5);
 
@@ -73,6 +75,7 @@ class SyncService {
       _authenticationFailureController.stream;
 
   Future<void> initialize() async {
+    await _revertInFlight(await _database.database);
     await _connectivity.initialize();
 
     _connectivitySubscription = _connectivity.onlineStatusStream.listen((
@@ -152,6 +155,10 @@ class SyncService {
     final rejections = <SyncRejection>[];
     try {
       return await _pushLoop(sessionId, rejections);
+    } catch (error) {
+      debugPrint('[SyncService] push failed: $error');
+      await _revertInFlight(await _database.database);
+      return false;
     } finally {
       if (rejections.isNotEmpty) {
         await _reconcileRejections(sessionId, rejections);
@@ -189,15 +196,17 @@ class SyncService {
 
       http.Response response;
       try {
-        response = await http.post(
-          Uri.parse('$baseUrl/sync'),
-          headers: {
-            'Content-Type': 'application/x-protobuf',
-            'x-session-id': sessionId,
-            ...languageHeader(),
-          },
-          body: request.writeToBuffer(),
-        );
+        response = await http
+            .post(
+              Uri.parse('$baseUrl/sync'),
+              headers: {
+                'Content-Type': 'application/x-protobuf',
+                'x-session-id': sessionId,
+                ...languageHeader(),
+              },
+              body: request.writeToBuffer(),
+            )
+            .timeout(_requestTimeout);
       } catch (_) {
         await _revertInFlight(db);
         return false;
@@ -596,15 +605,17 @@ class SyncService {
 
       http.Response response;
       try {
-        response = await http.post(
-          Uri.parse('$baseUrl/sync/changes'),
-          headers: {
-            'Content-Type': 'application/x-protobuf',
-            'x-session-id': sessionId,
-            ...languageHeader(),
-          },
-          body: request.writeToBuffer(),
-        );
+        response = await http
+            .post(
+              Uri.parse('$baseUrl/sync/changes'),
+              headers: {
+                'Content-Type': 'application/x-protobuf',
+                'x-session-id': sessionId,
+                ...languageHeader(),
+              },
+              body: request.writeToBuffer(),
+            )
+            .timeout(_requestTimeout);
       } catch (_) {
         return false;
       }

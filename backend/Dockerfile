@@ -1,17 +1,23 @@
 FROM rust:latest AS builder
 
-WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends protobuf-compiler \
+    && rm -rf /var/lib/apt/lists/*
 
-COPY Cargo.toml Cargo.lock ./
-COPY src ./src
-COPY config ./config
+WORKDIR /app/backend
+
+COPY contracts /app/contracts
+COPY backend/Cargo.toml backend/Cargo.lock backend/build.rs ./
+COPY backend/src ./src
+COPY backend/migrations ./migrations
+COPY backend/config ./config
 
 RUN cargo build --release
 
 FROM debian:latest
 
 WORKDIR /app
-COPY --from=builder /app/target/release/shopping /app/shopping
+COPY --from=builder /app/backend/target/release/shopping /app/shopping
 
 ENV RUST_LOG=info
 

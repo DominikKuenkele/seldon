@@ -34,7 +34,11 @@ setup: `protoc` installed, plus `dart pub global activate protoc_plugin`.
 that builds commands. Every mutating call, in one SQLite transaction: applies the
 optimistic change to the local replica tables, and enqueues the serialized
 `CommandEnvelope` protobuf bytes into `outbox_commands` (state machine: `pending →
-in_flight → acknowledged`/`rejected`). Basket/shop `version` columns double as "client's
+in_flight → acknowledged`/`rejected`). Rows left `in_flight`, whether by a failed push or
+by the app dying mid-push, go back to `pending`: on failure, and at startup in
+`SyncService.initialize`. Resending is safe because the server deduplicates by
+`command_id`. Push and pull requests time out after 30s, so a hung connection can't block
+syncing. Basket/shop `version` columns double as "client's
 best-known server version" — every command reads-then-bumps it locally to mirror the
 increment the server will apply if accepted.
 

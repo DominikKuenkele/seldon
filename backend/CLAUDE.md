@@ -267,6 +267,13 @@ from other people's baskets show without a name.
 `infrastructure/postgres/debug.rs`;
 tests: `tests/debug_views.rs`.
 
+## Docker image
+
+`backend/Dockerfile` builds with the **repository root** as context
+(`docker build -f backend/Dockerfile .`, as in `.gitlab-ci.yml`), because `build.rs` compiles
+`../contracts/shopping_sync.proto`. The root `.dockerignore` whitelists only what the
+build needs.
+
 ## Logging
 
 `tracing` with a configurable `format` (`json`/`compact`/`pretty`/`yaml`) and `level` in

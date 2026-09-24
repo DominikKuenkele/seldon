@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../constants/app_constants.dart';
 import '../constants/app_styles.dart';
+import '../l10n/l10n.dart';
 import '../models/basket.dart';
 import '../models/basket_metadata.dart';
 import '../models/item.dart';
@@ -11,15 +12,14 @@ import '../models/shop_metadata.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/connectivity_service.dart';
-import '../l10n/l10n.dart';
 import '../services/debug_service.dart';
 import '../services/locale_service.dart';
 import '../services/profile_service.dart';
 import '../services/sync_events_service.dart';
 import '../services/sync_service.dart';
 import '../widgets/bottom_action_bar.dart';
-import '../widgets/empty_state.dart';
 import '../widgets/debug_sheet.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/selection_sheet.dart';
 import '../widgets/share_sheet.dart';
 import '../widgets/sheet_handle.dart';
@@ -196,6 +196,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
     try {
       final loadedBaskets = await _apiService.listBaskets();
+      if (!mounted) return;
       final selectedBasketGone =
           currentBasketId.isNotEmpty &&
           !loadedBaskets.any((b) => b.id == currentBasketId);
@@ -216,10 +217,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       // Also without any basket, so the initial loading state ends.
       await _loadData();
     } on UnauthorizedException {
-      setState(() => isLoadingBaskets = false);
+      if (mounted) setState(() => isLoadingBaskets = false);
       await _authService.invalidateSession();
       if (mounted) _navigateToAuth();
-    } catch (e) {
+    } catch (_) {
+      if (!mounted) return;
       setState(() {
         isLoadingBaskets = false;
         isLoading = false;
@@ -232,6 +234,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
     try {
       final loadedShops = await _apiService.listShops();
+      if (!mounted) return;
       final selectedShopGone =
           currentShopId.isNotEmpty &&
           !loadedShops.any((s) => s.id == currentShopId);
@@ -245,11 +248,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         }
       });
     } on UnauthorizedException {
-      setState(() => isLoadingShops = false);
+      if (mounted) setState(() => isLoadingShops = false);
       await _authService.invalidateSession();
       if (mounted) _navigateToAuth();
-    } catch (e) {
-      setState(() => isLoadingShops = false);
+    } catch (_) {
+      if (mounted) setState(() => isLoadingShops = false);
     }
   }
 
@@ -328,17 +331,20 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       return;
     }
 
-    setState(() => consumedItems[itemId] = true);
+    final basketId = currentBasketId;
+    final shopId = currentShopId;
 
+    setState(() => consumedItems[itemId] = true);
     await Future.delayed(const Duration(milliseconds: 800));
+    if (!mounted) return;
 
     setState(() => slidingItems[itemId] = true);
-
     await Future.delayed(const Duration(milliseconds: 300));
+    if (!mounted) return;
 
     try {
-      await _apiService.consumeItem(currentBasketId, itemId, currentShopId);
-      if (mounted && basket != null) {
+      await _apiService.consumeItem(basketId, itemId, shopId);
+      if (mounted && basket?.id == basketId) {
         setState(() {
           consumedItems.remove(itemId);
           slidingItems.remove(itemId);
@@ -365,13 +371,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   Future<void> _deleteItem(String itemId) async {
     if (deletingItems[itemId] ?? false) return;
 
+    final basketId = currentBasketId;
     setState(() => deletingItems[itemId] = true);
-
     await Future.delayed(const Duration(milliseconds: 300));
+    if (!mounted) return;
 
     try {
-      await _apiService.removeItemFromBasket(currentBasketId, itemId);
-      if (mounted && basket != null) {
+      await _apiService.removeItemFromBasket(basketId, itemId);
+      if (mounted && basket?.id == basketId) {
         setState(() {
           deletingItems.remove(itemId);
           basket = Basket(
@@ -392,9 +399,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   Future<void> _swipeDeleteItem(String itemId) async {
+    final basketId = currentBasketId;
     try {
-      await _apiService.removeItemFromBasket(currentBasketId, itemId);
-      if (mounted && basket != null) {
+      await _apiService.removeItemFromBasket(basketId, itemId);
+      if (mounted && basket?.id == basketId) {
         setState(() {
           basket = Basket(
             id: basket!.id,
@@ -486,6 +494,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       try {
         final newBasketId = await _apiService.createBasket(name);
         await _loadBaskets();
+        if (!mounted) return;
         setState(() {
           currentBasketId = newBasketId;
           consumedItems.clear();
@@ -505,6 +514,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       try {
         final newShopId = await _apiService.createShop(name);
         await _loadShops();
+        if (!mounted) return;
         setState(() => currentShopId = newShopId);
       } catch (_) {}
     }
