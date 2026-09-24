@@ -62,14 +62,8 @@ class ApiService {
       _checkAuthError(response);
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
-        debugPrint(
-          '[ApiService] searchItems: ${data.length} results for "$query"',
-        );
         return data.map((item) => Item.fromJson(item)).toList();
       }
-      debugPrint(
-        '[ApiService] searchItems: status ${response.statusCode} for "$query"',
-      );
       return [];
     } catch (e) {
       debugPrint('[ApiService] searchItems error: $e');

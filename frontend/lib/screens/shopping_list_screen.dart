@@ -94,9 +94,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   void _setupSyncListener() {
-    debugPrint('[ShoppingListScreen] Setting up data refresh listener...');
     _dataRefreshSubscription = _syncService.dataRefreshStream.listen((_) {
-      debugPrint('[ShoppingListScreen] Cache updated by sync — refreshing UI');
       if (mounted) {
         // Not _loadData directly: it could still carry the id of a basket this sync deleted.
         _loadBaskets();

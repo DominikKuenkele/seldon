@@ -14,12 +14,8 @@ import 'services/sync_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  debugPrint('[main] Starting app initialization...');
-
   await LocaleService().loadCached();
   await SyncService().initialize();
-
-  debugPrint('[main] Sync service initialized, starting app...');
 
   runApp(const MainApp());
 }

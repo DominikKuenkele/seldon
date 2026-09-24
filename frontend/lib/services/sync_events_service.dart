@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../constants/app_constants.dart';
@@ -73,7 +72,6 @@ class SyncEventsService {
     // stop() or another connect may have run meanwhile.
     if (sessionId == null || !_started || _channel != null) return;
 
-    debugPrint('[SyncEventsService] Connecting to ${_eventsUri()}');
     final channel = WebSocketChannel.connect(_eventsUri());
     _channel = channel;
     // Failures also arrive on the stream; this only keeps them from being unhandled.
@@ -119,7 +117,6 @@ class SyncEventsService {
   void _onDisconnected(WebSocketChannel channel) {
     // A late callback from an already replaced channel.
     if (!identical(channel, _channel)) return;
-    debugPrint('[SyncEventsService] Disconnected');
     _closeChannel();
     if (!_started) return;
 
