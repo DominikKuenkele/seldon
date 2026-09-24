@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use shopping::domain::notification::{ChangeNotifier, ChangeSubscription};
+use shopping::domain::notification::{ChangeNotifier, ChangeSubscription, UserEvent};
 use shopping::domain::{auth, command, debug, item, sharing};
 use shopping::entities::command::{Command, CommandOutcome};
 use shopping::entities::membership::SharedEntity;
@@ -49,18 +49,33 @@ pub fn command_handler_with(pool: &PgPool, notifier: Arc<dyn ChangeNotifier>) ->
 
 #[derive(Default)]
 pub struct RecordingNotifier {
-    pub published: Mutex<Vec<Uuid>>,
+    pub events: Mutex<Vec<(Uuid, UserEvent)>>,
 }
 
 impl RecordingNotifier {
+    /// Users notified of data changes.
     pub fn published(&self) -> Vec<Uuid> {
-        self.published.lock().unwrap().clone()
+        self.events_of(UserEvent::DataChanged)
+    }
+
+    pub fn events_of(&self, kind: UserEvent) -> Vec<Uuid> {
+        self.events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, event)| *event == kind)
+            .map(|(user_id, _)| *user_id)
+            .collect()
+    }
+
+    pub fn clear(&self) {
+        self.events.lock().unwrap().clear();
     }
 }
 
 impl ChangeNotifier for RecordingNotifier {
-    fn publish(&self, user_id: Uuid) {
-        self.published.lock().unwrap().push(user_id);
+    fn publish(&self, user_id: Uuid, event: UserEvent) {
+        self.events.lock().unwrap().push((user_id, event));
     }
 
     fn subscribe(&self, _user_id: Uuid) -> Box<dyn ChangeSubscription> {
@@ -115,8 +130,21 @@ pub async fn transitions(pool: &PgPool, shop_id: Uuid) -> Vec<(Uuid, Uuid, i32)>
 }
 
 pub fn auth_handler(pool: &PgPool, session_ttl_seconds: i64) -> auth::Handler {
+    auth_handler_with(
+        pool,
+        Arc::new(InProcessChangeNotifier::new()),
+        session_ttl_seconds,
+    )
+}
+
+pub fn auth_handler_with(
+    pool: &PgPool,
+    notifier: Arc<dyn ChangeNotifier>,
+    session_ttl_seconds: i64,
+) -> auth::Handler {
     auth::Handler::new(
         Arc::new(PgAuthRepository::new(pool.clone())),
+        notifier,
         session_ttl_seconds,
     )
 }

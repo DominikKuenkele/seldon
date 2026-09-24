@@ -38,7 +38,7 @@ impl From<ItemSuggestion> for ItemSuggestionResponse {
 
 #[derive(Debug, Serialize)]
 pub struct ErrorResponse {
-    pub error: String,
+    pub error: &'static str,
 }
 
 pub async fn search(
@@ -77,7 +77,7 @@ pub async fn delete(
         Ok(DeleteOutcome::InUse) => (
             StatusCode::CONFLICT,
             Json(ErrorResponse {
-                error: "Item is still on a list".to_string(),
+                error: "item_in_use",
             }),
         )
             .into_response(),

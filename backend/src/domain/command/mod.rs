@@ -11,7 +11,7 @@ use crate::{
     domain::{
         error::StorageError,
         graph,
-        notification::{ChangeNotifier, ChangeSubscription},
+        notification::{ChangeNotifier, ChangeSubscription, UserEvent},
     },
     entities::{
         basket::BasketSnapshot,
@@ -70,7 +70,7 @@ impl Handler {
         // Only after commit, so rolled-back work never pokes clients.
         if outcome == CommandOutcome::Accepted {
             for recipient in recipients {
-                self.notifier.publish(recipient);
+                self.notifier.publish(recipient, UserEvent::DataChanged);
             }
         }
         Ok(outcome)

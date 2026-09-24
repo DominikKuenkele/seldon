@@ -1,14 +1,23 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
-/// Carries no data: pulls stay the only data path, so a lost notification is
-/// harmless.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UserEvent {
+    DataChanged,
+    ProfileChanged,
+    /// Events were dropped for a slow subscriber, so it should refresh everything.
+    Missed,
+}
+
+/// Carries no data: pulls and profile fetches stay the only data paths, so a
+/// lost event is harmless.
 pub trait ChangeNotifier: Send + Sync {
-    fn publish(&self, user_id: Uuid);
+    fn publish(&self, user_id: Uuid, event: UserEvent);
     fn subscribe(&self, user_id: Uuid) -> Box<dyn ChangeSubscription>;
 }
 
 #[async_trait]
 pub trait ChangeSubscription: Send {
-    async fn changed(&mut self) -> bool;
+    /// `None` once the subscription is closed.
+    async fn next(&mut self) -> Option<UserEvent>;
 }

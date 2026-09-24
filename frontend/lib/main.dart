@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'constants/app_constants.dart';
 import 'constants/app_styles.dart';
+import 'l10n/l10n.dart';
 import 'screens/auth_screen.dart';
 import 'screens/shopping_list_screen.dart';
 import 'services/auth_service.dart';
+import 'services/locale_service.dart';
 import 'services/sync_service.dart';
 
 void main() async {
@@ -13,6 +16,7 @@ void main() async {
 
   debugPrint('[main] Starting app initialization...');
 
+  await LocaleService().loadCached();
   await SyncService().initialize();
 
   debugPrint('[main] Sync service initialized, starting app...');
@@ -25,8 +29,24 @@ class MainApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: LocaleService(),
+      builder: (context, _) => _buildApp(),
+    );
+  }
+
+  Widget _buildApp() {
     return MaterialApp(
-      title: 'Shopping List',
+      onGenerateTitle: (context) => context.l10n.appTitle,
+      locale: LocaleService().locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      localeResolutionCallback: resolveSupportedLocale,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: Colors.black,

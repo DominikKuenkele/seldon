@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 
 use axum::{
     Router, middleware,
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
 };
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::{DefaultMakeSpan, DefaultOnRequest, DefaultOnResponse, TraceLayer};
@@ -22,6 +22,7 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
 
     let me_router = Router::new()
         .route("/me", get(api::auth::me))
+        .route("/me/language", put(api::auth::set_language))
         .route_layer(middleware::from_fn_with_state(
             di_container.auth_handler.clone(),
             crate::api::middleware::auth::auth_middleware,

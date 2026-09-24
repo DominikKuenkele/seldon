@@ -11,6 +11,7 @@ pub struct UserProfile {
     pub user_id: Uuid,
     pub email: String,
     pub is_debug: bool,
+    pub language: Option<String>,
 }
 
 #[derive(Debug, Clone)]

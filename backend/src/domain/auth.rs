@@ -5,7 +5,10 @@ use bcrypt::{DEFAULT_COST, hash, verify};
 use uuid::Uuid;
 
 use crate::{
-    domain::error::StorageError,
+    domain::{
+        error::StorageError,
+        notification::{ChangeNotifier, UserEvent},
+    },
     entities::user::{Credentials, SessionUser, UserProfile},
 };
 
@@ -19,6 +22,8 @@ pub trait AuthRepository: Send + Sync {
     ) -> Result<bool, StorageError>;
     async fn find_credentials(&self, email: &str) -> Result<Option<Credentials>, StorageError>;
     async fn profile(&self, user_id: Uuid) -> Result<Option<UserProfile>, StorageError>;
+    async fn set_language(&self, user_id: Uuid, language: Option<&str>)
+    -> Result<(), StorageError>;
     async fn create_session(
         &self,
         session_id: &str,
@@ -35,6 +40,7 @@ pub trait AuthRepository: Send + Sync {
 
 pub struct Handler {
     repository: Arc<dyn AuthRepository>,
+    notifier: Arc<dyn ChangeNotifier>,
     session_ttl_seconds: i64,
 }
 
@@ -42,6 +48,7 @@ pub struct Handler {
 pub enum AuthError {
     InvalidCredentials,
     UserAlreadyExists,
+    InvalidLanguage,
     Storage(StorageError),
     Password(bcrypt::BcryptError),
 }
@@ -57,6 +64,7 @@ impl std::fmt::Display for AuthError {
         match self {
             Self::InvalidCredentials => write!(formatter, "Invalid email or password"),
             Self::UserAlreadyExists => write!(formatter, "User already exists"),
+            Self::InvalidLanguage => write!(formatter, "Invalid language tag"),
             Self::Storage(_) => write!(formatter, "Authentication storage failure"),
             Self::Password(_) => write!(formatter, "Password processing failure"),
         }
@@ -64,9 +72,14 @@ impl std::fmt::Display for AuthError {
 }
 
 impl Handler {
-    pub fn new(repository: Arc<dyn AuthRepository>, session_ttl_seconds: i64) -> Self {
+    pub fn new(
+        repository: Arc<dyn AuthRepository>,
+        notifier: Arc<dyn ChangeNotifier>,
+        session_ttl_seconds: i64,
+    ) -> Self {
         Self {
             repository,
+            notifier,
             session_ttl_seconds,
         }
     }
@@ -111,6 +124,20 @@ impl Handler {
         Ok(self.repository.profile(user_id).await?)
     }
 
+    /// `None` follows the device's language.
+    pub async fn set_language(
+        &self,
+        user_id: Uuid,
+        language: Option<&str>,
+    ) -> Result<(), AuthError> {
+        if language.is_some_and(|tag| !is_language_tag(tag)) {
+            return Err(AuthError::InvalidLanguage);
+        }
+        self.repository.set_language(user_id, language).await?;
+        self.notifier.publish(user_id, UserEvent::ProfileChanged);
+        Ok(())
+    }
+
     async fn create_session(&self, user_id: Uuid) -> Result<String, AuthError> {
         let session_id = Uuid::new_v4().to_string();
         self.repository
@@ -122,4 +149,36 @@ impl Handler {
 
 pub(crate) fn normalize_email(email: &str) -> String {
     email.trim().to_lowercase()
+}
+
+/// Only a sanity check: which languages exist is up to the clients.
+fn is_language_tag(tag: &str) -> bool {
+    let mut parts = tag.split('-');
+    let language = parts.next().unwrap_or_default();
+    let region = parts.next();
+    (2..=3).contains(&language.len())
+        && language.bytes().all(|b| b.is_ascii_lowercase())
+        && region.is_none_or(|r| r.len() == 2 && r.bytes().all(|b| b.is_ascii_uppercase()))
+        && parts.next().is_none()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_language_tag;
+
+    #[test]
+    fn accepts_plain_and_regional_language_tags() {
+        for tag in ["en", "de", "gsw", "de-AT", "pt-BR"] {
+            assert!(is_language_tag(tag), "{tag}");
+        }
+    }
+
+    #[test]
+    fn rejects_anything_else() {
+        for tag in [
+            "", "e", "english", "DE", "de-at", "de-AT-x", "de_AT", "<script>",
+        ] {
+            assert!(!is_language_tag(tag), "{tag}");
+        }
+    }
 }

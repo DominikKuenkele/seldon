@@ -5,7 +5,39 @@ import 'package:http/http.dart' as http;
 
 import '../constants/app_constants.dart';
 import '../models/auth_response.dart';
+import '../models/profile.dart';
 import 'database.dart';
+import 'locale_service.dart';
+
+enum AuthError {
+  invalidCredentials,
+  userAlreadyExists,
+  missingCredentials,
+  passwordTooShort,
+  invalidLanguage,
+  offline,
+  unknown,
+}
+
+class AuthException implements Exception {
+  final AuthError error;
+  AuthException(this.error);
+
+  @override
+  String toString() => 'AuthException($error)';
+}
+
+const _authErrorCodes = {
+  'invalid_credentials': AuthError.invalidCredentials,
+  'user_already_exists': AuthError.userAlreadyExists,
+  'missing_credentials': AuthError.missingCredentials,
+  'password_too_short': AuthError.passwordTooShort,
+  'invalid_language': AuthError.invalidLanguage,
+};
+
+Map<String, String> languageHeader() => {
+  'Accept-Language': LocaleService().displayedLanguageTag,
+};
 
 class AuthService {
   final String baseUrl;
@@ -15,6 +47,8 @@ class AuthService {
   static const String _accountKey = 'account_email';
   static const String _isDebugKey = 'is_debug';
   static const String _userIdKey = 'user_id';
+  static const String _languageKey = 'language';
+  static const String _followDevice = '';
   static const String debugModeKey = 'debug_mode_enabled';
 
   AuthService({
@@ -23,48 +57,48 @@ class AuthService {
   }) : _storage =
            storage ?? const FlutterSecureStorage(aOptions: AndroidOptions());
 
-  Future<String> register(String email, String password) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/auth/register'),
-      headers: {'Content-Type': 'application/json'},
-      body: json.encode({'email': email, 'password': password}),
-    );
+  Future<String> register(String email, String password) =>
+      _authenticate('register', email, password);
 
-    if (response.statusCode == 201) {
-      final authResponse = AuthResponse.fromJson(json.decode(response.body));
-      await _activateAccount(email);
-      await _storage.write(key: _sessionKey, value: authResponse.sessionId);
-      return authResponse.sessionId;
-    } else if (response.statusCode == 409) {
-      throw Exception('User already exists');
-    } else if (response.statusCode == 400) {
-      final error = json.decode(response.body);
-      throw Exception(error['error'] ?? 'Invalid input');
-    } else {
-      throw Exception('Registration failed');
-    }
+  Future<String> login(String email, String password) =>
+      _authenticate('login', email, password);
+
+  Future<String> _authenticate(
+    String action,
+    String email,
+    String password,
+  ) async {
+    final response = await _send(
+      () => http.post(
+        Uri.parse('$baseUrl/auth/$action'),
+        headers: {'Content-Type': 'application/json', ...languageHeader()},
+        body: json.encode({'email': email, 'password': password}),
+      ),
+    );
+    final authResponse = AuthResponse.fromJson(json.decode(response.body));
+    await _activateAccount(email);
+    await _storage.write(key: _sessionKey, value: authResponse.sessionId);
+    return authResponse.sessionId;
   }
 
-  Future<String> login(String email, String password) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/auth/login'),
-      headers: {'Content-Type': 'application/json'},
-      body: json.encode({'email': email, 'password': password}),
-    );
-
-    if (response.statusCode == 200) {
-      final authResponse = AuthResponse.fromJson(json.decode(response.body));
-      await _activateAccount(email);
-      await _storage.write(key: _sessionKey, value: authResponse.sessionId);
-      return authResponse.sessionId;
-    } else if (response.statusCode == 401) {
-      throw Exception('Invalid email or password');
-    } else if (response.statusCode == 400) {
-      final error = json.decode(response.body);
-      throw Exception(error['error'] ?? 'Invalid input');
-    } else {
-      throw Exception('Login failed');
+  /// Throws an [AuthException] carrying the server's error code.
+  Future<http.Response> _send(Future<http.Response> Function() request) async {
+    final http.Response response;
+    try {
+      response = await request().timeout(const Duration(seconds: 10));
+    } catch (_) {
+      throw AuthException(AuthError.offline);
     }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return response;
+    }
+    String? code;
+    try {
+      code =
+          (json.decode(response.body) as Map<String, dynamic>)['error']
+              as String?;
+    } catch (_) {}
+    throw AuthException(_authErrorCodes[code] ?? AuthError.unknown);
   }
 
   Future<void> logout() async {
@@ -73,7 +107,7 @@ class AuthService {
       try {
         await http.post(
           Uri.parse('$baseUrl/auth/logout'),
-          headers: {'Content-Type': 'application/json'},
+          headers: {'Content-Type': 'application/json', ...languageHeader()},
           body: json.encode({'session_id': sessionId}),
         );
       } catch (_) {}
@@ -99,30 +133,64 @@ class AuthService {
     await _clearAccountState();
   }
 
-  /// Cached so the debug toggle still shows when starting offline.
-  Future<bool> fetchIsDebug() async {
+  /// Cached so the debug toggle and language still apply when starting
+  /// offline.
+  Future<Profile> fetchProfile() async {
     final sessionId = await getSessionId();
-    if (sessionId == null) return false;
+    if (sessionId == null) return Profile();
     try {
       final response = await http
           .get(
             Uri.parse('$baseUrl/auth/me'),
-            headers: {'x-session-id': sessionId},
+            headers: {'x-session-id': sessionId, ...languageHeader()},
           )
           .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
-        final profile = json.decode(response.body) as Map<String, dynamic>;
-        final isDebug = profile['is_debug'] == true;
-        await _storage.write(key: _isDebugKey, value: isDebug.toString());
-        await _storage.write(
-          key: _userIdKey,
-          value: profile['user_id']?.toString(),
+        final body = json.decode(response.body) as Map<String, dynamic>;
+        final profile = Profile(
+          userId: body['user_id']?.toString(),
+          isDebug: body['is_debug'] == true,
+          language: body['language'] as String?,
         );
-        return isDebug;
+        await _storage.write(
+          key: _isDebugKey,
+          value: profile.isDebug.toString(),
+        );
+        await _storage.write(key: _userIdKey, value: profile.userId);
+        await _cacheLanguage(profile.language);
+        return profile;
       }
     } catch (_) {}
-    return await _storage.read(key: _isDebugKey) == 'true';
+    return Profile(
+      userId: await _storage.read(key: _userIdKey),
+      isDebug: await _storage.read(key: _isDebugKey) == 'true',
+      language: await cachedLanguage(),
+    );
   }
+
+  Future<String?> cachedLanguage() async {
+    final stored = await _storage.read(key: _languageKey);
+    return stored == null || stored == _followDevice ? null : stored;
+  }
+
+  Future<void> setLanguage(String? language) async {
+    final sessionId = await getSessionId();
+    await _send(
+      () => http.put(
+        Uri.parse('$baseUrl/auth/me/language'),
+        headers: {
+          'Content-Type': 'application/json',
+          'x-session-id': sessionId ?? '',
+          ...languageHeader(),
+        },
+        body: json.encode({'language': language}),
+      ),
+    );
+    await _cacheLanguage(language);
+  }
+
+  Future<void> _cacheLanguage(String? language) =>
+      _storage.write(key: _languageKey, value: language ?? _followDevice);
 
   Future<String?> currentUserId() => _storage.read(key: _userIdKey);
 
@@ -137,6 +205,7 @@ class AuthService {
     await _storage.delete(key: _accountKey);
     await _storage.delete(key: _isDebugKey);
     await _storage.delete(key: _userIdKey);
+    await _storage.delete(key: _languageKey);
     await _storage.delete(key: debugModeKey);
     await DatabaseService().clearAll();
   }

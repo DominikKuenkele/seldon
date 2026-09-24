@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use tokio::time::{Instant, interval_at, timeout};
 use uuid::Uuid;
 
-use crate::domain::{auth, command};
+use crate::domain::{auth, command, notification::UserEvent};
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 /// Below the common 60s idle timeout of reverse proxies.
@@ -37,6 +37,7 @@ enum ClientMessage {
 enum ServerMessage {
     Ready,
     Changed,
+    ProfileChanged,
     Heartbeat,
 }
 
@@ -65,12 +66,19 @@ async fn run(mut socket: WebSocket, state: SyncEventsState) {
     let mut heartbeat = interval_at(Instant::now() + HEARTBEAT_INTERVAL, HEARTBEAT_INTERVAL);
     loop {
         let sent = tokio::select! {
-            changed = subscription.changed() => {
-                if !changed {
-                    break;
+            event = subscription.next() => match event {
+                None => break,
+                Some(UserEvent::DataChanged) => send(&mut socket, ServerMessage::Changed).await,
+                Some(UserEvent::ProfileChanged) => {
+                    send(&mut socket, ServerMessage::ProfileChanged).await
                 }
-                send(&mut socket, ServerMessage::Changed).await
-            }
+                Some(UserEvent::Missed) => {
+                    match send(&mut socket, ServerMessage::Changed).await {
+                        Ok(()) => send(&mut socket, ServerMessage::ProfileChanged).await,
+                        failed => failed,
+                    }
+                }
+            },
             _ = heartbeat.tick() => send(&mut socket, ServerMessage::Heartbeat).await,
             incoming = socket.recv() => match incoming {
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => break,

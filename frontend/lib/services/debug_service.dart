@@ -19,8 +19,8 @@ class DebugService extends ChangeNotifier {
   bool get isDebugUser => _isDebugUser;
   bool get enabled => _isDebugUser && _enabled;
 
-  Future<void> refresh() async {
-    _isDebugUser = await _authService.fetchIsDebug();
+  Future<void> apply(bool isDebugUser) async {
+    _isDebugUser = isDebugUser;
     _enabled = await _authService.readFlag(AuthService.debugModeKey);
     notifyListeners();
   }

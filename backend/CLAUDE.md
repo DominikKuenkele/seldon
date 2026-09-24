@@ -70,6 +70,19 @@ new feature split this way; don't put queries in a domain handler.
 - `basket_id`/`shop_id`/`basket_item_id` are client-generated UUIDs (offline-safe, no
   round-trip needed to mint them). `items.id` is not client-chosen — see below.
 
+## Language and error codes
+
+The backend never builds user-facing text; the app translates everything.
+- **JSON errors** are stable codes in `{"error": "<code>"}`, e.g. `invalid_credentials`,
+  `user_already_exists`, `user_not_found`.
+- **Command rejections** carry `rejection_code`; `rejection_message` is English debug text
+  only.
+- **`users.language`** (`NULL` = follow the device) is the account's display language. It's
+  returned by `GET /auth/me` and set via `PUT /auth/me/language`. The backend only
+  sanity-checks the tag; which languages exist is up to the app.
+- **Server-built text** (none yet, e.g. future emails) should use the account language,
+  else the request's `Accept-Language` (sent on every request), else English.
+
 ## Sync notifications
 
 `GET /sync/events` (`api/sync_events.rs`) is a WebSocket that pokes a user's connected
@@ -81,7 +94,8 @@ restart loses nothing.
   because browsers can't set the session header on a WebSocket handshake and a query
   parameter would end up in logs. The server closes the socket without valid auth within 10s.
   It subscribes **before** answering `ready`, and the client pulls on `ready`, so nothing
-  committed in between is missed. After that the server sends `changed` and a `heartbeat`
+  committed in between is missed. After that the server sends `changed` after data changes,
+  `profile_changed` after a profile change such as the language, and a `heartbeat`
   every 50s, which stays below common 60s proxy idle timeouts and lets clients detect dead
   sockets. The route sits outside `auth_middleware` for this reason.
 - **Publishing:** `command::Handler::execute` publishes via the `ChangeNotifier` port

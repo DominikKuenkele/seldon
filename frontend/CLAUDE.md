@@ -80,7 +80,8 @@ itself:
 `SyncEventsService` (`lib/services/sync_events_service.dart`) holds a WebSocket to the
 backend's `/sync/events` while the logged-in screen is visible. It is started in
 `initState` and `onShow`, and stopped in `onHide` and `dispose`; the OS suspends
-backgrounded apps anyway. On `ready` or `changed` it just calls `SyncService.sync()`, whose
+backgrounded apps anyway. On `ready` it syncs and reloads the profile (`refreshProfile`).
+On `changed` it syncs, and on `profile_changed` it reloads the profile. `SyncService.sync()`'s
 coalescing absorbs the echo of this device's own changes.
 
 - **Reconnects:** a watchdog reconnects after 120s without any message (heartbeats come every
@@ -100,6 +101,26 @@ online-only through `ApiService.listMembers`/`addMember`/`removeMember`, from th
 - Entities shared with you arrive through normal pulls; leaving, or being removed,
   arrives as a delete.
 - Your own user id for the "(you)" label comes from `/auth/me`, cached by `AuthService`.
+
+## Localization
+
+Flutter gen-l10n. The strings are in `lib/l10n/app_<lang>.arb`, with `app_en.arb` as the
+template, and the generated `AppLocalizations` sits next to them. Access them via
+`context.l10n` (`lib/l10n/l10n.dart`).
+
+- **Adding a language:** add one ARB file, including its own `languageName` ("Deutsch").
+  The language picker lists every supported locale automatically, and
+  `test/l10n_test.dart` fails if a language misses a key. Debug-only UI stays English.
+- **Which language is shown:** the account's language (`/auth/me` → `language`, cached by
+  `AuthService` for offline starts) if set. Otherwise the device language when supported.
+  Otherwise English (`resolveSupportedLocale`).
+- **Changing it:** the Settings sheet saves it to the account (`LocaleService.setLanguage`,
+  online-only), so it applies on every device. Other open devices switch immediately via
+  the live-updates `profile_changed` message.
+- **Every request** sends `Accept-Language` (`languageHeader()`).
+- **Errors:** services never build user-facing text. They throw codes (`AuthError`,
+  `SharingError`) or pass the server's `rejection_code`, and the UI translates those
+  through the `LocalizedErrors` extension.
 
 ## Item ordering
 

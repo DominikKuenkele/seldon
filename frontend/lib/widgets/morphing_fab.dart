@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../constants/app_styles.dart';
+import '../l10n/l10n.dart';
 
 class MorphingFab extends StatelessWidget {
   final bool isExpanded;
@@ -48,7 +49,7 @@ class MorphingFab extends StatelessWidget {
                 ),
                 borderRadius: BorderRadius.circular(radius),
               ),
-              child: isExpanded ? _buildTextField() : _buildPlusButton(),
+              child: isExpanded ? _buildTextField(context) : _buildPlusButton(),
             ),
           ),
         );
@@ -56,7 +57,7 @@ class MorphingFab extends StatelessWidget {
     );
   }
 
-  Widget _buildTextField() {
+  Widget _buildTextField(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Center(
@@ -64,9 +65,9 @@ class MorphingFab extends StatelessWidget {
           controller: controller,
           focusNode: focusNode,
           style: const TextStyle(color: Colors.black),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             border: InputBorder.none,
-            hintText: 'Add item...',
+            hintText: context.l10n.addItemHint,
             hintStyle: TextStyle(color: Colors.black54),
             isDense: true,
             contentPadding: EdgeInsets.zero,

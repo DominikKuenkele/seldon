@@ -201,7 +201,7 @@ async fn every_member_is_notified_of_a_change() {
     let basket = Uuid::new_v4();
     create_basket(&commands, alice, basket).await;
     share(&pool, SharedEntity::Basket(basket), alice, bob).await;
-    notifier.published.lock().unwrap().clear();
+    notifier.clear();
 
     add_item(&commands, bob, basket, Uuid::new_v4(), "Milk", 1).await;
 

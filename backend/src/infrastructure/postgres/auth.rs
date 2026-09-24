@@ -49,15 +49,16 @@ impl AuthRepository for PgAuthRepository {
     }
 
     async fn profile(&self, user_id: Uuid) -> Result<Option<UserProfile>, StorageError> {
-        let row: Option<(String, bool)> =
-            sqlx::query_as("SELECT email, is_debug FROM users WHERE id = $1")
+        let row: Option<(String, bool, Option<String>)> =
+            sqlx::query_as("SELECT email, is_debug, language FROM users WHERE id = $1")
                 .bind(user_id)
                 .fetch_optional(&self.pool)
                 .await?;
-        Ok(row.map(|(email, is_debug)| UserProfile {
+        Ok(row.map(|(email, is_debug, language)| UserProfile {
             user_id,
             email,
             is_debug,
+            language,
         }))
     }
 
@@ -107,5 +108,18 @@ impl AuthRepository for PgAuthRepository {
             .execute(&self.pool)
             .await?;
         Ok(deleted.rows_affected() == 1)
+    }
+
+    async fn set_language(
+        &self,
+        user_id: Uuid,
+        language: Option<&str>,
+    ) -> Result<(), StorageError> {
+        sqlx::query("UPDATE users SET language = $2 WHERE id = $1")
+            .bind(user_id)
+            .bind(language)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 }

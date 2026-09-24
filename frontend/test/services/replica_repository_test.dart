@@ -31,30 +31,30 @@ void main() {
       expect(result, [eggs, milk, bread]);
     });
 
+    test('appends items missing from the order at the end, in original relative order', () {
+      final milk = _item('a', 'milk');
+      final candles = _item('b', 'candles'); // never bought at this shop
+      final bread = _item('c', 'bread');
+      final matches = _item('d', 'matches'); // never bought at this shop
+
+      final result = applyShopOrder(
+        [milk, candles, bread, matches],
+        ['bread', 'milk'],
+      );
+
+      expect(result, [bread, milk, candles, matches]);
+    });
+
     test(
-      'appends items missing from the order at the end, in original relative order',
+      'treats an offline-unresolved item (empty canonicalItemId) as unordered',
       () {
         final milk = _item('a', 'milk');
-        final candles = _item('b', 'candles'); // never bought at this shop
-        final bread = _item('c', 'bread');
-        final matches = _item('d', 'matches'); // never bought at this shop
+        final unresolved = _item('b', '');
 
-        final result = applyShopOrder(
-          [milk, candles, bread, matches],
-          ['bread', 'milk'],
-        );
+        final result = applyShopOrder([unresolved, milk], ['milk']);
 
-        expect(result, [bread, milk, candles, matches]);
+        expect(result, [milk, unresolved]);
       },
     );
-
-    test('treats an offline-unresolved item (empty canonicalItemId) as unordered', () {
-      final milk = _item('a', 'milk');
-      final unresolved = _item('b', '');
-
-      final result = applyShopOrder([unresolved, milk], ['milk']);
-
-      expect(result, [milk, unresolved]);
-    });
   });
 }

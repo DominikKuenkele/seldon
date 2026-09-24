@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../l10n/l10n.dart';
 import '../services/auth_service.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -51,16 +52,23 @@ class _AuthScreenState extends State<AuthScreen> {
       if (mounted) {
         Navigator.of(context).pushReplacementNamed('/shopping');
       }
-    } catch (e) {
-      setState(() {
-        _errorMessage = e.toString();
-        _isLoading = false;
-      });
+    } on AuthException catch (e) {
+      if (mounted) _showError(context.l10n.authError(e.error));
+    } catch (_) {
+      if (mounted) _showError(context.l10n.errorGeneric);
     }
+  }
+
+  void _showError(String message) {
+    setState(() {
+      _errorMessage = message;
+      _isLoading = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
@@ -72,7 +80,7 @@ class _AuthScreenState extends State<AuthScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Shopping',
+                  l10n.appHeader,
                   style: GoogleFonts.prata(
                     fontSize: 48,
                     fontWeight: FontWeight.w600,
@@ -83,7 +91,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  _isLogin ? 'Welcome back' : 'Create account',
+                  _isLogin ? l10n.authWelcomeBack : l10n.authCreateAccount,
                   style: GoogleFonts.prata(
                     fontSize: 16,
                     color: Colors.grey[600],
@@ -99,7 +107,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       TextFormField(
                         controller: _emailController,
                         decoration: InputDecoration(
-                          labelText: 'Email',
+                          labelText: l10n.authEmail,
                           labelStyle: GoogleFonts.prata(
                             color: Colors.grey[700],
                           ),
@@ -134,10 +142,10 @@ class _AuthScreenState extends State<AuthScreen> {
                         textInputAction: TextInputAction.next,
                         validator: (value) {
                           if (value == null || value.isEmpty) {
-                            return 'Please enter your email';
+                            return l10n.authEnterEmail;
                           }
                           if (!value.contains('@')) {
-                            return 'Please enter a valid email';
+                            return l10n.authInvalidEmail;
                           }
                           return null;
                         },
@@ -147,7 +155,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       TextFormField(
                         controller: _passwordController,
                         decoration: InputDecoration(
-                          labelText: 'Password',
+                          labelText: l10n.authPassword,
                           labelStyle: GoogleFonts.prata(
                             color: Colors.grey[700],
                           ),
@@ -183,10 +191,10 @@ class _AuthScreenState extends State<AuthScreen> {
                         onFieldSubmitted: (_) => _submit(),
                         validator: (value) {
                           if (value == null || value.isEmpty) {
-                            return 'Please enter your password';
+                            return l10n.authEnterPassword;
                           }
-                          if (value.length < 6) {
-                            return 'Password must be at least 6 characters';
+                          if (value.length < minPasswordLength) {
+                            return l10n.authPasswordTooShort(minPasswordLength);
                           }
                           return null;
                         },
@@ -234,7 +242,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                   ),
                                 )
                               : Text(
-                                  _isLogin ? 'Login' : 'Register',
+                                  _isLogin ? l10n.authLogin : l10n.authRegister,
                                   style: GoogleFonts.prata(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
@@ -253,8 +261,8 @@ class _AuthScreenState extends State<AuthScreen> {
                         },
                         child: Text(
                           _isLogin
-                              ? "Don't have an account? Register"
-                              : 'Already have an account? Login',
+                              ? l10n.authSwitchToRegister
+                              : l10n.authSwitchToLogin,
                           style: GoogleFonts.prata(
                             color: Colors.grey[700],
                             fontSize: 14,

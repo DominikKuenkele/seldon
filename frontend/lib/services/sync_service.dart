@@ -194,6 +194,7 @@ class SyncService {
           headers: {
             'Content-Type': 'application/x-protobuf',
             'x-session-id': sessionId,
+            ...languageHeader(),
           },
           body: request.writeToBuffer(),
         );
@@ -600,6 +601,7 @@ class SyncService {
           headers: {
             'Content-Type': 'application/x-protobuf',
             'x-session-id': sessionId,
+            ...languageHeader(),
           },
           body: request.writeToBuffer(),
         );

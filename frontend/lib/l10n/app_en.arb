@@ -1,0 +1,136 @@
+{
+  "@@locale": "en",
+  "languageName": "English",
+  "appTitle": "Shopping List",
+  "appHeader": "Shopping",
+  "authWelcomeBack": "Welcome back",
+  "authCreateAccount": "Create account",
+  "authEmail": "Email",
+  "authPassword": "Password",
+  "authEnterEmail": "Please enter your email",
+  "authInvalidEmail": "Please enter a valid email",
+  "authEnterPassword": "Please enter your password",
+  "authPasswordTooShort": "Password must be at least {minLength} characters",
+  "@authPasswordTooShort": {
+    "placeholders": {
+      "minLength": {
+        "type": "int"
+      }
+    }
+  },
+  "authLogin": "Login",
+  "authRegister": "Register",
+  "authSwitchToRegister": "Don't have an account? Register",
+  "authSwitchToLogin": "Already have an account? Login",
+  "errorInvalidCredentials": "Invalid email or password",
+  "errorUserAlreadyExists": "An account with this email already exists",
+  "errorMissingCredentials": "Email and password are required",
+  "errorOffline": "No connection to the server",
+  "errorGeneric": "Something went wrong",
+  "errorLoadFailed": "Could not load data",
+  "changeNotSaved": "Change could not be saved: {reason}",
+  "@changeNotSaved": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "rejectionVersionConflict": "it was changed on another device",
+  "rejectionBasketNotFound": "the basket no longer exists",
+  "rejectionShopNotFound": "the shop no longer exists",
+  "rejectionItemNotFound": "the item is no longer in the basket",
+  "rejectionItemAlreadyInBasket": "the item is already in the basket",
+  "rejectionInvalidItemName": "the item name is empty",
+  "rejectionUnknown": "unknown reason",
+  "loading": "Loading...",
+  "noBasket": "No Basket",
+  "noShop": "No Shop",
+  "selectBasket": "Select Basket",
+  "selectShop": "Select Shop",
+  "createBasket": "Create Basket",
+  "createShop": "Create Shop",
+  "basketNameHint": "Enter basket name",
+  "shopNameHint": "Enter shop name",
+  "deleteBasket": "Delete Basket",
+  "deleteShop": "Delete Shop",
+  "deleteConfirmation": "Are you sure you want to delete \"{name}\"?",
+  "@deleteConfirmation": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "create": "Create",
+  "add": "Add",
+  "remove": "Remove",
+  "leave": "Leave",
+  "share": "Share",
+  "shared": "Shared",
+  "offlineShowingLastSynced": "Offline — showing the last synced data",
+  "selectShopBeforeConsuming": "Create or select a shop before marking items as bought",
+  "addItemHint": "Add item...",
+  "emptyNoBasket": "No basket yet",
+  "emptyNothingToBuy": "Nothing to buy",
+  "emptyNoBaskets": "No baskets yet",
+  "emptyNoShops": "No shops yet",
+  "settings": "Settings",
+  "refresh": "Refresh",
+  "about": "About",
+  "logout": "Logout",
+  "language": "Language",
+  "languageSystemDefault": "System default",
+  "languageNotSaved": "Language could not be saved: {reason}",
+  "@languageNotSaved": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "shareTitle": "Share \"{name}\"",
+  "@shareTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shareExplanation": "Everyone here can edit, share, remove members and delete it.",
+  "memberYou": "{email} (you)",
+  "@memberYou": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "addByEmailHint": "Add by email",
+  "leaveBasketTitle": "Leave basket?",
+  "leaveShopTitle": "Leave shop?",
+  "leaveMessage": "\"{name}\" will disappear from your devices. If you are the last member, it is deleted.",
+  "@leaveMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removeMemberTitle": "Remove member?",
+  "removeMemberMessage": "{email} will lose access to \"{name}\".",
+  "@removeMemberMessage": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sharingUserNotFound": "No account with that email",
+  "sharingNotFound": "Not found, or no longer shared with you"
+}

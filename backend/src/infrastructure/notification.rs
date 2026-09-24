@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use tokio::sync::broadcast::{self, error::RecvError};
 use uuid::Uuid;
 
-use crate::domain::notification::{ChangeNotifier, ChangeSubscription};
+use crate::domain::notification::{ChangeNotifier, ChangeSubscription, UserEvent};
 
 /// Only a poke, never data, so a lagging subscriber losing some is harmless.
 const CHANNEL_CAPACITY: usize = 16;
@@ -16,7 +16,7 @@ const CHANNEL_CAPACITY: usize = 16;
 /// Postgres LISTEN/NOTIFY.
 #[derive(Default)]
 pub struct InProcessChangeNotifier {
-    channels: Arc<Mutex<HashMap<Uuid, broadcast::Sender<()>>>>,
+    channels: Arc<Mutex<HashMap<Uuid, broadcast::Sender<UserEvent>>>>,
 }
 
 impl InProcessChangeNotifier {
@@ -26,10 +26,10 @@ impl InProcessChangeNotifier {
 }
 
 impl ChangeNotifier for InProcessChangeNotifier {
-    fn publish(&self, user_id: Uuid) {
+    fn publish(&self, user_id: Uuid, event: UserEvent) {
         let mut channels = self.channels.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(sender) = channels.get(&user_id)
-            && sender.send(()).is_err()
+            && sender.send(event).is_err()
         {
             channels.remove(&user_id);
         }
@@ -47,15 +47,16 @@ impl ChangeNotifier for InProcessChangeNotifier {
 }
 
 struct BroadcastSubscription {
-    receiver: broadcast::Receiver<()>,
+    receiver: broadcast::Receiver<UserEvent>,
 }
 
 #[async_trait]
 impl ChangeSubscription for BroadcastSubscription {
-    async fn changed(&mut self) -> bool {
+    async fn next(&mut self) -> Option<UserEvent> {
         match self.receiver.recv().await {
-            Ok(()) | Err(RecvError::Lagged(_)) => true,
-            Err(RecvError::Closed) => false,
+            Ok(event) => Some(event),
+            Err(RecvError::Lagged(_)) => Some(UserEvent::Missed),
+            Err(RecvError::Closed) => None,
         }
     }
 }
@@ -66,10 +67,11 @@ mod tests {
 
     use super::*;
 
-    async fn receives(subscription: &mut Box<dyn ChangeSubscription>) -> bool {
-        tokio::time::timeout(Duration::from_millis(50), subscription.changed())
+    async fn received(subscription: &mut Box<dyn ChangeSubscription>) -> Option<UserEvent> {
+        tokio::time::timeout(Duration::from_millis(50), subscription.next())
             .await
-            .unwrap_or(false)
+            .ok()
+            .flatten()
     }
 
     #[tokio::test]
@@ -80,24 +82,30 @@ mod tests {
         let mut alice_device_2 = notifier.subscribe(alice);
         let mut bob_device = notifier.subscribe(bob);
 
-        notifier.publish(alice);
+        notifier.publish(alice, UserEvent::ProfileChanged);
 
-        assert!(receives(&mut alice_device_1).await);
-        assert!(receives(&mut alice_device_2).await);
-        assert!(!receives(&mut bob_device).await);
+        assert_eq!(
+            received(&mut alice_device_1).await,
+            Some(UserEvent::ProfileChanged)
+        );
+        assert_eq!(
+            received(&mut alice_device_2).await,
+            Some(UserEvent::ProfileChanged)
+        );
+        assert_eq!(received(&mut bob_device).await, None);
     }
 
     #[tokio::test]
-    async fn lagged_subscriber_still_sees_a_change() {
+    async fn lagged_subscriber_learns_it_missed_events() {
         let notifier = InProcessChangeNotifier::new();
         let user = Uuid::new_v4();
         let mut subscription = notifier.subscribe(user);
 
         for _ in 0..CHANNEL_CAPACITY * 2 {
-            notifier.publish(user);
+            notifier.publish(user, UserEvent::DataChanged);
         }
 
-        assert!(receives(&mut subscription).await);
+        assert_eq!(received(&mut subscription).await, Some(UserEvent::Missed));
     }
 
     #[tokio::test]
@@ -106,7 +114,7 @@ mod tests {
         let user = Uuid::new_v4();
         drop(notifier.subscribe(user));
 
-        notifier.publish(user);
+        notifier.publish(user, UserEvent::DataChanged);
 
         assert!(notifier.channels.lock().unwrap().is_empty());
     }

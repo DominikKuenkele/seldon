@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../models/member.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
@@ -10,14 +11,11 @@ class ShareSheet extends StatefulWidget {
   /// `'baskets'` or `'shops'`.
   final String collection;
 
-  /// `'basket'` or `'shop'`, for labels.
-  final String noun;
   final String id;
   final String name;
 
   const ShareSheet({
     required this.collection,
-    required this.noun,
     required this.id,
     required this.name,
     super.key,
@@ -79,26 +77,35 @@ class _ShareSheetState extends State<ShareSheet> {
   }
 
   Future<void> _remove(Member member) async {
+    final l10n = context.l10n;
     final isSelf = member.userId == _currentUserId;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(isSelf ? 'Leave ${widget.noun}?' : 'Remove member?'),
+        title: Text(
+          !isSelf
+              ? l10n.removeMemberTitle
+              : widget.collection == 'baskets'
+              ? l10n.leaveBasketTitle
+              : l10n.leaveShopTitle,
+        ),
         content: Text(
           isSelf
-              ? '"${widget.name}" will disappear from your devices. '
-                    'If you are the last member, it is deleted.'
-              : '${member.email} will lose access to "${widget.name}".',
+              ? l10n.leaveMessage(widget.name)
+              : l10n.removeMemberMessage(member.email, widget.name),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+            child: Text(
+              l10n.cancel,
+              style: const TextStyle(color: Colors.grey),
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(
-              isSelf ? 'Leave' : 'Remove',
+              isSelf ? l10n.leave : l10n.remove,
               style: const TextStyle(color: Colors.red),
             ),
           ),
@@ -129,8 +136,11 @@ class _ShareSheetState extends State<ShareSheet> {
     try {
       await action();
       return true;
-    } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+    } on SharingException catch (e) {
+      if (mounted) setState(() => _error = context.l10n.sharingError(e.error));
+      return false;
+    } catch (_) {
+      if (mounted) setState(() => _error = context.l10n.errorGeneric);
       return false;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -139,6 +149,7 @@ class _ShareSheetState extends State<ShareSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final members = _members;
     return Padding(
       padding: EdgeInsets.only(
@@ -161,13 +172,13 @@ class _ShareSheetState extends State<ShareSheet> {
           children: [
             const Center(child: SheetHandle()),
             Text(
-              'Share "${widget.name}"',
+              l10n.shareTitle(widget.name),
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 4),
-            const Text(
-              'Everyone here can edit, share, remove members and delete it.',
-              style: TextStyle(color: Colors.grey),
+            Text(
+              l10n.shareExplanation,
+              style: const TextStyle(color: Colors.grey),
             ),
             const SizedBox(height: 16),
             if (members == null && _busy)
@@ -184,7 +195,7 @@ class _ShareSheetState extends State<ShareSheet> {
                   leading: const Icon(Icons.person_outline),
                   title: Text(
                     member.userId == _currentUserId
-                        ? '${member.email} (you)'
+                        ? l10n.memberYou(member.email)
                         : member.email,
                   ),
                   trailing: IconButton(
@@ -194,8 +205,8 @@ class _ShareSheetState extends State<ShareSheet> {
                           : Icons.close,
                     ),
                     tooltip: member.userId == _currentUserId
-                        ? 'Leave'
-                        : 'Remove',
+                        ? l10n.leave
+                        : l10n.remove,
                     onPressed: _busy ? null : () => _remove(member),
                   ),
                 ),
@@ -211,9 +222,9 @@ class _ShareSheetState extends State<ShareSheet> {
                   child: TextField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      hintText: 'Add by email',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      hintText: l10n.addByEmailHint,
+                      border: const OutlineInputBorder(),
                     ),
                     onSubmitted: (_) => _add(),
                   ),
@@ -221,7 +232,7 @@ class _ShareSheetState extends State<ShareSheet> {
                 const SizedBox(width: 8),
                 IconButton.filled(
                   icon: const Icon(Icons.person_add_alt_1),
-                  tooltip: 'Add',
+                  tooltip: l10n.add,
                   style: IconButton.styleFrom(backgroundColor: Colors.black),
                   onPressed: _busy ? null : _add,
                 ),

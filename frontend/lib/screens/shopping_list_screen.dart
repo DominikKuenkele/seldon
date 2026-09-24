@@ -11,7 +11,10 @@ import '../models/shop_metadata.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/connectivity_service.dart';
+import '../l10n/l10n.dart';
 import '../services/debug_service.dart';
+import '../services/locale_service.dart';
+import '../services/profile_service.dart';
 import '../services/sync_events_service.dart';
 import '../services/sync_service.dart';
 import '../widgets/bottom_action_bar.dart';
@@ -73,13 +76,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _initializeAnimation();
     _setupSyncListener();
     _debugService.addListener(_onDebugChanged);
-    _debugService.refresh();
+    refreshProfile();
     _syncEvents.start();
     // Only while visible: the OS suspends backgrounded apps anyway.
     _lifecycleListener = AppLifecycleListener(
       onShow: () {
         _syncService.sync(force: true);
         _syncEvents.start();
+        refreshProfile();
       },
       onHide: _syncEvents.stop,
     );
@@ -103,7 +107,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Change could not be saved: ${rejection.message}'),
+          content: Text(
+            context.l10n.changeNotSaved(
+              context.l10n.rejectionReason(rejection.code),
+            ),
+          ),
           duration: const Duration(seconds: 4),
         ),
       );
@@ -116,6 +124,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   void _navigateToAuth() {
+    LocaleService().applyAccountLanguage(null);
     Navigator.of(context).pushReplacementNamed('/auth');
   }
 
@@ -277,7 +286,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       if (mounted) _navigateToAuth();
     } catch (e) {
       setState(() {
-        errorMessage = 'Failed to load data: $e';
+        errorMessage = context.l10n.errorLoadFailed;
         isLoading = false;
       });
     }
@@ -286,7 +295,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   Future<void> _refresh() async {
     if (!ConnectivityService().isOnline) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Offline — showing the last synced data')),
+        SnackBar(content: Text(context.l10n.offlineShowingLastSynced)),
       );
     }
     await _syncService.sync(force: true);
@@ -314,11 +323,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
     if (currentShopId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Create or select a shop before marking items as bought',
-          ),
-        ),
+        SnackBar(content: Text(context.l10n.selectShopBeforeConsuming)),
       );
       return;
     }
@@ -474,8 +479,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   Future<void> _createBasket() async {
     Navigator.of(context).pop();
     final name = await _showNameInputDialog(
-      'Create Basket',
-      'Enter basket name',
+      context.l10n.createBasket,
+      context.l10n.basketNameHint,
     );
     if (name != null && name.isNotEmpty) {
       try {
@@ -492,7 +497,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
   Future<void> _createShop() async {
     Navigator.of(context).pop();
-    final name = await _showNameInputDialog('Create Shop', 'Enter shop name');
+    final name = await _showNameInputDialog(
+      context.l10n.createShop,
+      context.l10n.shopNameHint,
+    );
     if (name != null && name.isNotEmpty) {
       try {
         final newShopId = await _apiService.createShop(name);
@@ -504,8 +512,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
   Future<bool> _confirmDeleteBasket(BasketMetadata basket) async {
     final confirmed = await _showConfirmDialog(
-      'Delete Basket',
-      'Are you sure you want to delete "${basket.name}"?',
+      context.l10n.deleteBasket,
+      context.l10n.deleteConfirmation(basket.name),
     );
 
     if (confirmed == true) {
@@ -529,8 +537,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
   Future<bool> _confirmDeleteShop(ShopMetadata shop) async {
     final confirmed = await _showConfirmDialog(
-      'Delete Shop',
-      'Are you sure you want to delete "${shop.name}"?',
+      context.l10n.deleteShop,
+      context.l10n.deleteConfirmation(shop.name),
     );
 
     if (confirmed == true) {
@@ -560,11 +568,17 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+              child: Text(
+                context.l10n.cancel,
+                style: const TextStyle(color: Colors.grey),
+              ),
             ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Delete', style: TextStyle(color: Colors.red)),
+              child: Text(
+                context.l10n.delete,
+                style: const TextStyle(color: Colors.red),
+              ),
             ),
           ],
         );
@@ -591,14 +605,17 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+              child: Text(
+                context.l10n.cancel,
+                style: const TextStyle(color: Colors.grey),
+              ),
             ),
             TextButton(
               onPressed: () =>
                   Navigator.of(context).pop(controller.text.trim()),
-              child: const Text(
-                'Create',
-                style: TextStyle(color: Colors.black),
+              child: Text(
+                context.l10n.create,
+                style: const TextStyle(color: Colors.black),
               ),
             ),
           ],
@@ -613,27 +630,27 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
   String _getCurrentBasketName() {
     if (currentBasketId.isEmpty) {
-      return isLoadingBaskets ? 'Loading...' : 'No Basket';
+      return isLoadingBaskets ? context.l10n.loading : context.l10n.noBasket;
     }
     if (basket?.id == currentBasketId) return basket!.name;
-    if (isLoadingBaskets) return 'Loading...';
+    if (isLoadingBaskets) return context.l10n.loading;
 
     return baskets
         .firstWhere(
           (b) => b.id == currentBasketId,
-          orElse: () => BasketMetadata(id: '', name: 'No Basket'),
+          orElse: () => BasketMetadata(id: '', name: context.l10n.noBasket),
         )
         .name;
   }
 
   String _getCurrentShopName() {
-    if (isLoadingShops) return 'Loading...';
-    if (currentShopId.isEmpty) return 'No Shop';
+    if (isLoadingShops) return context.l10n.loading;
+    if (currentShopId.isEmpty) return context.l10n.noShop;
 
     return shops
         .firstWhere(
           (s) => s.id == currentShopId,
-          orElse: () => ShopMetadata(id: '', name: 'Select Shop'),
+          orElse: () => ShopMetadata(id: '', name: context.l10n.noShop),
         )
         .name;
   }
@@ -646,7 +663,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       builder: (context) {
         if (type == 'basket') {
           return SelectionSheet<BasketMetadata>(
-            title: 'Select Basket',
+            title: context.l10n.selectBasket,
+            emptyText: context.l10n.emptyNoBaskets,
+            createLabel: context.l10n.createBasket,
             items: baskets,
             isLoading: isLoadingBaskets,
             getLabel: (basket) => basket.name,
@@ -656,13 +675,15 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             onSelect: _switchBasket,
             onDelete: _confirmDeleteBasket,
             onShare: (basket) =>
-                _showShareSheet('baskets', 'basket', basket.id, basket.name),
+                _showShareSheet('baskets', basket.id, basket.name),
             isShared: (basket) => basket.isShared,
             onCreate: _createBasket,
           );
         } else {
           return SelectionSheet<ShopMetadata>(
-            title: 'Select Shop',
+            title: context.l10n.selectShop,
+            emptyText: context.l10n.emptyNoShops,
+            createLabel: context.l10n.createShop,
             items: shops,
             isLoading: isLoadingShops,
             getLabel: (shop) => shop.name,
@@ -671,8 +692,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             icon: Icons.store,
             onSelect: _switchShop,
             onDelete: _confirmDeleteShop,
-            onShare: (shop) =>
-                _showShareSheet('shops', 'shop', shop.id, shop.name),
+            onShare: (shop) => _showShareSheet('shops', shop.id, shop.name),
             isShared: (shop) => shop.isShared,
             onCreate: _createShop,
           );
@@ -681,7 +701,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     );
   }
 
-  void _showShareSheet(String collection, String noun, String id, String name) {
+  void _showShareSheet(String collection, String id, String name) {
     Navigator.of(context).pop();
     showModalBottomSheet(
       context: context,
@@ -689,8 +709,55 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
       builder: (context) =>
-          ShareSheet(collection: collection, noun: noun, id: id, name: name),
+          ShareSheet(collection: collection, id: id, name: name),
     );
+  }
+
+  String _languageLabel(String? language) {
+    if (language == null) return context.l10n.languageSystemDefault;
+    final locale = localeFromTag(language);
+    return AppLocalizations.delegate.isSupported(locale)
+        ? lookupAppLocalizations(locale).languageName
+        : language;
+  }
+
+  Future<void> _showLanguagePicker() async {
+    final current = LocaleService().language;
+    final options = <String?>[
+      null,
+      ...AppLocalizations.supportedLocales.map((l) => l.toLanguageTag()),
+    ];
+    final chosen = await showDialog<({String? language})>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(context.l10n.language),
+        children: [
+          for (final option in options)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop((language: option)),
+              child: Row(
+                children: [
+                  Expanded(child: Text(_languageLabel(option))),
+                  if (option == current) const Icon(Icons.check),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (chosen == null || chosen.language == current) return;
+    try {
+      await LocaleService().setLanguage(chosen.language);
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.l10n.languageNotSaved(context.l10n.authError(e.error)),
+          ),
+        ),
+      );
+    }
   }
 
   void _showSettings() {
@@ -938,7 +1005,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             child: Column(
               children: [
                 Text(
-                  'Shopping',
+                  context.l10n.appHeader,
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                     letterSpacing: -0.3,
@@ -984,16 +1051,16 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     }
 
     if (currentBasketId.isEmpty) {
-      return const EmptyState(
+      return EmptyState(
         icon: Icons.shopping_basket_outlined,
-        text: 'No basket yet',
+        text: context.l10n.emptyNoBasket,
       );
     }
 
     if (basket == null || basket!.items.isEmpty) {
-      return const EmptyState(
+      return EmptyState(
         icon: Icons.shopping_cart_outlined,
-        text: 'Nothing to buy',
+        text: context.l10n.emptyNothingToBuy,
       );
     }
 
@@ -1030,13 +1097,13 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(height: 16),
-          const Text('Settings', style: AppStyles.sheetTitleStyle),
+          Text(context.l10n.settings, style: AppStyles.sheetTitleStyle),
           const SizedBox(height: 8),
           const SheetHandle(),
           const SizedBox(height: AppStyles.spacingLarge),
           ListTile(
             leading: const Icon(Icons.refresh, color: AppStyles.primaryBlack),
-            title: const Text('Refresh'),
+            title: Text(context.l10n.refresh),
             onTap: () {
               Navigator.pop(context);
               _refresh();
@@ -1047,18 +1114,28 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
               Icons.info_outline,
               color: AppStyles.primaryBlack,
             ),
-            title: const Text('About'),
+            title: Text(context.l10n.about),
             onTap: () => Navigator.pop(context),
           ),
           ListTile(
+            leading: const Icon(Icons.language, color: AppStyles.primaryBlack),
+            title: Text(context.l10n.language),
+            subtitle: Text(_languageLabel(LocaleService().language)),
+            onTap: () {
+              Navigator.pop(context);
+              _showLanguagePicker();
+            },
+          ),
+          ListTile(
             leading: const Icon(Icons.logout, color: Colors.red),
-            title: const Text('Logout', style: TextStyle(color: Colors.red)),
+            title: Text(
+              context.l10n.logout,
+              style: const TextStyle(color: Colors.red),
+            ),
             onTap: () async {
               Navigator.pop(context);
               await _authService.logout();
-              if (mounted) {
-                Navigator.of(context).pushReplacementNamed('/auth');
-              }
+              if (mounted) _navigateToAuth();
             },
           ),
           const SizedBox(height: 16),

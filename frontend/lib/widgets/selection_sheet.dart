@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import 'empty_state.dart';
 import 'sheet_handle.dart';
 
 class SelectionSheet<T> extends StatelessWidget {
   final String title;
+  final String emptyText;
+  final String createLabel;
   final List<T> items;
   final bool isLoading;
   final String Function(T) getLabel;
@@ -20,6 +23,8 @@ class SelectionSheet<T> extends StatelessWidget {
 
   const SelectionSheet({
     required this.title,
+    required this.emptyText,
+    required this.createLabel,
     required this.items,
     required this.isLoading,
     required this.getLabel,
@@ -61,11 +66,7 @@ class SelectionSheet<T> extends StatelessWidget {
           else if (items.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 32),
-              child: EmptyState(
-                icon: icon,
-                text:
-                    'No ${title.replaceAll('Select ', '').toLowerCase()}s yet',
-              ),
+              child: EmptyState(icon: icon, text: emptyText),
             )
           else
             ...items.map((item) {
@@ -96,8 +97,8 @@ class SelectionSheet<T> extends StatelessWidget {
                                 : Icons.person_outline,
                           ),
                           tooltip: isShared?.call(item) ?? false
-                              ? 'Shared'
-                              : 'Share',
+                              ? context.l10n.shared
+                              : context.l10n.share,
                           onPressed: () => onShare!(item),
                         ),
                       if (isSelected)
@@ -150,7 +151,7 @@ class SelectionSheet<T> extends StatelessWidget {
                       const Icon(Icons.add, color: Colors.black),
                       const SizedBox(width: 8),
                       Text(
-                        'Create New ${title.replaceAll('Select ', '')}',
+                        createLabel,
                         style: const TextStyle(
                           color: Colors.black,
                           fontSize: 16,

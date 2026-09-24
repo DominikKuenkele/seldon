@@ -35,7 +35,10 @@ class ApiService {
   Future<Map<String, String>> _getHeaders([
     Map<String, String>? additionalHeaders,
   ]) async {
-    final headers = <String, String>{...?additionalHeaders};
+    final headers = <String, String>{
+      ...languageHeader(),
+      ...?additionalHeaders,
+    };
     final sessionId = await _authService.getSessionId();
     if (sessionId != null) {
       headers['x-session-id'] = sessionId;
@@ -128,7 +131,7 @@ class ApiService {
     try {
       response = await send().timeout(const Duration(seconds: 10));
     } catch (_) {
-      throw SharingException('Sharing needs a connection to the server');
+      throw SharingException(SharingError.offline);
     }
     _checkAuthError(response);
     if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -136,12 +139,12 @@ class ApiService {
     }
     if (response.statusCode == 404 &&
         response.body.contains('user_not_found')) {
-      throw SharingException('No account with that email');
+      throw SharingException(SharingError.userNotFound);
     }
     if (response.statusCode == 404) {
-      throw SharingException('Not found, or no longer shared with you');
+      throw SharingException(SharingError.notFound);
     }
-    throw SharingException('Something went wrong (${response.statusCode})');
+    throw SharingException(SharingError.unknown);
   }
 
   Future<ShopGraph> getShopGraph(String shopId) async {
@@ -247,12 +250,14 @@ class ApiService {
   }
 }
 
+enum SharingError { userNotFound, notFound, offline, unknown }
+
 class SharingException implements Exception {
-  final String message;
-  SharingException(this.message);
+  final SharingError error;
+  SharingException(this.error);
 
   @override
-  String toString() => message;
+  String toString() => 'SharingException($error)';
 }
 
 class UnauthorizedException implements Exception {

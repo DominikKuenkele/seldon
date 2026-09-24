@@ -9,7 +9,7 @@ use crate::{
             CommandRepository, CommandUnitOfWork, append_for_members, basket_upsert, shop_upsert,
         },
         error::StorageError,
-        notification::ChangeNotifier,
+        notification::{ChangeNotifier, UserEvent},
     },
     entities::{
         membership::{Member, SharedEntity},
@@ -80,7 +80,7 @@ impl Handler {
         unit.commit().await?;
 
         for recipient in recipients {
-            self.notifier.publish(recipient);
+            self.notifier.publish(recipient, UserEvent::DataChanged);
         }
         Ok(())
     }
@@ -131,7 +131,7 @@ impl Handler {
         unit.commit().await?;
 
         for recipient in recipients {
-            self.notifier.publish(recipient);
+            self.notifier.publish(recipient, UserEvent::DataChanged);
         }
         Ok(())
     }

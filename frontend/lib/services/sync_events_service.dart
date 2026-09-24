@@ -8,6 +8,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../constants/app_constants.dart';
 import 'auth_service.dart';
 import 'connectivity_service.dart';
+import 'profile_service.dart';
 import 'sync_service.dart';
 
 /// Only pokes: pulling stays the only data path, so missed messages are harmless.
@@ -103,10 +104,13 @@ class SyncEventsService {
       case 'ready':
         _failedAttempts = 0;
         _setConnected(true);
-        // Catches anything committed between the last pull and subscribing.
+        // Catches anything changed between the last fetch and subscribing.
         _syncService.sync();
+        refreshProfile();
       case 'changed':
         _syncService.sync();
+      case 'profile_changed':
+        refreshProfile();
       case 'heartbeat':
         break;
     }

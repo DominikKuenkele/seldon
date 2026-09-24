@@ -21,12 +21,13 @@ pub struct DIContainer {
 impl DIContainer {
     pub async fn build(config: Config) -> Result<Self, Box<dyn std::error::Error>> {
         let pool = postgres::connect(&config.postgres).await?;
+        let notifier = Arc::new(InProcessChangeNotifier::new());
         let auth_handler = Arc::new(domain::auth::Handler::new(
             Arc::new(PgAuthRepository::new(pool.clone())),
+            notifier.clone(),
             config.session.ttl_seconds,
         ));
         let command_repository = Arc::new(PgCommandRepository::new(pool.clone()));
-        let notifier = Arc::new(InProcessChangeNotifier::new());
         let command_sync_handler = Arc::new(domain::command::Handler::new(
             command_repository.clone(),
             notifier.clone(),
