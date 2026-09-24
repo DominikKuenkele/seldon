@@ -35,6 +35,9 @@ pub enum Command {
         basket_item_id: Uuid,
         shop_id: Uuid,
         expected_basket_version: i64,
+        /// When the shopper ticked it off, by their device's clock (ms since
+        /// epoch); 0 if unknown.
+        consumed_at_ms: i64,
     },
 }
 

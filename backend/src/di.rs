@@ -15,6 +15,7 @@ pub struct DIContainer {
     pub command_sync_handler: Arc<domain::command::Handler>,
     pub item_handler: Arc<domain::item::Handler>,
     pub debug_handler: Arc<domain::debug::Handler>,
+    pub sharing_handler: Arc<domain::sharing::Handler>,
 }
 
 impl DIContainer {
@@ -24,10 +25,13 @@ impl DIContainer {
             Arc::new(PgAuthRepository::new(pool.clone())),
             config.session.ttl_seconds,
         ));
+        let command_repository = Arc::new(PgCommandRepository::new(pool.clone()));
+        let notifier = Arc::new(InProcessChangeNotifier::new());
         let command_sync_handler = Arc::new(domain::command::Handler::new(
-            Arc::new(PgCommandRepository::new(pool.clone())),
-            Arc::new(InProcessChangeNotifier::new()),
+            command_repository.clone(),
+            notifier.clone(),
         ));
+        let sharing_handler = Arc::new(domain::sharing::Handler::new(command_repository, notifier));
         let item_handler = Arc::new(domain::item::Handler::new(Arc::new(PgItemRepository::new(
             pool.clone(),
         ))));
@@ -41,6 +45,7 @@ impl DIContainer {
             command_sync_handler,
             item_handler,
             debug_handler,
+            sharing_handler,
         })
     }
 }

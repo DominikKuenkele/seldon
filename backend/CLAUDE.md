@@ -28,7 +28,7 @@ new feature split this way; don't put queries in a domain handler.
   `processed_commands()`, `baskets()`, `basket_items()`, `shops()`, `catalog()`,
   `ordering()` and `change_log()`. Add new persistence needs to the fitting one, or add a
   new accessor, rather than growing one big interface. `CommandRepository::begin` is
-  documented to hold the per-user lock until commit.
+  documented to hold the global command lock until commit.
 - **`infrastructure/postgres/`** has the `Pg*` implementations of those traits, all the
   SQL, pool setup and migrations (`connect`). `PgCommandUnitOfWork` implements every
   command repository trait itself, one `impl` per file under `infrastructure/postgres/command/`,
@@ -49,19 +49,24 @@ new feature split this way; don't put queries in a domain handler.
   concurrency; a mismatch is rejected as `version_conflict`, never merged.
 - Idempotency: `processed_commands (user_id, command_id)` dedupes retried commands and
   replays the stored outcome — see `Handler::execute` in `domain/command/mod.rs`.
-- Every command transaction (`PgCommandRepository::begin`) opens by taking `pg_advisory_xact_lock(hashtextextended(user_id::text, 0))`,
-  serializing one user's commands across however many devices they run for the lifetime
-  of the transaction. Without it, two concurrent commands from the same user could both
-  read the same `expected_version` before either commits (both getting accepted instead
-  of the second being rejected as `version_conflict`), and their `sync_changes` rows
-  (cursor is allocated at INSERT time, not commit time) could commit out of order,
-  permanently skipping one from a client that already advanced past the higher cursor.
-  Scoped per-user rather than global since `pull_changes` only ever orders/filters
-  within one `user_id`.
+- Every command transaction (`PgCommandRepository::begin`), and every sharing change,
+  opens by taking one **global** advisory lock (`pg_advisory_xact_lock(COMMAND_LOCK_KEY)`),
+  serializing all command transactions. A command appends to the change log of every
+  member of the entity it touches, so it writes into other users' logs. Without one
+  lock covering all of them:
+  - two transactions could append to the same log and commit out of cursor order,
+    since the cursor is allocated at INSERT time, not commit time. That permanently
+    skips an entry for a client that already advanced past the higher cursor;
+  - two members could both read the same `expected_version` and both get accepted.
+
+  Pulls, search and debug reads don't take the lock. A global lock is simple and
+  plenty at family scale; per-entity locking would be the upgrade path if it ever
+  becomes a bottleneck.
 - Every accepted mutation increments the entity's `version`, rebuilds a full JSON
-  snapshot, and appends a row to `sync_changes`, keyed by a global per-user cursor (not a
-  timestamp — avoids clock-skew/tie problems). Clients pull with `after_cursor` and
-  always receive full snapshots, never diffs.
+  snapshot, and appends it to `sync_changes` **once per current member** (see "Sharing").
+  Each row has its recipient's own cursor, which is a sequence number, not a timestamp,
+  so there are no clock-skew or tie problems. Clients pull their own log with
+  `after_cursor` and always receive full snapshots, never diffs.
 - `basket_id`/`shop_id`/`basket_item_id` are client-generated UUIDs (offline-safe, no
   round-trip needed to mint them). `items.id` is not client-chosen — see below.
 
@@ -90,6 +95,42 @@ restart loses nothing.
 - **Deployment:** any reverse proxy in front must forward WebSocket upgrades and allow idle
   reads longer than 50s. Otherwise clients silently fall back to 30s polling.
 
+## Sharing
+
+Baskets and shops have a **set of members** (`basket_members`, `shop_members`) with equal, full rights: edit, share further, remove any member, delete for everyone.
+There's no owner and no roles. Membership is the only access rule: every basket and shop
+query checks it.
+
+- **Managing members** happens through online-only REST in `api/sharing.rs` and
+  `domain/sharing.rs`, under the same global lock and change logs as commands:
+  - `GET /{baskets|shops}/{id}/members`
+  - `POST …/members` with `{email}`
+  - `DELETE …/members/{user_id}`
+
+  People are added by account email, normalized like login. An unknown email answers
+  `404 {"error":"user_not_found"}`, which does confirm to an authenticated member
+  whether an email is registered.
+- **Fan-out:** every change to a basket or shop is appended to each current member's log
+  (`append_for_members`), and every recipient gets a live-update poke after commit.
+  - Snapshots carry `member_count`, so clients know whether something is shared, even
+    offline.
+  - **Adding a member** sends every member, including the new one, an upsert of the
+    current state with the new count. The version isn't bumped, since no command
+    depends on the count.
+  - **Removing a member** sends the removed member a delete, and the remaining members
+    an upsert with the new count. The client already hides entities on delete and
+    revives them on a later upsert.
+  - Sharing changes aren't client commands: their log rows get a fresh `command_id` and
+    aren't deduplicated.
+- **Delete vs. leave:** `DeleteBasket`/`DeleteShop` by any member deletes it for
+  everyone, and every member's log gets the delete. Removing yourself is leaving. When the
+  last member leaves, the entity is soft-deleted.
+- **Scope:** sharing a basket doesn't share any shop, and vice versa. Consuming requires
+  membership in both the basket and the shop.
+- **Current shop order:** it lives only in snapshots, so sharing a shop reads the latest
+  one by entity (`ShopRepository::snapshot`, backed by the `sync_changes (entity_id,
+  cursor)` index).
+
 ## Item identity
 
 `items` is one global table with no `owner_id` — "Milk" is the same row for every user
@@ -106,15 +147,19 @@ hashing is needed for two devices to converge on the same item.
   The mitigation is `GET /items/search?q=` driving autocomplete client-side — steering
   users onto an existing spelling is cheaper than reconciling diverged history after
   the fact.
-- `GET /items/search` and `DELETE /items/{id}` (`domain/item.rs`) are scoped to the
-  requesting user's own usage, not the global catalog: search only ever suggests items
-  the user has a `basket_items` row for (active or historical) through a basket they
-  own — an item only some other user has used is never surfaced. `DELETE` never
-  touches the global `items` row; it hard-deletes the *requesting user's own*
-  historical `basket_items` rows for that item (`409 InUse` if still active on one of
-  their lists), which cascades away their own `consumption_history` for it — accepted
-  tradeoff, so its learned ordering starts over if they re-add it later. Other users
-  and the global catalog are never affected either way.
+- `GET /items/search` and `DELETE /items/{id}` (`domain/item.rs`) are scoped to what
+  the requesting user can **access**, never the global catalog.
+  - **Search** suggests items only from baskets the user is a member of, active or
+    historical, which includes everything ever bought from them. It deliberately
+    doesn't draw on shared shops' graphs: an item another member bought from a basket
+    the user can't access is never suggested. Names come from those `basket_items`
+    rows (most recent first), never `items.display_name`, which keeps the first
+    creator's spelling.
+  - **`DELETE`** never touches the global `items` row. It hard-deletes the item's
+    historical `basket_items` rows in the user's baskets (`409 InUse` if it's still
+    active in one), which cascades away that `consumption_history`. In a shared basket
+    that affects every member, consistent with full rights. Its learned ordering
+    starts over if the item is re-added.
 
 ## basket_items lifecycle
 
@@ -124,7 +169,7 @@ removed/consumed **reactivates** the existing row instead of inserting a new one
 per (basket, item) slot rather than fragmenting across a new id every cycle. The
 reactivated row adopts the *client's* freshly-generated `basket_item_id` (the id in the
 `AddBasketItem` command), not the old row's id — `consumption_history.basket_item_id`
-has an `ON UPDATE CASCADE` foreign key (migration `0002`) specifically so this id change
+has an `ON UPDATE CASCADE` foreign key specifically so this id change
 propagates instead of being blocked. This keeps the client and server always in
 agreement on the id of an item the client just optimistically added; the client has no
 other way to learn a server-assigned id until a full `pull_changes` snapshot. `added_at`
@@ -144,12 +189,28 @@ different results depending on sync timing, the exact class of problem the
 command-sourcing model exists to avoid. The client's only job is applying an
 already-solved result (see `frontend/CLAUDE.md`); no graph logic runs on-device.
 
-- On `ConsumeBasketItem` (`domain/command/mod.rs`, `Command::ConsumeBasketItem` arm of `apply`), after
-  recording the `consumption_history` row: look up the previous item consumed *in the
-  same basket* (ordered by `consumption_history.sequence`, a `BIGSERIAL` added
-  specifically because `consumed_at` alone can tie), and upsert-increment an edge in
-  `shop_item_transitions(shop_id, from_item_id, to_item_id, weight)`. Transitions
-  aggregate across every basket that's ever visited that shop, not just the current one.
+- **One graph per shop**, shared by everyone: all members of a shared shop read and
+  update the same `shop_item_transitions(shop_id, from_item_id, to_item_id, weight)`.
+  Transitions aggregate across every basket and every shopper that ever visited that shop.
+- **Recording an edge.** On `ConsumeBasketItem` (the `Command::ConsumeBasketItem` arm of
+  `apply` in `domain/command/mod.rs`), the server finds the "previous item" and, if there
+  is one, upsert-increments the edge previous → current.
+  - The previous item is the last consumption by the **same user**, in the **same
+    basket**, at the **same shop** (`OrderingRepository::last_consumption`, ordered by
+    `consumption_history.sequence`, a `BIGSERIAL` because timestamps can tie).
+  - It only counts if it was at most **45 minutes** earlier (`EDGE_WINDOW`).
+  - Per user, so two members splitting up the store while shopping one shared basket
+    each record their own correct chain instead of interleaving into nonsense edges.
+    Both chains feed the one shop graph.
+  - Same shop, so an edge never leaks from one shop's visit into another's graph.
+  - The window keeps last trip's final item from linking to this trip's first. There's
+    deliberately no "trip" concept beyond it.
+  - Two people shopping at once on the **same account** still interleave; that's the
+    accepted trade-off of per-user chains.
+- **Consumption time.** `consumption_history.consumed_at` is when the shopper ticked the
+  item off, taken from the command's `client_timestamp_ms`, so an offline trip pushed
+  later still chains correctly. It falls back to server time when missing or in the
+  future (`consumed_at_or_now`).
 - `resolve_shop_order` (`domain/command/mod.rs`) then re-solves that shop's graph — `domain/graph.rs`,
   a ported version of a deleted prototype's heuristic
   (`git show ca4005b -- backend/src/domain/graph.rs`): randomized multi-start local
@@ -162,9 +223,8 @@ already-solved result (see `frontend/CLAUDE.md`); no graph logic runs on-device.
 - The result goes straight into a new shop snapshot: the version is bumped and a change-log
   entry appended exactly like any other mutation, so the new order reaches clients through
   the same pull mechanism as everything else, with no new sync surface. **That snapshot in
-  `sync_changes` is the only stored copy of the order.** There's deliberately no order table
-  (migration `0004` dropped `shop_item_order`), because clients only ever receive the
-  snapshot. The debug view reads the order from the shop's latest snapshot too, so it shows
+  `sync_changes` is the only stored copy of the order.** There's deliberately no order
+  table, because clients only ever receive the snapshot. The debug view reads the order from the shop's latest snapshot too, so it shows
   exactly what clients have.
 - Because `items.id` is global, seeding a new shop's graph from an existing one (to
   jump-start ordering) would just be copying `shop_item_transitions` rows with `shop_id`
@@ -177,7 +237,7 @@ already-solved result (see `frontend/CLAUDE.md`); no graph logic runs on-device.
 
 ## Debug views
 
-Users with `users.is_debug` (migration `0003`, granted by hand in SQL — no admin UI) can
+Users with `users.is_debug` (granted by hand in SQL — no admin UI) can
 read ordering internals: `GET /debug/shops/{id}/graph` (solved order, transition edges,
 `graph::total_score` of the stored order) and `GET /debug/baskets/{id}/consumptions`
 (recent `consumption_history`, newest first). Deliberately separate read endpoints rather
@@ -185,8 +245,10 @@ than extra fields on sync: snapshots are persisted into the append-only change l
 debug data there would be written for every user and bump versions on every weight
 change. `auth_middleware` puts `is_debug` into `AuthState` (read per request, so a grant
 takes effect without re-login), and `require_debug` answers `404` for everyone else so
-the endpoints aren't advertised. Still owner-scoped like `/items/*`, and item names come
-from the user's own `basket_items.display_name`, never the global `items` row.
+the endpoints aren't advertised. Still limited to shops and baskets the user is a
+member of, like `/items/*`. Consumptions show every member's. Item names come only from
+`basket_items` rows in the user's baskets, never the global `items` row, so graph nodes
+from other people's baskets show without a name.
 `GET /auth/me` exposes the flag to the client. Code: `domain/debug.rs`, `api/debug.rs`,
 `infrastructure/postgres/debug.rs`;
 tests: `tests/debug_views.rs`.
@@ -203,5 +265,5 @@ bytes aren't human-readable.
 
 ## Known gaps
 
-- No unique constraint on `(owner_id, name)` for baskets or shops — a user can create two
-  baskets with the same name.
+- No uniqueness on basket or shop names: a user can end up with two baskets with the
+  same name, e.g. by being added to someone else's.

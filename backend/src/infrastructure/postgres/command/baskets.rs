@@ -12,39 +12,35 @@ impl BasketRepository for PgCommandUnitOfWork {
     async fn version(
         &mut self,
         basket_id: Uuid,
-        owner_id: Uuid,
+        user_id: Uuid,
     ) -> Result<Option<i64>, StorageError> {
         Ok(sqlx::query_scalar(
-            "SELECT version FROM baskets WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL",
+            "SELECT version FROM baskets WHERE id = $1 AND deleted_at IS NULL \
+             AND EXISTS (SELECT 1 FROM basket_members m WHERE m.basket_id = $1 AND m.user_id = $2)",
         )
         .bind(basket_id)
-        .bind(owner_id)
+        .bind(user_id)
         .fetch_optional(&mut *self.transaction)
         .await?)
     }
 
-    async fn insert(
-        &mut self,
-        basket_id: Uuid,
-        owner_id: Uuid,
-        name: &str,
-    ) -> Result<(), StorageError> {
-        sqlx::query("INSERT INTO baskets (id, owner_id, name) VALUES ($1, $2, $3)")
+    async fn insert(&mut self, basket_id: Uuid, name: &str) -> Result<(), StorageError> {
+        sqlx::query("INSERT INTO baskets (id, name) VALUES ($1, $2)")
             .bind(basket_id)
-            .bind(owner_id)
             .bind(name)
             .execute(&mut *self.transaction)
             .await?;
         Ok(())
     }
 
-    async fn soft_delete(&mut self, basket_id: Uuid, owner_id: Uuid) -> Result<i64, StorageError> {
+    async fn soft_delete(&mut self, basket_id: Uuid, user_id: Uuid) -> Result<i64, StorageError> {
         Ok(sqlx::query_scalar(
             "UPDATE baskets SET deleted_at = NOW(), updated_at = NOW(), version = version + 1 \
-             WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL RETURNING version",
+             WHERE id = $1 AND deleted_at IS NULL \
+             AND EXISTS (SELECT 1 FROM basket_members m WHERE m.basket_id = $1 AND m.user_id = $2) RETURNING version",
         )
         .bind(basket_id)
-        .bind(owner_id)
+        .bind(user_id)
         .fetch_one(&mut *self.transaction)
         .await?)
     }
@@ -52,24 +48,28 @@ impl BasketRepository for PgCommandUnitOfWork {
     async fn increment_version(
         &mut self,
         basket_id: Uuid,
-        owner_id: Uuid,
+        user_id: Uuid,
     ) -> Result<i64, StorageError> {
         Ok(sqlx::query_scalar(
             "UPDATE baskets SET version = version + 1, updated_at = NOW() \
-             WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL RETURNING version",
+             WHERE id = $1 AND deleted_at IS NULL \
+             AND EXISTS (SELECT 1 FROM basket_members m WHERE m.basket_id = $1 AND m.user_id = $2) RETURNING version",
         )
         .bind(basket_id)
-        .bind(owner_id)
+        .bind(user_id)
         .fetch_one(&mut *self.transaction)
         .await?)
     }
 
     async fn snapshot(&mut self, basket_id: Uuid) -> Result<BasketSnapshot, StorageError> {
-        let (name, version): (String, i64) =
-            sqlx::query_as("SELECT name, version FROM baskets WHERE id = $1")
-                .bind(basket_id)
-                .fetch_one(&mut *self.transaction)
-                .await?;
+        let (name, version, member_count): (String, i64, i64) = sqlx::query_as(
+            "SELECT name, version, \
+             (SELECT COUNT(*) FROM basket_members m WHERE m.basket_id = b.id) \
+             FROM baskets b WHERE id = $1",
+        )
+        .bind(basket_id)
+        .fetch_one(&mut *self.transaction)
+        .await?;
         let items: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
             "SELECT id, item_id, display_name FROM basket_items \
              WHERE basket_id = $1 AND removed_at IS NULL ORDER BY added_at, id",
@@ -89,6 +89,7 @@ impl BasketRepository for PgCommandUnitOfWork {
                     name,
                 })
                 .collect(),
+            member_count: member_count as i32,
         })
     }
 }

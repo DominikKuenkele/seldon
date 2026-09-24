@@ -2,6 +2,9 @@ CREATE TABLE users (
     id UUID PRIMARY KEY,
     email TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
+    -- Allowed to see ordering internals (transition graph, consumption
+    -- sequence) via /debug/*. Granted by hand in SQL; there is no admin UI.
+    is_debug BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -26,15 +29,25 @@ CREATE TABLE items (
 -- keystroke — without this, that query is a full table scan.
 CREATE INDEX items_canonical_name_pattern_idx ON items (canonical_name text_pattern_ops);
 
+-- Baskets and shops have no owner: each has a set of members (below) with
+-- equal, full rights (edit, share, remove members, delete for everyone).
 CREATE TABLE baskets (
     id UUID PRIMARY KEY,
-    owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     version BIGINT NOT NULL DEFAULT 1 CHECK (version > 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ
 );
+
+CREATE TABLE basket_members (
+    basket_id UUID NOT NULL REFERENCES baskets(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (basket_id, user_id)
+);
+
+CREATE INDEX basket_members_user_id_idx ON basket_members (user_id);
 
 CREATE TABLE basket_items (
     id UUID PRIMARY KEY,
@@ -57,13 +70,21 @@ CREATE UNIQUE INDEX basket_items_basket_item_active_uidx
     ON basket_items (basket_id, item_id)
     WHERE removed_at IS NULL;
 
+-- AddBasketItem's reactivation path looks up a soft-deleted row via
+-- `WHERE basket_id = $1 AND item_id = $2 AND removed_at IS NOT NULL`, the
+-- opposite predicate of the two indexes above. Without this, re-adding a
+-- previously removed item scans by item_id alone across every basket's rows
+-- for that (globally shared) item.
+CREATE INDEX basket_items_basket_item_inactive_idx
+    ON basket_items (basket_id, item_id)
+    WHERE removed_at IS NOT NULL;
+
 -- Backs every /items/search and DELETE /items/{id} query, all of which
 -- filter basket_items by item_id.
 CREATE INDEX basket_items_item_id_idx ON basket_items (item_id);
 
 CREATE TABLE shops (
     id UUID PRIMARY KEY,
-    owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     version BIGINT NOT NULL DEFAULT 1 CHECK (version > 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -71,17 +92,20 @@ CREATE TABLE shops (
     deleted_at TIMESTAMPTZ
 );
 
-CREATE TABLE shop_item_order (
+CREATE TABLE shop_members (
     shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-    item_id UUID NOT NULL REFERENCES items(id),
-    position INTEGER NOT NULL CHECK (position >= 0),
-    PRIMARY KEY (shop_id, item_id),
-    UNIQUE (shop_id, position)
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (shop_id, user_id)
 );
 
--- Learned transition weights between items at a shop, built up from
--- consumption_history: incremented every time `to_item` is consumed right
--- after `from_item` in the same basket at this shop.
+CREATE INDEX shop_members_user_id_idx ON shop_members (user_id);
+
+-- One learned graph per shop, shared by all its members: incremented every
+-- time `to_item` is consumed right after `from_item` by the same shopper in
+-- the same basket at this shop (see "Ordering feature" in backend/CLAUDE.md).
+-- The solved order itself has no table: it lives only in the shop's
+-- snapshots in sync_changes, which is what clients receive.
 CREATE TABLE shop_item_transitions (
     shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
     from_item_id UUID NOT NULL REFERENCES items(id),
@@ -92,20 +116,26 @@ CREATE TABLE shop_item_transitions (
 
 CREATE TABLE consumption_history (
     id UUID PRIMARY KEY,
+    -- Who consumed it.
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     basket_id UUID NOT NULL REFERENCES baskets(id) ON DELETE CASCADE,
-    basket_item_id UUID NOT NULL REFERENCES basket_items(id) ON DELETE CASCADE,
+    -- ON UPDATE CASCADE: reactivating a basket_items row adopts the client's
+    -- freshly-generated id, so the client and server always agree on the id
+    -- of an item the client just optimistically added.
+    basket_item_id UUID NOT NULL REFERENCES basket_items(id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
     shop_id UUID NOT NULL REFERENCES shops(id),
+    -- When the shopper ticked it off, by their device's clock.
     consumed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    -- Unambiguous ordering for "what was consumed right before this" within
-    -- a basket: consumed_at alone can tie.
+    -- Unambiguous ordering for "what was consumed right before this":
+    -- consumed_at alone can tie.
     sequence BIGSERIAL
 );
 
--- Backs "find the previous item consumed in this basket", run on every
--- ConsumeBasketItem.
-CREATE INDEX consumption_history_basket_sequence_idx
-    ON consumption_history (basket_id, sequence DESC);
+-- Backs "find this shopper's previous consumption in this basket at this
+-- shop", run on every ConsumeBasketItem.
+CREATE INDEX consumption_history_chain_idx
+    ON consumption_history (basket_id, shop_id, user_id, sequence DESC);
 
 -- Backs the ON DELETE CASCADE from basket_items: without this, deleting a
 -- basket_items row (see DELETE /items/{id}) has to scan the whole,
@@ -121,6 +151,8 @@ CREATE TABLE processed_commands (
     PRIMARY KEY (user_id, command_id)
 );
 
+-- Per-user change logs: every change to a basket or shop gets one row per
+-- member, each with its recipient's own cursor.
 CREATE TABLE sync_changes (
     cursor BIGSERIAL PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -134,3 +166,7 @@ CREATE TABLE sync_changes (
 );
 
 CREATE INDEX sync_changes_user_cursor_idx ON sync_changes (user_id, cursor);
+
+-- A shop's current order lives only in its latest snapshot; sharing a shop
+-- finds that snapshot by entity, not by recipient.
+CREATE INDEX sync_changes_entity_cursor_idx ON sync_changes (entity_id, cursor DESC);

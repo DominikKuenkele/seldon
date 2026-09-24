@@ -21,9 +21,9 @@ Pay particular attention to invariants specific to this codebase:
 - Optimistic concurrency: `expected_version`/`expected_basket_version` checks in
   `backend/src/domain/command/mod.rs` must reject on mismatch without partially mutating
   state.
-- Item identity and ownership scoping: anything touching `items`, `basket_items`, or
-  `backend/src/domain/item.rs` must not leak one user's usage/history to another (see
-  `backend/CLAUDE.md`, "Item identity").
+- Item identity and membership scoping: anything touching `items`, `basket_items`,
+  membership, or `backend/src/domain/item.rs` must not leak usage/history to someone who
+  isn't a member (see `backend/CLAUDE.md`, "Item identity" and "Sharing").
 - Offline-first correctness on the Flutter side: `frontend/lib/services/
   local_command_repository.dart` and `sync_service.dart` — optimistic local mutations
   must stay consistent with what the corresponding command will do server-side, and

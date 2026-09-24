@@ -65,6 +65,29 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
         ))
         .with_state(di_container.debug_handler);
 
+    let sharing_router = Router::new()
+        .route(
+            "/baskets/{id}/members",
+            get(api::sharing::list_basket_members).post(api::sharing::add_basket_member),
+        )
+        .route(
+            "/baskets/{id}/members/{user_id}",
+            delete(api::sharing::remove_basket_member),
+        )
+        .route(
+            "/shops/{id}/members",
+            get(api::sharing::list_shop_members).post(api::sharing::add_shop_member),
+        )
+        .route(
+            "/shops/{id}/members/{user_id}",
+            delete(api::sharing::remove_shop_member),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            di_container.auth_handler.clone(),
+            crate::api::middleware::auth::auth_middleware,
+        ))
+        .with_state(di_container.sharing_handler);
+
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
@@ -75,6 +98,7 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
         .nest("/sync", sync_router.merge(sync_events_router))
         .nest("/items", items_router)
         .nest("/debug", debug_router)
+        .merge(sharing_router)
         .layer(
             // Log every request and response at debug, not just failures
             // (failures still log at error via the default on_failure hook).

@@ -47,7 +47,7 @@ class CommandEnvelope extends $pb.GeneratedMessage {
     RemoveBasketItem? removeBasketItem,
     ConsumeBasketItem? consumeBasketItem,
   }) {
-    final result = create();
+    final result = CommandEnvelope._();
     if (commandId != null) result.commandId = commandId;
     if (deviceId != null) result.deviceId = deviceId;
     if (clientTimestampMs != null) result.clientTimestampMs = clientTimestampMs;
@@ -65,10 +65,10 @@ class CommandEnvelope extends $pb.GeneratedMessage {
 
   factory CommandEnvelope.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CommandEnvelope()..mergeFromBuffer(data, registry);
   factory CommandEnvelope.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CommandEnvelope()..mergeFromJson(json, registry);
 
   static const $core.Map<$core.int, CommandEnvelope_Command>
       _CommandEnvelope_CommandByTag = {
@@ -85,25 +85,25 @@ class CommandEnvelope extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'CommandEnvelope',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: CommandEnvelope.$_createMessage)
     ..oo(0, [10, 11, 12, 13, 14, 15, 16])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOS(2, _omitFieldNames ? '' : 'deviceId')
     ..aInt64(3, _omitFieldNames ? '' : 'clientTimestampMs')
     ..aOM<CreateBasket>(10, _omitFieldNames ? '' : 'createBasket',
-        subBuilder: CreateBasket.create)
+        subBuilder: CreateBasket.$_createMessage)
     ..aOM<DeleteBasket>(11, _omitFieldNames ? '' : 'deleteBasket',
-        subBuilder: DeleteBasket.create)
+        subBuilder: DeleteBasket.$_createMessage)
     ..aOM<CreateShop>(12, _omitFieldNames ? '' : 'createShop',
-        subBuilder: CreateShop.create)
+        subBuilder: CreateShop.$_createMessage)
     ..aOM<DeleteShop>(13, _omitFieldNames ? '' : 'deleteShop',
-        subBuilder: DeleteShop.create)
+        subBuilder: DeleteShop.$_createMessage)
     ..aOM<AddBasketItem>(14, _omitFieldNames ? '' : 'addBasketItem',
-        subBuilder: AddBasketItem.create)
+        subBuilder: AddBasketItem.$_createMessage)
     ..aOM<RemoveBasketItem>(15, _omitFieldNames ? '' : 'removeBasketItem',
-        subBuilder: RemoveBasketItem.create)
+        subBuilder: RemoveBasketItem.$_createMessage)
     ..aOM<ConsumeBasketItem>(16, _omitFieldNames ? '' : 'consumeBasketItem',
-        subBuilder: ConsumeBasketItem.create)
+        subBuilder: ConsumeBasketItem.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -117,12 +117,15 @@ class CommandEnvelope extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CommandEnvelope() / CommandEnvelope.new instead')
   static CommandEnvelope create() => CommandEnvelope._();
+  static $pb.GeneratedMessage $_createMessage() => CommandEnvelope._();
   @$core.override
-  CommandEnvelope createEmptyInstance() => create();
+  CommandEnvelope createEmptyInstance() => CommandEnvelope._();
   @$core.pragma('dart2js:noInline')
-  static CommandEnvelope getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CommandEnvelope>(create);
+  static CommandEnvelope getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<CommandEnvelope>(
+          CommandEnvelope.$_createMessage);
   static CommandEnvelope? _defaultInstance;
 
   @$pb.TagNumber(10)
@@ -253,7 +256,7 @@ class CreateBasket extends $pb.GeneratedMessage {
     $core.String? basketId,
     $core.String? name,
   }) {
-    final result = create();
+    final result = CreateBasket._();
     if (basketId != null) result.basketId = basketId;
     if (name != null) result.name = name;
     return result;
@@ -263,16 +266,16 @@ class CreateBasket extends $pb.GeneratedMessage {
 
   factory CreateBasket.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CreateBasket()..mergeFromBuffer(data, registry);
   factory CreateBasket.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CreateBasket()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CreateBasket',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: CreateBasket.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'basketId')
     ..aOS(2, _omitFieldNames ? '' : 'name')
     ..hasRequiredFields = false;
@@ -288,12 +291,15 @@ class CreateBasket extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CreateBasket() / CreateBasket.new instead')
   static CreateBasket create() => CreateBasket._();
+  static $pb.GeneratedMessage $_createMessage() => CreateBasket._();
   @$core.override
-  CreateBasket createEmptyInstance() => create();
+  CreateBasket createEmptyInstance() => CreateBasket._();
   @$core.pragma('dart2js:noInline')
-  static CreateBasket getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CreateBasket>(create);
+  static CreateBasket getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<CreateBasket>(
+          CreateBasket.$_createMessage);
   static CreateBasket? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -320,7 +326,7 @@ class DeleteBasket extends $pb.GeneratedMessage {
     $core.String? basketId,
     $fixnum.Int64? expectedVersion,
   }) {
-    final result = create();
+    final result = DeleteBasket._();
     if (basketId != null) result.basketId = basketId;
     if (expectedVersion != null) result.expectedVersion = expectedVersion;
     return result;
@@ -330,16 +336,16 @@ class DeleteBasket extends $pb.GeneratedMessage {
 
   factory DeleteBasket.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DeleteBasket()..mergeFromBuffer(data, registry);
   factory DeleteBasket.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DeleteBasket()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DeleteBasket',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: DeleteBasket.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'basketId')
     ..aInt64(2, _omitFieldNames ? '' : 'expectedVersion')
     ..hasRequiredFields = false;
@@ -355,12 +361,15 @@ class DeleteBasket extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DeleteBasket() / DeleteBasket.new instead')
   static DeleteBasket create() => DeleteBasket._();
+  static $pb.GeneratedMessage $_createMessage() => DeleteBasket._();
   @$core.override
-  DeleteBasket createEmptyInstance() => create();
+  DeleteBasket createEmptyInstance() => DeleteBasket._();
   @$core.pragma('dart2js:noInline')
-  static DeleteBasket getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DeleteBasket>(create);
+  static DeleteBasket getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<DeleteBasket>(
+          DeleteBasket.$_createMessage);
   static DeleteBasket? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -387,7 +396,7 @@ class CreateShop extends $pb.GeneratedMessage {
     $core.String? shopId,
     $core.String? name,
   }) {
-    final result = create();
+    final result = CreateShop._();
     if (shopId != null) result.shopId = shopId;
     if (name != null) result.name = name;
     return result;
@@ -397,16 +406,16 @@ class CreateShop extends $pb.GeneratedMessage {
 
   factory CreateShop.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CreateShop()..mergeFromBuffer(data, registry);
   factory CreateShop.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CreateShop()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CreateShop',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: CreateShop.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'shopId')
     ..aOS(2, _omitFieldNames ? '' : 'name')
     ..hasRequiredFields = false;
@@ -421,12 +430,14 @@ class CreateShop extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CreateShop() / CreateShop.new instead')
   static CreateShop create() => CreateShop._();
+  static $pb.GeneratedMessage $_createMessage() => CreateShop._();
   @$core.override
-  CreateShop createEmptyInstance() => create();
+  CreateShop createEmptyInstance() => CreateShop._();
   @$core.pragma('dart2js:noInline')
   static CreateShop getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CreateShop>(create);
+      $pb.GeneratedMessage.$_defaultFor<CreateShop>(CreateShop.$_createMessage);
   static CreateShop? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -453,7 +464,7 @@ class DeleteShop extends $pb.GeneratedMessage {
     $core.String? shopId,
     $fixnum.Int64? expectedVersion,
   }) {
-    final result = create();
+    final result = DeleteShop._();
     if (shopId != null) result.shopId = shopId;
     if (expectedVersion != null) result.expectedVersion = expectedVersion;
     return result;
@@ -463,16 +474,16 @@ class DeleteShop extends $pb.GeneratedMessage {
 
   factory DeleteShop.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DeleteShop()..mergeFromBuffer(data, registry);
   factory DeleteShop.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DeleteShop()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DeleteShop',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: DeleteShop.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'shopId')
     ..aInt64(2, _omitFieldNames ? '' : 'expectedVersion')
     ..hasRequiredFields = false;
@@ -487,12 +498,14 @@ class DeleteShop extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DeleteShop() / DeleteShop.new instead')
   static DeleteShop create() => DeleteShop._();
+  static $pb.GeneratedMessage $_createMessage() => DeleteShop._();
   @$core.override
-  DeleteShop createEmptyInstance() => create();
+  DeleteShop createEmptyInstance() => DeleteShop._();
   @$core.pragma('dart2js:noInline')
   static DeleteShop getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DeleteShop>(create);
+      $pb.GeneratedMessage.$_defaultFor<DeleteShop>(DeleteShop.$_createMessage);
   static DeleteShop? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -523,7 +536,7 @@ class AddBasketItem extends $pb.GeneratedMessage {
     $core.String? itemName,
     $fixnum.Int64? expectedBasketVersion,
   }) {
-    final result = create();
+    final result = AddBasketItem._();
     if (basketId != null) result.basketId = basketId;
     if (basketItemId != null) result.basketItemId = basketItemId;
     if (itemName != null) result.itemName = itemName;
@@ -536,16 +549,16 @@ class AddBasketItem extends $pb.GeneratedMessage {
 
   factory AddBasketItem.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      AddBasketItem()..mergeFromBuffer(data, registry);
   factory AddBasketItem.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      AddBasketItem()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'AddBasketItem',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: AddBasketItem.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'basketId')
     ..aOS(2, _omitFieldNames ? '' : 'basketItemId')
     ..aOS(3, _omitFieldNames ? '' : 'itemName')
@@ -563,12 +576,15 @@ class AddBasketItem extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use AddBasketItem() / AddBasketItem.new instead')
   static AddBasketItem create() => AddBasketItem._();
+  static $pb.GeneratedMessage $_createMessage() => AddBasketItem._();
   @$core.override
-  AddBasketItem createEmptyInstance() => create();
+  AddBasketItem createEmptyInstance() => AddBasketItem._();
   @$core.pragma('dart2js:noInline')
-  static AddBasketItem getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<AddBasketItem>(create);
+  static AddBasketItem getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<AddBasketItem>(
+          AddBasketItem.$_createMessage);
   static AddBasketItem? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -614,7 +630,7 @@ class RemoveBasketItem extends $pb.GeneratedMessage {
     $core.String? basketItemId,
     $fixnum.Int64? expectedBasketVersion,
   }) {
-    final result = create();
+    final result = RemoveBasketItem._();
     if (basketId != null) result.basketId = basketId;
     if (basketItemId != null) result.basketItemId = basketItemId;
     if (expectedBasketVersion != null)
@@ -626,16 +642,16 @@ class RemoveBasketItem extends $pb.GeneratedMessage {
 
   factory RemoveBasketItem.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      RemoveBasketItem()..mergeFromBuffer(data, registry);
   factory RemoveBasketItem.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      RemoveBasketItem()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'RemoveBasketItem',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: RemoveBasketItem.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'basketId')
     ..aOS(2, _omitFieldNames ? '' : 'basketItemId')
     ..aInt64(3, _omitFieldNames ? '' : 'expectedBasketVersion')
@@ -652,12 +668,15 @@ class RemoveBasketItem extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RemoveBasketItem() / RemoveBasketItem.new instead')
   static RemoveBasketItem create() => RemoveBasketItem._();
+  static $pb.GeneratedMessage $_createMessage() => RemoveBasketItem._();
   @$core.override
-  RemoveBasketItem createEmptyInstance() => create();
+  RemoveBasketItem createEmptyInstance() => RemoveBasketItem._();
   @$core.pragma('dart2js:noInline')
-  static RemoveBasketItem getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<RemoveBasketItem>(create);
+  static RemoveBasketItem getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<RemoveBasketItem>(
+          RemoveBasketItem.$_createMessage);
   static RemoveBasketItem? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -695,7 +714,7 @@ class ConsumeBasketItem extends $pb.GeneratedMessage {
     $core.String? shopId,
     $fixnum.Int64? expectedBasketVersion,
   }) {
-    final result = create();
+    final result = ConsumeBasketItem._();
     if (basketId != null) result.basketId = basketId;
     if (basketItemId != null) result.basketItemId = basketItemId;
     if (shopId != null) result.shopId = shopId;
@@ -708,16 +727,16 @@ class ConsumeBasketItem extends $pb.GeneratedMessage {
 
   factory ConsumeBasketItem.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ConsumeBasketItem()..mergeFromBuffer(data, registry);
   factory ConsumeBasketItem.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ConsumeBasketItem()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ConsumeBasketItem',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: ConsumeBasketItem.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'basketId')
     ..aOS(2, _omitFieldNames ? '' : 'basketItemId')
     ..aOS(3, _omitFieldNames ? '' : 'shopId')
@@ -735,12 +754,15 @@ class ConsumeBasketItem extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ConsumeBasketItem() / ConsumeBasketItem.new instead')
   static ConsumeBasketItem create() => ConsumeBasketItem._();
+  static $pb.GeneratedMessage $_createMessage() => ConsumeBasketItem._();
   @$core.override
-  ConsumeBasketItem createEmptyInstance() => create();
+  ConsumeBasketItem createEmptyInstance() => ConsumeBasketItem._();
   @$core.pragma('dart2js:noInline')
-  static ConsumeBasketItem getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ConsumeBasketItem>(create);
+  static ConsumeBasketItem getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ConsumeBasketItem>(
+          ConsumeBasketItem.$_createMessage);
   static ConsumeBasketItem? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -787,7 +809,7 @@ class CommandResult extends $pb.GeneratedMessage {
     $core.String? rejectionCode,
     $core.String? rejectionMessage,
   }) {
-    final result = create();
+    final result = CommandResult._();
     if (commandId != null) result.commandId = commandId;
     if (status != null) result.status = status;
     if (rejectionCode != null) result.rejectionCode = rejectionCode;
@@ -799,16 +821,16 @@ class CommandResult extends $pb.GeneratedMessage {
 
   factory CommandResult.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CommandResult()..mergeFromBuffer(data, registry);
   factory CommandResult.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CommandResult()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CommandResult',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: CommandResult.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aE<CommandStatus>(2, _omitFieldNames ? '' : 'status',
         enumValues: CommandStatus.values)
@@ -827,12 +849,15 @@ class CommandResult extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CommandResult() / CommandResult.new instead')
   static CommandResult create() => CommandResult._();
+  static $pb.GeneratedMessage $_createMessage() => CommandResult._();
   @$core.override
-  CommandResult createEmptyInstance() => create();
+  CommandResult createEmptyInstance() => CommandResult._();
   @$core.pragma('dart2js:noInline')
-  static CommandResult getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CommandResult>(create);
+  static CommandResult getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<CommandResult>(
+          CommandResult.$_createMessage);
   static CommandResult? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -876,7 +901,7 @@ class PushCommandsRequest extends $pb.GeneratedMessage {
   factory PushCommandsRequest({
     $core.Iterable<CommandEnvelope>? commands,
   }) {
-    final result = create();
+    final result = PushCommandsRequest._();
     if (commands != null) result.commands.addAll(commands);
     return result;
   }
@@ -885,18 +910,18 @@ class PushCommandsRequest extends $pb.GeneratedMessage {
 
   factory PushCommandsRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      PushCommandsRequest()..mergeFromBuffer(data, registry);
   factory PushCommandsRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      PushCommandsRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'PushCommandsRequest',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: PushCommandsRequest.$_createMessage)
     ..pPM<CommandEnvelope>(1, _omitFieldNames ? '' : 'commands',
-        subBuilder: CommandEnvelope.create)
+        subBuilder: CommandEnvelope.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -910,12 +935,16 @@ class PushCommandsRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use PushCommandsRequest() / PushCommandsRequest.new instead')
   static PushCommandsRequest create() => PushCommandsRequest._();
+  static $pb.GeneratedMessage $_createMessage() => PushCommandsRequest._();
   @$core.override
-  PushCommandsRequest createEmptyInstance() => create();
+  PushCommandsRequest createEmptyInstance() => PushCommandsRequest._();
   @$core.pragma('dart2js:noInline')
   static PushCommandsRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<PushCommandsRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<PushCommandsRequest>(
+          PushCommandsRequest.$_createMessage);
   static PushCommandsRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -926,7 +955,7 @@ class PushCommandsResponse extends $pb.GeneratedMessage {
   factory PushCommandsResponse({
     $core.Iterable<CommandResult>? results,
   }) {
-    final result = create();
+    final result = PushCommandsResponse._();
     if (results != null) result.results.addAll(results);
     return result;
   }
@@ -935,18 +964,18 @@ class PushCommandsResponse extends $pb.GeneratedMessage {
 
   factory PushCommandsResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      PushCommandsResponse()..mergeFromBuffer(data, registry);
   factory PushCommandsResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      PushCommandsResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'PushCommandsResponse',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: PushCommandsResponse.$_createMessage)
     ..pPM<CommandResult>(1, _omitFieldNames ? '' : 'results',
-        subBuilder: CommandResult.create)
+        subBuilder: CommandResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -960,12 +989,16 @@ class PushCommandsResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use PushCommandsResponse() / PushCommandsResponse.new instead')
   static PushCommandsResponse create() => PushCommandsResponse._();
+  static $pb.GeneratedMessage $_createMessage() => PushCommandsResponse._();
   @$core.override
-  PushCommandsResponse createEmptyInstance() => create();
+  PushCommandsResponse createEmptyInstance() => PushCommandsResponse._();
   @$core.pragma('dart2js:noInline')
   static PushCommandsResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<PushCommandsResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<PushCommandsResponse>(
+          PushCommandsResponse.$_createMessage);
   static PushCommandsResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -977,7 +1010,7 @@ class PullChangesRequest extends $pb.GeneratedMessage {
     $fixnum.Int64? afterCursor,
     $core.int? limit,
   }) {
-    final result = create();
+    final result = PullChangesRequest._();
     if (afterCursor != null) result.afterCursor = afterCursor;
     if (limit != null) result.limit = limit;
     return result;
@@ -987,16 +1020,16 @@ class PullChangesRequest extends $pb.GeneratedMessage {
 
   factory PullChangesRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      PullChangesRequest()..mergeFromBuffer(data, registry);
   factory PullChangesRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      PullChangesRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'PullChangesRequest',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: PullChangesRequest.$_createMessage)
     ..aInt64(1, _omitFieldNames ? '' : 'afterCursor')
     ..aI(2, _omitFieldNames ? '' : 'limit', fieldType: $pb.PbFieldType.OU3)
     ..hasRequiredFields = false;
@@ -1012,12 +1045,15 @@ class PullChangesRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use PullChangesRequest() / PullChangesRequest.new instead')
   static PullChangesRequest create() => PullChangesRequest._();
+  static $pb.GeneratedMessage $_createMessage() => PullChangesRequest._();
   @$core.override
-  PullChangesRequest createEmptyInstance() => create();
+  PullChangesRequest createEmptyInstance() => PullChangesRequest._();
   @$core.pragma('dart2js:noInline')
   static PullChangesRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<PullChangesRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<PullChangesRequest>(
+          PullChangesRequest.$_createMessage);
   static PullChangesRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1045,7 +1081,7 @@ class PullChangesResponse extends $pb.GeneratedMessage {
     $fixnum.Int64? nextCursor,
     $core.bool? hasMore,
   }) {
-    final result = create();
+    final result = PullChangesResponse._();
     if (changes != null) result.changes.addAll(changes);
     if (nextCursor != null) result.nextCursor = nextCursor;
     if (hasMore != null) result.hasMore = hasMore;
@@ -1056,18 +1092,18 @@ class PullChangesResponse extends $pb.GeneratedMessage {
 
   factory PullChangesResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      PullChangesResponse()..mergeFromBuffer(data, registry);
   factory PullChangesResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      PullChangesResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'PullChangesResponse',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: PullChangesResponse.$_createMessage)
     ..pPM<ChangeEnvelope>(1, _omitFieldNames ? '' : 'changes',
-        subBuilder: ChangeEnvelope.create)
+        subBuilder: ChangeEnvelope.$_createMessage)
     ..aInt64(2, _omitFieldNames ? '' : 'nextCursor')
     ..aOB(3, _omitFieldNames ? '' : 'hasMore')
     ..hasRequiredFields = false;
@@ -1083,12 +1119,16 @@ class PullChangesResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use PullChangesResponse() / PullChangesResponse.new instead')
   static PullChangesResponse create() => PullChangesResponse._();
+  static $pb.GeneratedMessage $_createMessage() => PullChangesResponse._();
   @$core.override
-  PullChangesResponse createEmptyInstance() => create();
+  PullChangesResponse createEmptyInstance() => PullChangesResponse._();
   @$core.pragma('dart2js:noInline')
   static PullChangesResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<PullChangesResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<PullChangesResponse>(
+          PullChangesResponse.$_createMessage);
   static PullChangesResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1122,7 +1162,7 @@ class ChangeEnvelope extends $pb.GeneratedMessage {
     BasketChange? basket,
     ShopChange? shop,
   }) {
-    final result = create();
+    final result = ChangeEnvelope._();
     if (cursor != null) result.cursor = cursor;
     if (commandId != null) result.commandId = commandId;
     if (basket != null) result.basket = basket;
@@ -1134,10 +1174,10 @@ class ChangeEnvelope extends $pb.GeneratedMessage {
 
   factory ChangeEnvelope.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ChangeEnvelope()..mergeFromBuffer(data, registry);
   factory ChangeEnvelope.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ChangeEnvelope()..mergeFromJson(json, registry);
 
   static const $core.Map<$core.int, ChangeEnvelope_Change>
       _ChangeEnvelope_ChangeByTag = {
@@ -1149,14 +1189,14 @@ class ChangeEnvelope extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'ChangeEnvelope',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: ChangeEnvelope.$_createMessage)
     ..oo(0, [10, 11])
     ..aInt64(1, _omitFieldNames ? '' : 'cursor')
     ..aOS(2, _omitFieldNames ? '' : 'commandId')
     ..aOM<BasketChange>(10, _omitFieldNames ? '' : 'basket',
-        subBuilder: BasketChange.create)
+        subBuilder: BasketChange.$_createMessage)
     ..aOM<ShopChange>(11, _omitFieldNames ? '' : 'shop',
-        subBuilder: ShopChange.create)
+        subBuilder: ShopChange.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1170,12 +1210,15 @@ class ChangeEnvelope extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ChangeEnvelope() / ChangeEnvelope.new instead')
   static ChangeEnvelope create() => ChangeEnvelope._();
+  static $pb.GeneratedMessage $_createMessage() => ChangeEnvelope._();
   @$core.override
-  ChangeEnvelope createEmptyInstance() => create();
+  ChangeEnvelope createEmptyInstance() => ChangeEnvelope._();
   @$core.pragma('dart2js:noInline')
-  static ChangeEnvelope getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ChangeEnvelope>(create);
+  static ChangeEnvelope getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ChangeEnvelope>(
+          ChangeEnvelope.$_createMessage);
   static ChangeEnvelope? _defaultInstance;
 
   @$pb.TagNumber(10)
@@ -1234,7 +1277,7 @@ class BasketChange extends $pb.GeneratedMessage {
     $core.String? basketId,
     $fixnum.Int64? version,
   }) {
-    final result = create();
+    final result = BasketChange._();
     if (operation != null) result.operation = operation;
     if (snapshot != null) result.snapshot = snapshot;
     if (basketId != null) result.basketId = basketId;
@@ -1246,20 +1289,20 @@ class BasketChange extends $pb.GeneratedMessage {
 
   factory BasketChange.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      BasketChange()..mergeFromBuffer(data, registry);
   factory BasketChange.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      BasketChange()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'BasketChange',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: BasketChange.$_createMessage)
     ..aE<ChangeOperation>(1, _omitFieldNames ? '' : 'operation',
         enumValues: ChangeOperation.values)
     ..aOM<BasketSnapshot>(2, _omitFieldNames ? '' : 'snapshot',
-        subBuilder: BasketSnapshot.create)
+        subBuilder: BasketSnapshot.$_createMessage)
     ..aOS(3, _omitFieldNames ? '' : 'basketId')
     ..aInt64(4, _omitFieldNames ? '' : 'version')
     ..hasRequiredFields = false;
@@ -1275,12 +1318,15 @@ class BasketChange extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use BasketChange() / BasketChange.new instead')
   static BasketChange create() => BasketChange._();
+  static $pb.GeneratedMessage $_createMessage() => BasketChange._();
   @$core.override
-  BasketChange createEmptyInstance() => create();
+  BasketChange createEmptyInstance() => BasketChange._();
   @$core.pragma('dart2js:noInline')
-  static BasketChange getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<BasketChange>(create);
+  static BasketChange getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<BasketChange>(
+          BasketChange.$_createMessage);
   static BasketChange? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1329,7 +1375,7 @@ class ShopChange extends $pb.GeneratedMessage {
     $core.String? shopId,
     $fixnum.Int64? version,
   }) {
-    final result = create();
+    final result = ShopChange._();
     if (operation != null) result.operation = operation;
     if (snapshot != null) result.snapshot = snapshot;
     if (shopId != null) result.shopId = shopId;
@@ -1341,20 +1387,20 @@ class ShopChange extends $pb.GeneratedMessage {
 
   factory ShopChange.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ShopChange()..mergeFromBuffer(data, registry);
   factory ShopChange.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ShopChange()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ShopChange',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: ShopChange.$_createMessage)
     ..aE<ChangeOperation>(1, _omitFieldNames ? '' : 'operation',
         enumValues: ChangeOperation.values)
     ..aOM<ShopSnapshot>(2, _omitFieldNames ? '' : 'snapshot',
-        subBuilder: ShopSnapshot.create)
+        subBuilder: ShopSnapshot.$_createMessage)
     ..aOS(3, _omitFieldNames ? '' : 'shopId')
     ..aInt64(4, _omitFieldNames ? '' : 'version')
     ..hasRequiredFields = false;
@@ -1369,12 +1415,14 @@ class ShopChange extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ShopChange() / ShopChange.new instead')
   static ShopChange create() => ShopChange._();
+  static $pb.GeneratedMessage $_createMessage() => ShopChange._();
   @$core.override
-  ShopChange createEmptyInstance() => create();
+  ShopChange createEmptyInstance() => ShopChange._();
   @$core.pragma('dart2js:noInline')
   static ShopChange getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ShopChange>(create);
+      $pb.GeneratedMessage.$_defaultFor<ShopChange>(ShopChange.$_createMessage);
   static ShopChange? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1422,12 +1470,14 @@ class BasketSnapshot extends $pb.GeneratedMessage {
     $core.String? name,
     $fixnum.Int64? version,
     $core.Iterable<BasketItemSnapshot>? items,
+    $core.int? memberCount,
   }) {
-    final result = create();
+    final result = BasketSnapshot._();
     if (id != null) result.id = id;
     if (name != null) result.name = name;
     if (version != null) result.version = version;
     if (items != null) result.items.addAll(items);
+    if (memberCount != null) result.memberCount = memberCount;
     return result;
   }
 
@@ -1435,21 +1485,22 @@ class BasketSnapshot extends $pb.GeneratedMessage {
 
   factory BasketSnapshot.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      BasketSnapshot()..mergeFromBuffer(data, registry);
   factory BasketSnapshot.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      BasketSnapshot()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'BasketSnapshot',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: BasketSnapshot.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'name')
     ..aInt64(3, _omitFieldNames ? '' : 'version')
     ..pPM<BasketItemSnapshot>(4, _omitFieldNames ? '' : 'items',
-        subBuilder: BasketItemSnapshot.create)
+        subBuilder: BasketItemSnapshot.$_createMessage)
+    ..aI(5, _omitFieldNames ? '' : 'memberCount')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1463,12 +1514,15 @@ class BasketSnapshot extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use BasketSnapshot() / BasketSnapshot.new instead')
   static BasketSnapshot create() => BasketSnapshot._();
+  static $pb.GeneratedMessage $_createMessage() => BasketSnapshot._();
   @$core.override
-  BasketSnapshot createEmptyInstance() => create();
+  BasketSnapshot createEmptyInstance() => BasketSnapshot._();
   @$core.pragma('dart2js:noInline')
-  static BasketSnapshot getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<BasketSnapshot>(create);
+  static BasketSnapshot getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<BasketSnapshot>(
+          BasketSnapshot.$_createMessage);
   static BasketSnapshot? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1500,6 +1554,16 @@ class BasketSnapshot extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(4)
   $pb.PbList<BasketItemSnapshot> get items => $_getList(3);
+
+  /// How many users the basket is shared with (1 = only you).
+  @$pb.TagNumber(5)
+  $core.int get memberCount => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set memberCount($core.int value) => $_setSignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasMemberCount() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearMemberCount() => $_clearField(5);
 }
 
 class BasketItemSnapshot extends $pb.GeneratedMessage {
@@ -1508,7 +1572,7 @@ class BasketItemSnapshot extends $pb.GeneratedMessage {
     $core.String? canonicalItemId,
     $core.String? name,
   }) {
-    final result = create();
+    final result = BasketItemSnapshot._();
     if (id != null) result.id = id;
     if (canonicalItemId != null) result.canonicalItemId = canonicalItemId;
     if (name != null) result.name = name;
@@ -1519,16 +1583,16 @@ class BasketItemSnapshot extends $pb.GeneratedMessage {
 
   factory BasketItemSnapshot.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      BasketItemSnapshot()..mergeFromBuffer(data, registry);
   factory BasketItemSnapshot.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      BasketItemSnapshot()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'BasketItemSnapshot',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: BasketItemSnapshot.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'canonicalItemId')
     ..aOS(3, _omitFieldNames ? '' : 'name')
@@ -1545,12 +1609,15 @@ class BasketItemSnapshot extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use BasketItemSnapshot() / BasketItemSnapshot.new instead')
   static BasketItemSnapshot create() => BasketItemSnapshot._();
+  static $pb.GeneratedMessage $_createMessage() => BasketItemSnapshot._();
   @$core.override
-  BasketItemSnapshot createEmptyInstance() => create();
+  BasketItemSnapshot createEmptyInstance() => BasketItemSnapshot._();
   @$core.pragma('dart2js:noInline')
   static BasketItemSnapshot getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<BasketItemSnapshot>(create);
+      $pb.GeneratedMessage.$_defaultFor<BasketItemSnapshot>(
+          BasketItemSnapshot.$_createMessage);
   static BasketItemSnapshot? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1587,13 +1654,15 @@ class ShopSnapshot extends $pb.GeneratedMessage {
     $core.String? name,
     $fixnum.Int64? version,
     $core.Iterable<$core.String>? orderedCanonicalItemIds,
+    $core.int? memberCount,
   }) {
-    final result = create();
+    final result = ShopSnapshot._();
     if (id != null) result.id = id;
     if (name != null) result.name = name;
     if (version != null) result.version = version;
     if (orderedCanonicalItemIds != null)
       result.orderedCanonicalItemIds.addAll(orderedCanonicalItemIds);
+    if (memberCount != null) result.memberCount = memberCount;
     return result;
   }
 
@@ -1601,20 +1670,21 @@ class ShopSnapshot extends $pb.GeneratedMessage {
 
   factory ShopSnapshot.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ShopSnapshot()..mergeFromBuffer(data, registry);
   factory ShopSnapshot.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ShopSnapshot()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ShopSnapshot',
       package:
           const $pb.PackageName(_omitMessageNames ? '' : 'shopping.sync.v1'),
-      createEmptyInstance: create)
+      createEmptyInstance: ShopSnapshot.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'name')
     ..aInt64(3, _omitFieldNames ? '' : 'version')
     ..pPS(4, _omitFieldNames ? '' : 'orderedCanonicalItemIds')
+    ..aI(5, _omitFieldNames ? '' : 'memberCount')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1628,12 +1698,15 @@ class ShopSnapshot extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ShopSnapshot() / ShopSnapshot.new instead')
   static ShopSnapshot create() => ShopSnapshot._();
+  static $pb.GeneratedMessage $_createMessage() => ShopSnapshot._();
   @$core.override
-  ShopSnapshot createEmptyInstance() => create();
+  ShopSnapshot createEmptyInstance() => ShopSnapshot._();
   @$core.pragma('dart2js:noInline')
-  static ShopSnapshot getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ShopSnapshot>(create);
+  static ShopSnapshot getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ShopSnapshot>(
+          ShopSnapshot.$_createMessage);
   static ShopSnapshot? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1665,6 +1738,16 @@ class ShopSnapshot extends $pb.GeneratedMessage {
 
   @$pb.TagNumber(4)
   $pb.PbList<$core.String> get orderedCanonicalItemIds => $_getList(3);
+
+  /// How many users the shop is shared with (1 = only you).
+  @$pb.TagNumber(5)
+  $core.int get memberCount => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set memberCount($core.int value) => $_setSignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasMemberCount() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearMemberCount() => $_clearField(5);
 }
 
 const $core.bool _omitFieldNames =

@@ -30,7 +30,7 @@ async fn create_basket_is_idempotent_on_replayed_command_id() {
     assert_eq!(first, second, "a replay must return the stored outcome");
 
     let basket_count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM baskets WHERE id = $1 AND owner_id = $2")
+        sqlx::query_scalar("SELECT COUNT(*) FROM basket_members WHERE basket_id = $1 AND user_id = $2")
             .bind(basket_id)
             .bind(user_id)
             .fetch_one(&pool)
@@ -60,6 +60,7 @@ async fn consume_basket_item_rejects_without_mutating_when_shop_missing() {
             basket_item_id,
             shop_id: Uuid::new_v4(),
             expected_basket_version: 2,
+            consumed_at_ms: 0,
         },
     )
     .await;

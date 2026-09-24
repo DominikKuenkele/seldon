@@ -6,7 +6,8 @@ use crate::{
     domain::{
         command::{
             BasketItemRepository, BasketRepository, ChangeLog, CommandRepository,
-            CommandUnitOfWork, ItemCatalog, OrderingRepository, ProcessedCommands, ShopRepository,
+            CommandUnitOfWork, ItemCatalog, MemberRepository, OrderingRepository,
+            ProcessedCommands, ShopRepository,
         },
         error::StorageError,
     },
@@ -19,9 +20,13 @@ mod basket_items;
 mod baskets;
 mod catalog;
 mod change_log;
+mod members;
 mod ordering;
 mod processed_commands;
 mod shops;
+
+/// Arbitrary constant identifying the global command lock among advisory locks.
+const COMMAND_LOCK_KEY: i64 = 0x5348_4f50; // "SHOP"
 
 type SyncChangeRow = (
     i64,
@@ -45,11 +50,12 @@ impl PgCommandRepository {
 
 #[async_trait]
 impl CommandRepository for PgCommandRepository {
-    async fn begin(&self, user_id: Uuid) -> Result<Box<dyn CommandUnitOfWork>, StorageError> {
+    async fn begin(&self) -> Result<Box<dyn CommandUnitOfWork>, StorageError> {
         let mut transaction = self.pool.begin().await?;
+        // One lock for all command transactions (see the trait docs).
         // Released automatically when the transaction ends.
-        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
-            .bind(user_id)
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(COMMAND_LOCK_KEY)
             .execute(&mut *transaction)
             .await?;
         Ok(Box::new(PgCommandUnitOfWork { transaction }))
@@ -113,6 +119,10 @@ pub struct PgCommandUnitOfWork {
 #[async_trait]
 impl CommandUnitOfWork for PgCommandUnitOfWork {
     fn processed_commands(&mut self) -> &mut dyn ProcessedCommands {
+        self
+    }
+
+    fn members(&mut self) -> &mut dyn MemberRepository {
         self
     }
 

@@ -8,6 +8,7 @@ import '../models/basket.dart';
 import '../models/basket_metadata.dart';
 import '../models/debug_info.dart';
 import '../models/item.dart';
+import '../models/member.dart';
 import '../models/shop_metadata.dart';
 import 'auth_service.dart';
 import 'device_id_service.dart';
@@ -87,6 +88,66 @@ class ApiService {
     } catch (_) {}
   }
 
+  // ── Sharing (online-only) ─────────────────────────────────────────────────
+  // [collection] is 'baskets' or 'shops'.
+
+  Future<List<Member>> listMembers(String collection, String id) async {
+    final response = await _sharingRequest(
+      () async => http.get(
+        Uri.parse('$baseUrl/$collection/$id/members'),
+        headers: await _getHeaders(),
+      ),
+    );
+    final List<dynamic> data = json.decode(response.body);
+    return data
+        .map((row) => Member.fromJson(row as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> addMember(String collection, String id, String email) async {
+    await _sharingRequest(
+      () async => http.post(
+        Uri.parse('$baseUrl/$collection/$id/members'),
+        headers: await _getHeaders({'Content-Type': 'application/json'}),
+        body: json.encode({'email': email.trim()}),
+      ),
+    );
+  }
+
+  Future<void> removeMember(String collection, String id, String userId) async {
+    await _sharingRequest(
+      () async => http.delete(
+        Uri.parse('$baseUrl/$collection/$id/members/$userId'),
+        headers: await _getHeaders(),
+      ),
+    );
+  }
+
+  /// Runs a sharing request, turning failures into a [SharingException]
+  /// with a message fit for the user.
+  Future<http.Response> _sharingRequest(
+    Future<http.Response> Function() send,
+  ) async {
+    final http.Response response;
+    try {
+      response = await send().timeout(const Duration(seconds: 10));
+    } catch (_) {
+      throw SharingException('Sharing needs a connection to the server');
+    }
+    _checkAuthError(response);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return response;
+    }
+    if (response.statusCode == 404 &&
+        response.body.contains('user_not_found')) {
+      throw SharingException('No account with that email');
+    }
+    if (response.statusCode == 404) {
+      throw SharingException('Not found, or no longer shared with you');
+    }
+    throw SharingException('Something went wrong (${response.statusCode})');
+  }
+
   // ── Debug (online-only, debug users only — 404 for everyone else) ───────
 
   Future<ShopGraph> getShopGraph(String shopId) async {
@@ -133,10 +194,10 @@ class ApiService {
   /// re-sorted client-side to match that shop's learned purchase order
   /// (`ordered_item_ids`, already synced locally alongside every other
   /// change) — see `ReplicaRepository.applyShopOrder`.
-  Future<Basket> getBasket(String id, {String? shopId}) async {
-    return await _replica.getBasket(id, shopId: shopId) ??
-        Basket(id: id, name: '', items: []);
-  }
+  /// `null` if the basket doesn't exist (anymore), e.g. deleted by another
+  /// member.
+  Future<Basket?> getBasket(String id, {String? shopId}) =>
+      _replica.getBasket(id, shopId: shopId);
 
   Future<String> createBasket(String name) async {
     final deviceId = await _deviceId.getDeviceId();
@@ -202,6 +263,14 @@ class ApiService {
     await _commands.deleteShop(shopId: shopId, deviceId: deviceId);
     _syncService.sync();
   }
+}
+
+class SharingException implements Exception {
+  final String message;
+  SharingException(this.message);
+
+  @override
+  String toString() => message;
 }
 
 class UnauthorizedException implements Exception {

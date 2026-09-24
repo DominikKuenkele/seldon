@@ -7,6 +7,8 @@ pub struct BasketSnapshot {
     pub name: String,
     pub version: i64,
     pub items: Vec<BasketItemSnapshot>,
+    /// How many users it's shared with (1 = not shared).
+    pub member_count: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

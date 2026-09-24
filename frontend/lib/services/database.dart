@@ -32,7 +32,7 @@ class DatabaseService {
 
     return await openDatabase(
       path,
-      version: 4,
+      version: 1,
       onCreate: (db, version) async {
         // Durable command outbox. Commands are protobuf bytes, ordered locally.
         await db.execute('''
@@ -56,11 +56,12 @@ class DatabaseService {
             version INTEGER NOT NULL DEFAULT 0,
             updated_at INTEGER NOT NULL DEFAULT 0,
             deleted_at INTEGER,
-            last_synced_cursor INTEGER NOT NULL DEFAULT 0
+            last_synced_cursor INTEGER NOT NULL DEFAULT 0,
+            member_count INTEGER NOT NULL DEFAULT 1
           )
         ''');
 
-        // Basket items cache table with item_id
+        // Basket items cache table
         await db.execute('''
           CREATE TABLE basket_items (
             basket_id TEXT NOT NULL,
@@ -72,7 +73,7 @@ class DatabaseService {
           )
         ''');
 
-        // Shops cache table (metadata only - no layout/order data)
+        // Shops cache table, including the learned item order
         await db.execute('''
           CREATE TABLE shops (
             id TEXT PRIMARY KEY,
@@ -81,7 +82,8 @@ class DatabaseService {
             updated_at INTEGER NOT NULL DEFAULT 0,
             deleted_at INTEGER,
             ordered_item_ids TEXT NOT NULL DEFAULT '[]',
-            last_synced_cursor INTEGER NOT NULL DEFAULT 0
+            last_synced_cursor INTEGER NOT NULL DEFAULT 0,
+            member_count INTEGER NOT NULL DEFAULT 1
           )
         ''');
 
@@ -101,83 +103,10 @@ class DatabaseService {
           'CREATE INDEX idx_outbox_state_sequence ON outbox_commands(state, sequence)',
         );
       },
-      onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) {
-          debugPrint(
-            '[DatabaseService] Migrating to version 2: recreating basket_items',
-          );
-          await db.execute('DROP TABLE IF EXISTS basket_items');
-          await db.execute('''
-            CREATE TABLE basket_items (
-              basket_id TEXT NOT NULL,
-              item_id TEXT NOT NULL,
-              item_name TEXT NOT NULL,
-              last_modified INTEGER NOT NULL,
-              display_order INTEGER NOT NULL,
-              PRIMARY KEY (basket_id, item_id),
-              FOREIGN KEY (basket_id) REFERENCES baskets(id) ON DELETE CASCADE
-            )
-          ''');
-          await db.execute(
-            'CREATE INDEX idx_basket_items_basket_id ON basket_items(basket_id)',
-          );
-        }
-        if (oldVersion < 3) {
-          debugPrint(
-            '[DatabaseService] Migrating to version 3: adding sync metadata columns',
-          );
-          await db.execute(
-            'ALTER TABLE operations ADD COLUMN client_id TEXT NOT NULL DEFAULT \'\'',
-          );
-          await db.execute(
-            'ALTER TABLE baskets ADD COLUMN version INTEGER NOT NULL DEFAULT 0',
-          );
-          await db.execute(
-            'ALTER TABLE baskets ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0',
-          );
-          await db.execute('ALTER TABLE baskets ADD COLUMN deleted_at INTEGER');
-          await db.execute(
-            'ALTER TABLE shops ADD COLUMN version INTEGER NOT NULL DEFAULT 0',
-          );
-          await db.execute(
-            'ALTER TABLE shops ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0',
-          );
-          await db.execute('ALTER TABLE shops ADD COLUMN deleted_at INTEGER');
-          await db.execute('''
-            CREATE TABLE IF NOT EXISTS sync_cursor (
-              key TEXT PRIMARY KEY,
-              value INTEGER NOT NULL
-            )
-          ''');
-        }
-        if (oldVersion < 4) {
-          await db.execute('DROP TABLE IF EXISTS operations');
-          await db.execute('DROP TABLE IF EXISTS sync_cursor');
-          await db.execute('DROP TABLE IF EXISTS basket_items');
-          await db.execute('DROP TABLE IF EXISTS baskets');
-          await db.execute('DROP TABLE IF EXISTS shops');
-          await db.execute('DROP TABLE IF EXISTS outbox_commands');
-          await db.execute('DROP TABLE IF EXISTS sync_state');
-          await db.execute(
-            '''CREATE TABLE outbox_commands (sequence INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT NOT NULL UNIQUE, command BLOB NOT NULL, state TEXT NOT NULL CHECK (state IN ('pending', 'in_flight', 'acknowledged', 'rejected')), rejection_code TEXT, rejection_message TEXT, retry_count INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)''',
-          );
-          await db.execute(
-            '''CREATE TABLE baskets (id TEXT PRIMARY KEY, name TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER, last_synced_cursor INTEGER NOT NULL DEFAULT 0)''',
-          );
-          await db.execute(
-            '''CREATE TABLE basket_items (id TEXT PRIMARY KEY, basket_id TEXT NOT NULL, canonical_item_id TEXT NOT NULL, name TEXT NOT NULL, display_order INTEGER NOT NULL, FOREIGN KEY (basket_id) REFERENCES baskets(id) ON DELETE CASCADE)''',
-          );
-          await db.execute(
-            '''CREATE TABLE shops (id TEXT PRIMARY KEY, name TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER, ordered_item_ids TEXT NOT NULL DEFAULT '[]', last_synced_cursor INTEGER NOT NULL DEFAULT 0)''',
-          );
-          await db.execute(
-            "CREATE TABLE sync_state (key TEXT PRIMARY KEY CHECK (key = 'server_cursor'), value INTEGER NOT NULL DEFAULT 0)",
-          );
-          await db.execute(
-            'CREATE INDEX idx_outbox_state_sequence ON outbox_commands(state, sequence)',
-          );
-        }
-      },
+      // Schema history was folded into version 1. Devices still on an older,
+      // higher-numbered schema get their local replica deleted and recreated;
+      // everything is re-pulled from the server.
+      onDowngrade: onDatabaseDowngradeDelete,
     );
   }
 

@@ -151,6 +151,7 @@ pub fn to_domain(envelope: &CommandEnvelope) -> Result<(Uuid, Command), CommandO
             basket_item_id: parse_id(&command.basket_item_id)?,
             shop_id: parse_id(&command.shop_id)?,
             expected_basket_version: command.expected_basket_version,
+            consumed_at_ms: envelope.client_timestamp_ms,
         },
     };
     Ok((command_id, command))
@@ -241,6 +242,7 @@ fn to_wire_basket(snapshot: BasketSnapshot) -> WireBasketSnapshot {
                 name: item.name,
             })
             .collect(),
+        member_count: snapshot.member_count,
     }
 }
 
@@ -254,6 +256,7 @@ fn to_wire_shop(snapshot: ShopSnapshot) -> WireShopSnapshot {
             .iter()
             .map(Uuid::to_string)
             .collect(),
+        member_count: snapshot.member_count,
     }
 }
 

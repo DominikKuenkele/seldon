@@ -739,6 +739,7 @@ class SyncService {
       'updated_at': DateTime.now().millisecondsSinceEpoch,
       'deleted_at': null,
       'last_synced_cursor': change.version.toInt(),
+      'member_count': _memberCount(snapshot.memberCount),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
 
     await transaction.delete(
@@ -781,8 +782,14 @@ class SyncService {
       'deleted_at': null,
       'ordered_item_ids': jsonEncode(snapshot.orderedCanonicalItemIds),
       'last_synced_cursor': change.version.toInt(),
+      'member_count': _memberCount(snapshot.memberCount),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
+
+  /// Snapshots written before member counts existed carry 0; there's always
+  /// at least the recipient.
+  static int _memberCount(int fromSnapshot) =>
+      fromSnapshot > 0 ? fromSnapshot : 1;
 
   Future<SyncStatus> getSyncStatus() async {
     final db = await _database.database;

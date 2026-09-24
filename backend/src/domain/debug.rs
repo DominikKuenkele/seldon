@@ -23,14 +23,15 @@ pub trait OrderingInsightsRepository: Send + Sync {
     async fn current_order(&self, user_id: Uuid, shop_id: Uuid) -> Result<Vec<Uuid>, StorageError>;
     /// Heaviest first.
     async fn transitions(&self, shop_id: Uuid) -> Result<Vec<TransitionEdge>, StorageError>;
-    /// Names from the user's own `basket_items` rows (most recently added
-    /// wins), never the global catalog's.
+    /// Names from `basket_items` rows in baskets the user is a member of
+    /// (most recent wins), never the global catalog's. Graph nodes that only
+    /// come from other people's baskets get no name.
     async fn display_names(
         &self,
         user_id: Uuid,
         item_ids: &[Uuid],
     ) -> Result<HashMap<Uuid, String>, StorageError>;
-    /// Newest first.
+    /// All members' consumptions in the basket, newest first.
     async fn consumptions(
         &self,
         user_id: Uuid,
@@ -40,8 +41,8 @@ pub trait OrderingInsightsRepository: Send + Sync {
 }
 
 /// Views of the ordering feature's internals, for users with
-/// `users.is_debug`. Everything is still scoped to the requesting user's own
-/// shops/baskets.
+/// `users.is_debug`. Everything is still scoped to shops/baskets the
+/// requesting user is a member of.
 pub struct Handler {
     repository: Arc<dyn OrderingInsightsRepository>,
 }

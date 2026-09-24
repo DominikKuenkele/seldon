@@ -1,4 +1,8 @@
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::HashSet,
+    sync::Arc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 use uuid::Uuid;
 
@@ -12,6 +16,7 @@ use crate::{
     entities::{
         basket::BasketSnapshot,
         command::{Command, CommandOutcome, RejectionCode},
+        membership::SharedEntity,
         shop::ShopSnapshot,
         sync::{ChangedEntity, ChangesPage},
     },
@@ -21,6 +26,11 @@ use crate::{
 mod repository;
 
 const MAX_PULL_LIMIT: u32 = 500;
+
+/// Two consumptions by the same shopper further apart than this aren't
+/// linked by a transition edge: they're treated as separate shopping trips,
+/// so e.g. last week's final item doesn't link to this week's first one.
+const EDGE_WINDOW: Duration = Duration::from_secs(45 * 60);
 
 pub struct Handler {
     repository: Arc<dyn CommandRepository>,
@@ -37,15 +47,15 @@ impl Handler {
 
     /// Applies a command at most once per `command_id`: a replayed id
     /// returns the stored outcome of the first attempt without re-applying
-    /// anything. Once an accepted command has committed, the user's other
-    /// clients are notified to pull.
+    /// anything. Once an accepted command has committed, every member of the
+    /// touched entities is notified to pull.
     pub async fn execute(
         &self,
         user_id: Uuid,
         command_id: Uuid,
         command: &Command,
     ) -> Result<CommandOutcome, StorageError> {
-        let mut unit = self.repository.begin(user_id).await?;
+        let mut unit = self.repository.begin().await?;
 
         if !unit.processed_commands().claim(user_id, command_id).await? {
             let stored = unit
@@ -56,7 +66,8 @@ impl Handler {
             return Ok(stored);
         }
 
-        let outcome = apply(unit.as_mut(), user_id, command_id, command).await?;
+        let mut recipients = HashSet::new();
+        let outcome = apply(unit.as_mut(), user_id, command_id, command, &mut recipients).await?;
         unit.processed_commands()
             .record_outcome(user_id, command_id, &outcome)
             .await?;
@@ -64,12 +75,15 @@ impl Handler {
 
         // Only after commit, so a rolled-back command never triggers a pull.
         if outcome == CommandOutcome::Accepted {
-            self.notifier.publish(user_id);
+            for recipient in recipients {
+                self.notifier.publish(recipient);
+            }
         }
         Ok(outcome)
     }
 
-    /// Fires whenever an accepted command of this user commits.
+    /// Fires whenever an accepted command touching an entity this user is a
+    /// member of commits.
     pub fn subscribe_changes(&self, user_id: Uuid) -> Box<dyn ChangeSubscription> {
         self.notifier.subscribe(user_id)
     }
@@ -100,25 +114,29 @@ impl Handler {
     }
 }
 
+/// `recipients` collects every user whose change log was appended to.
 async fn apply(
     unit: &mut dyn CommandUnitOfWork,
     user_id: Uuid,
     command_id: Uuid,
     command: &Command,
+    recipients: &mut HashSet<Uuid>,
 ) -> Result<CommandOutcome, StorageError> {
     match command {
         Command::CreateBasket { basket_id, name } => {
             let name = name.trim();
-            unit.baskets().insert(*basket_id, user_id, name).await?;
+            unit.baskets().insert(*basket_id, name).await?;
+            unit.members()
+                .add(SharedEntity::Basket(*basket_id), user_id)
+                .await?;
             let snapshot = BasketSnapshot {
                 id: *basket_id,
                 name: name.to_string(),
                 version: 1,
                 items: vec![],
+                member_count: 1,
             };
-            unit.change_log()
-                .append(user_id, command_id, &basket_upsert(snapshot))
-                .await?;
+            append_for_members(unit, command_id, &basket_upsert(snapshot), recipients).await?;
         }
         Command::DeleteBasket {
             basket_id,
@@ -128,28 +146,30 @@ async fn apply(
             if let Some(rejection) = check_version(current, *expected_version, basket_not_found) {
                 return Ok(rejection);
             }
+            // Deleted for everyone; members stay attached so each gets the
+            // delete.
             let version = unit.baskets().soft_delete(*basket_id, user_id).await?;
             let deleted = ChangedEntity::Basket {
                 id: *basket_id,
                 version,
                 snapshot: None,
             };
-            unit.change_log()
-                .append(user_id, command_id, &deleted)
-                .await?;
+            append_for_members(unit, command_id, &deleted, recipients).await?;
         }
         Command::CreateShop { shop_id, name } => {
             let name = name.trim();
-            unit.shops().insert(*shop_id, user_id, name).await?;
+            unit.shops().insert(*shop_id, name).await?;
+            unit.members()
+                .add(SharedEntity::Shop(*shop_id), user_id)
+                .await?;
             let snapshot = ShopSnapshot {
                 id: *shop_id,
                 name: name.to_string(),
                 version: 1,
                 ordered_item_ids: vec![],
+                member_count: 1,
             };
-            unit.change_log()
-                .append(user_id, command_id, &shop_upsert(snapshot))
-                .await?;
+            append_for_members(unit, command_id, &shop_upsert(snapshot), recipients).await?;
         }
         Command::DeleteShop {
             shop_id,
@@ -165,9 +185,7 @@ async fn apply(
                 version,
                 snapshot: None,
             };
-            unit.change_log()
-                .append(user_id, command_id, &deleted)
-                .await?;
+            append_for_members(unit, command_id, &deleted, recipients).await?;
         }
         Command::AddBasketItem {
             basket_id,
@@ -216,7 +234,7 @@ async fn apply(
                     "This item is already in the basket",
                 ));
             }
-            append_basket_upsert(unit, user_id, command_id, *basket_id).await?;
+            append_basket_upsert(unit, user_id, command_id, *basket_id, recipients).await?;
         }
         Command::RemoveBasketItem {
             basket_id,
@@ -236,13 +254,14 @@ async fn apply(
             {
                 return Ok(basket_item_not_found());
             }
-            append_basket_upsert(unit, user_id, command_id, *basket_id).await?;
+            append_basket_upsert(unit, user_id, command_id, *basket_id, recipients).await?;
         }
         Command::ConsumeBasketItem {
             basket_id,
             basket_item_id,
             shop_id,
             expected_basket_version,
+            consumed_at_ms,
         } => {
             if unit.shops().version(*shop_id, user_id).await?.is_none() {
                 return Ok(shop_not_found());
@@ -260,13 +279,31 @@ async fn apply(
             else {
                 return Ok(basket_item_not_found());
             };
-            // Previous item consumed in this same basket, if any — looked up
-            // before recording this consumption so it doesn't see itself.
-            let previous_item_id = unit.ordering().last_consumed_item(*basket_id).await?;
+            let consumed_at_ms = consumed_at_or_now(*consumed_at_ms);
+            // The previous item in this shopper's own chain: same user, same
+            // basket, same shop, recent enough. Per user so two members
+            // splitting up the store each record their own correct path
+            // instead of interleaving into nonsense edges. Looked up before
+            // recording this consumption so it doesn't see itself.
+            let previous_item_id = unit
+                .ordering()
+                .last_consumption(*basket_id, *shop_id, user_id)
+                .await?
+                .filter(|previous| {
+                    previous.consumed_at_ms.abs_diff(consumed_at_ms)
+                        <= EDGE_WINDOW.as_millis() as u64
+                })
+                .map(|previous| previous.item_id);
             unit.ordering()
-                .record_consumption(user_id, *basket_id, *basket_item_id, *shop_id)
+                .record_consumption(
+                    user_id,
+                    *basket_id,
+                    *basket_item_id,
+                    *shop_id,
+                    consumed_at_ms,
+                )
                 .await?;
-            append_basket_upsert(unit, user_id, command_id, *basket_id).await?;
+            append_basket_upsert(unit, user_id, command_id, *basket_id, recipients).await?;
 
             if let Some(previous_item_id) = previous_item_id
                 && previous_item_id != item_id
@@ -276,7 +313,7 @@ async fn apply(
                     .await?;
             }
 
-            resolve_shop_order(unit, user_id, command_id, *shop_id, item_id).await?;
+            resolve_shop_order(unit, user_id, command_id, *shop_id, item_id, recipients).await?;
         }
     }
     Ok(CommandOutcome::Accepted)
@@ -292,6 +329,7 @@ async fn resolve_shop_order(
     command_id: Uuid,
     shop_id: Uuid,
     current_item_id: Uuid,
+    recipients: &mut HashSet<Uuid>,
 ) -> Result<(), StorageError> {
     let edges = unit.ordering().transitions(shop_id).await?;
 
@@ -315,15 +353,15 @@ async fn resolve_shop_order(
     let ordered_item_ids = graph::solve(&graph::adjacency(&edges), &nodes);
 
     let version = unit.shops().increment_version(shop_id, user_id).await?;
+    let member_count = unit.members().ids(SharedEntity::Shop(shop_id)).await?.len() as i32;
     let snapshot = ShopSnapshot {
         id: shop_id,
         name: unit.shops().name(shop_id).await?,
         version,
         ordered_item_ids,
+        member_count,
     };
-    unit.change_log()
-        .append(user_id, command_id, &shop_upsert(snapshot))
-        .await
+    append_for_members(unit, command_id, &shop_upsert(snapshot), recipients).await
 }
 
 async fn append_basket_upsert(
@@ -331,15 +369,48 @@ async fn append_basket_upsert(
     user_id: Uuid,
     command_id: Uuid,
     basket_id: Uuid,
+    recipients: &mut HashSet<Uuid>,
 ) -> Result<(), StorageError> {
     unit.baskets().increment_version(basket_id, user_id).await?;
     let snapshot = unit.baskets().snapshot(basket_id).await?;
-    unit.change_log()
-        .append(user_id, command_id, &basket_upsert(snapshot))
-        .await
+    append_for_members(unit, command_id, &basket_upsert(snapshot), recipients).await
 }
 
-fn basket_upsert(snapshot: BasketSnapshot) -> ChangedEntity {
+/// Appends a change to the log of every member of the changed entity, so all
+/// of them pull it, and records them for notification after commit.
+pub(crate) async fn append_for_members(
+    unit: &mut dyn CommandUnitOfWork,
+    command_id: Uuid,
+    change: &ChangedEntity,
+    recipients: &mut HashSet<Uuid>,
+) -> Result<(), StorageError> {
+    let entity = match change {
+        ChangedEntity::Basket { id, .. } => SharedEntity::Basket(*id),
+        ChangedEntity::Shop { id, .. } => SharedEntity::Shop(*id),
+    };
+    let members = unit.members().ids(entity).await?;
+    unit.change_log()
+        .append(&members, command_id, change)
+        .await?;
+    recipients.extend(members);
+    Ok(())
+}
+
+/// The client's consumption time, or now if it's missing or in the future
+/// (a device clock can be off; the future would also break the edge window).
+fn consumed_at_or_now(consumed_at_ms: i64) -> i64 {
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as i64)
+        .unwrap_or_default();
+    if consumed_at_ms <= 0 || consumed_at_ms > now_ms {
+        now_ms
+    } else {
+        consumed_at_ms
+    }
+}
+
+pub(crate) fn basket_upsert(snapshot: BasketSnapshot) -> ChangedEntity {
     ChangedEntity::Basket {
         id: snapshot.id,
         version: snapshot.version,
@@ -347,7 +418,7 @@ fn basket_upsert(snapshot: BasketSnapshot) -> ChangedEntity {
     }
 }
 
-fn shop_upsert(snapshot: ShopSnapshot) -> ChangedEntity {
+pub(crate) fn shop_upsert(snapshot: ShopSnapshot) -> ChangedEntity {
     ChangedEntity::Shop {
         id: snapshot.id,
         version: snapshot.version,

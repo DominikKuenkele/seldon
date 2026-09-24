@@ -4,22 +4,34 @@ use uuid::Uuid;
 use super::PgCommandUnitOfWork;
 use crate::{
     domain::{command::OrderingRepository, error::StorageError},
-    entities::ordering::TransitionEdge,
+    entities::ordering::{LastConsumption, TransitionEdge},
 };
 
 #[async_trait]
 impl OrderingRepository for PgCommandUnitOfWork {
-    async fn last_consumed_item(&mut self, basket_id: Uuid) -> Result<Option<Uuid>, StorageError> {
+    async fn last_consumption(
+        &mut self,
+        basket_id: Uuid,
+        shop_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<LastConsumption>, StorageError> {
         // `sequence`, not `consumed_at`: timestamps can tie.
-        Ok(sqlx::query_scalar(
-            "SELECT bi.item_id FROM consumption_history ch \
+        let row: Option<(Uuid, i64)> = sqlx::query_as(
+            "SELECT bi.item_id, (EXTRACT(EPOCH FROM ch.consumed_at) * 1000)::BIGINT \
+             FROM consumption_history ch \
              JOIN basket_items bi ON bi.id = ch.basket_item_id \
-             WHERE ch.basket_id = $1 \
+             WHERE ch.basket_id = $1 AND ch.shop_id = $2 AND ch.user_id = $3 \
              ORDER BY ch.sequence DESC LIMIT 1",
         )
         .bind(basket_id)
+        .bind(shop_id)
+        .bind(user_id)
         .fetch_optional(&mut *self.transaction)
-        .await?)
+        .await?;
+        Ok(row.map(|(item_id, consumed_at_ms)| LastConsumption {
+            item_id,
+            consumed_at_ms,
+        }))
     }
 
     async fn record_consumption(
@@ -28,16 +40,19 @@ impl OrderingRepository for PgCommandUnitOfWork {
         basket_id: Uuid,
         basket_item_id: Uuid,
         shop_id: Uuid,
+        consumed_at_ms: i64,
     ) -> Result<(), StorageError> {
         sqlx::query(
-            "INSERT INTO consumption_history (id, user_id, basket_id, basket_item_id, shop_id) \
-             VALUES ($1, $2, $3, $4, $5)",
+            "INSERT INTO consumption_history \
+             (id, user_id, basket_id, basket_item_id, shop_id, consumed_at) \
+             VALUES ($1, $2, $3, $4, $5, to_timestamp($6::DOUBLE PRECISION / 1000))",
         )
         .bind(Uuid::new_v4())
         .bind(user_id)
         .bind(basket_id)
         .bind(basket_item_id)
         .bind(shop_id)
+        .bind(consumed_at_ms)
         .execute(&mut *self.transaction)
         .await?;
         Ok(())

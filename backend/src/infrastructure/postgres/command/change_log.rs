@@ -22,7 +22,7 @@ pub(super) const OPERATION_DELETE: &str = "delete";
 impl ChangeLog for PgCommandUnitOfWork {
     async fn append(
         &mut self,
-        user_id: Uuid,
+        recipients: &[Uuid],
         command_id: Uuid,
         entity: &ChangedEntity,
     ) -> Result<(), StorageError> {
@@ -58,12 +58,16 @@ impl ChangeLog for PgCommandUnitOfWork {
             Some(snapshot) => serde_json::to_value(snapshot)?,
             None => serde_json::Value::Null,
         });
+        if recipients.is_empty() {
+            return Ok(());
+        }
+        // One row per recipient: each user's log gets its own cursor.
         sqlx::query(
             "INSERT INTO sync_changes \
              (user_id, command_id, entity_type, entity_id, operation, version, snapshot) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+             SELECT recipient, $2, $3, $4, $5, $6, $7 FROM UNNEST($1::UUID[]) AS recipient",
         )
-        .bind(user_id)
+        .bind(recipients)
         .bind(command_id)
         .bind(entity_type)
         .bind(entity_id)
@@ -89,6 +93,8 @@ pub(super) struct SnapshotJson {
     items: Option<Vec<BasketItemJson>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     ordered_canonical_item_ids: Option<Vec<Uuid>>,
+    /// 0 in rows written before member counts existed.
+    member_count: i32,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -117,6 +123,7 @@ impl SnapshotJson {
                     .collect(),
             ),
             ordered_canonical_item_ids: None,
+            member_count: snapshot.member_count,
         }
     }
 
@@ -127,6 +134,7 @@ impl SnapshotJson {
             version: snapshot.version,
             items: None,
             ordered_canonical_item_ids: Some(snapshot.ordered_item_ids.clone()),
+            member_count: snapshot.member_count,
         }
     }
 
@@ -145,6 +153,7 @@ impl SnapshotJson {
                     name: item.name,
                 })
                 .collect(),
+            member_count: self.member_count,
         }
     }
 
@@ -154,6 +163,7 @@ impl SnapshotJson {
             name: self.name,
             version: self.version,
             ordered_item_ids: self.ordered_canonical_item_ids.unwrap_or_default(),
+            member_count: self.member_count,
         }
     }
 }

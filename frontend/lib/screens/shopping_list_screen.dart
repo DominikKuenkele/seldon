@@ -15,8 +15,10 @@ import '../services/debug_service.dart';
 import '../services/sync_events_service.dart';
 import '../services/sync_service.dart';
 import '../widgets/bottom_action_bar.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/debug_sheet.dart';
 import '../widgets/selection_sheet.dart';
+import '../widgets/share_sheet.dart';
 import '../widgets/sheet_handle.dart';
 import '../widgets/shopping_item_card.dart';
 
@@ -94,9 +96,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _dataRefreshSubscription = _syncService.dataRefreshStream.listen((_) {
       debugPrint('[ShoppingListScreen] Cache updated by sync — refreshing UI');
       if (mounted) {
+        // _loadBaskets reloads the selected basket itself, after
+        // re-validating the selection; a separate _loadData here could still
+        // carry the id of a basket this sync just deleted.
         _loadBaskets();
         _loadShops();
-        if (currentBasketId.isNotEmpty) _loadData();
       }
     });
     _rejectionSubscription = _syncService.rejectionStream.listen((rejection) {
@@ -212,13 +216,18 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
           consumedItems.clear();
         }
       });
-      if (currentBasketId.isNotEmpty) await _loadData();
+      // Also when there's no basket at all (e.g. a fresh account):
+      // _loadData then just ends the initial loading state.
+      await _loadData();
     } on UnauthorizedException {
       setState(() => isLoadingBaskets = false);
       await _authService.invalidateSession();
       if (mounted) _navigateToAuth();
     } catch (e) {
-      setState(() => isLoadingBaskets = false);
+      setState(() {
+        isLoadingBaskets = false;
+        isLoading = false;
+      });
     }
   }
 
@@ -255,7 +264,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   Future<void> _loadData() async {
-    if (currentBasketId.isEmpty) {
+    final basketId = currentBasketId;
+    if (basketId.isEmpty) {
       setState(() => isLoading = false);
       return;
     }
@@ -267,12 +277,15 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
     try {
       final loadedBasket = await _apiService.getBasket(
-        currentBasketId,
+        basketId,
         shopId: currentShopId.isEmpty ? null : currentShopId,
       );
       final loadedShopOrder = currentShopId.isEmpty
           ? <String>[]
           : await _apiService.shopItemOrder(currentShopId);
+      // The selection changed while loading (e.g. the basket was deleted and
+      // another one selected): this result is stale, the newer load wins.
+      if (!mounted || basketId != currentBasketId) return;
       setState(() {
         basket = loadedBasket;
         shopOrder = loadedShopOrder;
@@ -638,14 +651,16 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   // ==================== Helper Methods ====================
 
   String _getCurrentBasketName() {
-    if (basket != null) return basket!.name;
+    if (currentBasketId.isEmpty) {
+      return isLoadingBaskets ? 'Loading...' : 'No Basket';
+    }
+    if (basket?.id == currentBasketId) return basket!.name;
     if (isLoadingBaskets) return 'Loading...';
-    if (currentBasketId.isEmpty) return 'No Basket';
 
     return baskets
         .firstWhere(
           (b) => b.id == currentBasketId,
-          orElse: () => BasketMetadata(id: '', name: 'Shopping List'),
+          orElse: () => BasketMetadata(id: '', name: 'No Basket'),
         )
         .name;
   }
@@ -681,6 +696,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             icon: Icons.shopping_basket,
             onSelect: _switchBasket,
             onDelete: _confirmDeleteBasket,
+            onShare: (basket) =>
+                _showShareSheet('baskets', 'basket', basket.id, basket.name),
+            isShared: (basket) => basket.isShared,
             onCreate: _createBasket,
           );
         } else {
@@ -694,10 +712,25 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             icon: Icons.store,
             onSelect: _switchShop,
             onDelete: _confirmDeleteShop,
+            onShare: (shop) =>
+                _showShareSheet('shops', 'shop', shop.id, shop.name),
+            isShared: (shop) => shop.isShared,
             onCreate: _createShop,
           );
         }
       },
+    );
+  }
+
+  void _showShareSheet(String collection, String noun, String id, String name) {
+    Navigator.of(context).pop();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
+      builder: (context) =>
+          ShareSheet(collection: collection, noun: noun, id: id, name: name),
     );
   }
 
@@ -760,6 +793,17 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
   @override
   Widget build(BuildContext context) {
+    // Back closes the open "add item" field first instead of leaving the app.
+    return PopScope(
+      canPop: !isFabExpanded,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && isFabExpanded) _collapseFab();
+      },
+      child: _buildScaffold(),
+    );
+  }
+
+  Widget _buildScaffold() {
     return Scaffold(
       backgroundColor: AppStyles.backgroundWhite,
       body: SafeArea(
@@ -982,9 +1026,17 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       );
     }
 
+    if (currentBasketId.isEmpty) {
+      return const EmptyState(
+        icon: Icons.shopping_basket_outlined,
+        text: 'No basket yet',
+      );
+    }
+
     if (basket == null || basket!.items.isEmpty) {
-      return const Center(
-        child: Text('No items in basket', style: TextStyle(color: Colors.grey)),
+      return const EmptyState(
+        icon: Icons.shopping_cart_outlined,
+        text: 'Nothing to buy',
       );
     }
 

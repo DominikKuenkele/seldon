@@ -492,6 +492,7 @@ const BasketSnapshot$json = {
       '6': '.shopping.sync.v1.BasketItemSnapshot',
       '10': 'items'
     },
+    {'1': 'member_count', '3': 5, '4': 1, '5': 5, '10': 'memberCount'},
   ],
 };
 
@@ -499,7 +500,8 @@ const BasketSnapshot$json = {
 final $typed_data.Uint8List basketSnapshotDescriptor = $convert.base64Decode(
     'Cg5CYXNrZXRTbmFwc2hvdBIOCgJpZBgBIAEoCVICaWQSEgoEbmFtZRgCIAEoCVIEbmFtZRIYCg'
     'd2ZXJzaW9uGAMgASgDUgd2ZXJzaW9uEjoKBWl0ZW1zGAQgAygLMiQuc2hvcHBpbmcuc3luYy52'
-    'MS5CYXNrZXRJdGVtU25hcHNob3RSBWl0ZW1z');
+    'MS5CYXNrZXRJdGVtU25hcHNob3RSBWl0ZW1zEiEKDG1lbWJlcl9jb3VudBgFIAEoBVILbWVtYm'
+    'VyQ291bnQ=');
 
 @$core.Deprecated('Use basketItemSnapshotDescriptor instead')
 const BasketItemSnapshot$json = {
@@ -530,6 +532,7 @@ const ShopSnapshot$json = {
       '5': 9,
       '10': 'orderedCanonicalItemIds'
     },
+    {'1': 'member_count', '3': 5, '4': 1, '5': 5, '10': 'memberCount'},
   ],
 };
 
@@ -537,4 +540,5 @@ const ShopSnapshot$json = {
 final $typed_data.Uint8List shopSnapshotDescriptor = $convert.base64Decode(
     'CgxTaG9wU25hcHNob3QSDgoCaWQYASABKAlSAmlkEhIKBG5hbWUYAiABKAlSBG5hbWUSGAoHdm'
     'Vyc2lvbhgDIAEoA1IHdmVyc2lvbhI7ChpvcmRlcmVkX2Nhbm9uaWNhbF9pdGVtX2lkcxgEIAMo'
-    'CVIXb3JkZXJlZENhbm9uaWNhbEl0ZW1JZHM=');
+    'CVIXb3JkZXJlZENhbm9uaWNhbEl0ZW1JZHMSIQoMbWVtYmVyX2NvdW50GAUgASgFUgttZW1iZX'
+    'JDb3VudA==');

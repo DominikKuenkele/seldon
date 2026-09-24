@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'empty_state.dart';
 import 'sheet_handle.dart';
 
 class SelectionSheet<T> extends StatelessWidget {
@@ -12,6 +13,10 @@ class SelectionSheet<T> extends StatelessWidget {
   final IconData icon;
   final void Function(T) onSelect;
   final Future<bool> Function(T)? onDelete;
+  final void Function(T)? onShare;
+
+  /// Whether an item is shared with other users; picks the share icon.
+  final bool Function(T)? isShared;
   final VoidCallback? onCreate;
 
   const SelectionSheet({
@@ -24,6 +29,8 @@ class SelectionSheet<T> extends StatelessWidget {
     required this.icon,
     required this.onSelect,
     this.onDelete,
+    this.onShare,
+    this.isShared,
     this.onCreate,
     super.key,
   });
@@ -54,8 +61,12 @@ class SelectionSheet<T> extends StatelessWidget {
             )
           else if (items.isEmpty)
             Padding(
-              padding: const EdgeInsets.all(40),
-              child: Text('No ${title.toLowerCase()} available'),
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: EmptyState(
+                icon: icon,
+                text:
+                    'No ${title.replaceAll('Select ', '').toLowerCase()}s yet',
+              ),
             )
           else
             ...items.map((item) {
@@ -78,6 +89,18 @@ class SelectionSheet<T> extends StatelessWidget {
                           style: const TextStyle(fontSize: 18),
                         ),
                       ),
+                      if (onShare != null)
+                        IconButton(
+                          icon: Icon(
+                            isShared?.call(item) ?? false
+                                ? Icons.group_outlined
+                                : Icons.person_outline,
+                          ),
+                          tooltip: isShared?.call(item) ?? false
+                              ? 'Shared'
+                              : 'Share',
+                          onPressed: () => onShare!(item),
+                        ),
                       if (isSelected)
                         const Icon(Icons.check, size: 24, color: Colors.black),
                     ],

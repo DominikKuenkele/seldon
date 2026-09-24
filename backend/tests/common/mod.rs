@@ -6,8 +6,9 @@
 use std::sync::{Arc, Mutex};
 
 use shopping::domain::notification::{ChangeNotifier, ChangeSubscription};
-use shopping::domain::{auth, command, debug, item};
+use shopping::domain::{auth, command, debug, item, sharing};
 use shopping::entities::command::{Command, CommandOutcome};
+use shopping::entities::membership::SharedEntity;
 use shopping::infrastructure::notification::InProcessChangeNotifier;
 use shopping::infrastructure::postgres::{
     PgAuthRepository, PgCommandRepository, PgItemRepository, PgOrderingInsightsRepository,
@@ -21,7 +22,7 @@ const DEFAULT_TEST_DATABASE_URL: &str = "postgres://shopping:shopping@localhost:
 /// Connects to the test database — `TEST_DATABASE_URL` if set (e.g. `task
 /// test`'s disposable container), otherwise the local dev Postgres — and
 /// returns a fresh, isolated user id for the calling test. Every table is
-/// scoped by `owner_id`/`user_id`, so distinct random users never see each
+/// scoped by membership or `user_id`, so distinct random users never see each
 /// other's rows even when tests run concurrently.
 pub async fn setup() -> (PgPool, Uuid) {
     let database_url = std::env::var("TEST_DATABASE_URL")
@@ -81,6 +82,48 @@ pub fn item_handler(pool: &PgPool) -> item::Handler {
 
 pub fn debug_handler(pool: &PgPool) -> debug::Handler {
     debug::Handler::new(Arc::new(PgOrderingInsightsRepository::new(pool.clone())))
+}
+
+pub fn sharing_handler(pool: &PgPool) -> sharing::Handler {
+    sharing_handler_with(pool, Arc::new(InProcessChangeNotifier::new()))
+}
+
+pub fn sharing_handler_with(pool: &PgPool, notifier: Arc<dyn ChangeNotifier>) -> sharing::Handler {
+    sharing::Handler::new(Arc::new(PgCommandRepository::new(pool.clone())), notifier)
+}
+
+/// The email `setup()` registers for a test user.
+pub fn email_of(user_id: Uuid) -> String {
+    format!("{user_id}@example.test")
+}
+
+/// Shares `entity` from `member` with `new_member`.
+pub async fn share(pool: &PgPool, entity: SharedEntity, member: Uuid, new_member: Uuid) {
+    sharing_handler(pool)
+        .add(member, entity, &email_of(new_member))
+        .await
+        .expect("sharing must succeed");
+}
+
+/// Current version of a basket, straight from the database.
+pub async fn basket_version(pool: &PgPool, basket_id: Uuid) -> i64 {
+    sqlx::query_scalar("SELECT version FROM baskets WHERE id = $1")
+        .bind(basket_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// `(from, to, weight)` edges of a shop's graph.
+pub async fn transitions(pool: &PgPool, shop_id: Uuid) -> Vec<(Uuid, Uuid, i32)> {
+    sqlx::query_as(
+        "SELECT from_item_id, to_item_id, weight FROM shop_item_transitions \
+         WHERE shop_id = $1 ORDER BY from_item_id, to_item_id",
+    )
+    .bind(shop_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
 }
 
 pub fn auth_handler(pool: &PgPool, session_ttl_seconds: i64) -> auth::Handler {
@@ -170,6 +213,29 @@ pub async fn consume(
     shop_id: Uuid,
     expected_basket_version: i64,
 ) {
+    consume_at(
+        handler,
+        user_id,
+        basket_id,
+        basket_item_id,
+        shop_id,
+        expected_basket_version,
+        0,
+    )
+    .await;
+}
+
+/// Like `consume`, with an explicit client-side consumption time (ms since
+/// epoch; 0 = now).
+pub async fn consume_at(
+    handler: &command::Handler,
+    user_id: Uuid,
+    basket_id: Uuid,
+    basket_item_id: Uuid,
+    shop_id: Uuid,
+    expected_basket_version: i64,
+    consumed_at_ms: i64,
+) {
     let outcome = execute(
         handler,
         user_id,
@@ -178,6 +244,7 @@ pub async fn consume(
             basket_item_id,
             shop_id,
             expected_basket_version,
+            consumed_at_ms,
         },
     )
     .await;

@@ -8,4 +8,6 @@ pub struct ShopSnapshot {
     pub name: String,
     pub version: i64,
     pub ordered_item_ids: Vec<Uuid>,
+    /// How many users it's shared with (1 = not shared).
+    pub member_count: i32,
 }

@@ -87,6 +87,20 @@ coalescing absorbs the echo of this device's own changes.
   50s), with backoff from 1s to 60s. It reconnects immediately when connectivity returns.
 - **Status:** `isConnected` feeds `SyncService.liveUpdatesConnected` and the debug sheet.
 
+## Sharing
+
+Baskets and shops can be shared (see "Sharing" in `backend/CLAUDE.md`). Membership is managed
+online-only through `ApiService.listMembers`/`addMember`/`removeMember`, from the share icon in
+`SelectionSheet`, which opens `ShareSheet` (`lib/widgets/share_sheet.dart`).
+- The member list itself is only fetched online. Locally there's just each snapshot's
+  `member_count`, stored in `baskets`/`shops.member_count`.
+- `member_count` drives the share icon: `person_outline` when it's only you,
+  `group_outlined` when shared. Snapshots from before the count existed carry 0, which
+  is stored as 1.
+- Entities shared with you arrive through normal pulls; leaving, or being removed,
+  arrives as a delete.
+- Your own user id for the "(you)" label comes from `/auth/me`, cached by `AuthService`.
+
 ## Item ordering
 
 `ApiService.getBasket(id, {shopId})` re-sorts the basket's items client-side to match

@@ -26,9 +26,10 @@ Pay particular attention to invariants specific to this codebase (see
   (`backend/src/domain/command/mod.rs`): every mutating command must check
   `expected_version`, dedupe via `processed_commands`, and never partially apply state
   on rejection.
-- Item identity and per-user ownership scoping (`backend/src/domain/item.rs`,
-  `basket_items` reactivation lifecycle) — the global `items` catalog must never leak
-  one user's usage to another.
+- Item identity and membership scoping (`backend/src/domain/item.rs`,
+  `basket_items` reactivation lifecycle, sharing in `backend/src/domain/sharing.rs`).
+  Every basket/shop access must go through membership, and the global `items` catalog
+  must never leak usage to someone without access.
 - Offline-first consistency between the Flutter replica (`frontend/lib/services/
   local_command_repository.dart`, `sync_service.dart`) and what the server will
   actually do — optimistic local mutations, rejection/reconciliation handling, and

@@ -37,3 +37,10 @@ pub struct Consumption {
     pub shop_id: Uuid,
     pub consumed_at_ms: i64,
 }
+
+/// A shopper's most recent consumption in a basket at a shop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LastConsumption {
+    pub item_id: Uuid,
+    pub consumed_at_ms: i64,
+}

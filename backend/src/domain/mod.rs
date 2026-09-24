@@ -5,3 +5,4 @@ pub mod error;
 pub mod graph;
 pub mod item;
 pub mod notification;
+pub mod sharing;

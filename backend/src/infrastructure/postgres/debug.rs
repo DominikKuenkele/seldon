@@ -25,7 +25,7 @@ type ConsumptionRow = (i64, Uuid, Uuid, String, Uuid, i64);
 impl OrderingInsightsRepository for PgOrderingInsightsRepository {
     async fn owns_shop(&self, user_id: Uuid, shop_id: Uuid) -> Result<bool, StorageError> {
         Ok(sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM shops WHERE id = $1 AND owner_id = $2)",
+            "SELECT EXISTS (SELECT 1 FROM shop_members WHERE shop_id = $1 AND user_id = $2)",
         )
         .bind(shop_id)
         .bind(user_id)
@@ -35,7 +35,7 @@ impl OrderingInsightsRepository for PgOrderingInsightsRepository {
 
     async fn owns_basket(&self, user_id: Uuid, basket_id: Uuid) -> Result<bool, StorageError> {
         Ok(sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM baskets WHERE id = $1 AND owner_id = $2)",
+            "SELECT EXISTS (SELECT 1 FROM basket_members WHERE basket_id = $1 AND user_id = $2)",
         )
         .bind(basket_id)
         .bind(user_id)
@@ -82,8 +82,9 @@ impl OrderingInsightsRepository for PgOrderingInsightsRepository {
     ) -> Result<HashMap<Uuid, String>, StorageError> {
         let rows: Vec<(Uuid, String)> = sqlx::query_as(
             "SELECT DISTINCT ON (bi.item_id) bi.item_id, bi.display_name \
-             FROM basket_items bi JOIN baskets b ON b.id = bi.basket_id \
-             WHERE b.owner_id = $1 AND bi.item_id = ANY($2) \
+             FROM basket_items bi \
+             JOIN basket_members m ON m.basket_id = bi.basket_id AND m.user_id = $1 \
+             WHERE bi.item_id = ANY($2) \
              ORDER BY bi.item_id, bi.added_at DESC",
         )
         .bind(user_id)
@@ -104,7 +105,8 @@ impl OrderingInsightsRepository for PgOrderingInsightsRepository {
              (EXTRACT(EPOCH FROM ch.consumed_at) * 1000)::BIGINT AS consumed_at_ms \
              FROM consumption_history ch \
              JOIN basket_items bi ON bi.id = ch.basket_item_id \
-             WHERE ch.basket_id = $1 AND ch.user_id = $2 \
+             WHERE ch.basket_id = $1 \
+             AND EXISTS (SELECT 1 FROM basket_members m WHERE m.basket_id = $1 AND m.user_id = $2) \
              ORDER BY ch.sequence DESC \
              LIMIT $3",
         )

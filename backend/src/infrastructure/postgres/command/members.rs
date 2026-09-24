@@ -1,0 +1,75 @@
+use async_trait::async_trait;
+use uuid::Uuid;
+
+use super::PgCommandUnitOfWork;
+use crate::{
+    domain::{command::MemberRepository, error::StorageError},
+    entities::membership::{Member, SharedEntity},
+};
+
+/// `(table, entity column, id)` for a shared entity's membership table.
+fn membership(entity: SharedEntity) -> (&'static str, &'static str, Uuid) {
+    match entity {
+        SharedEntity::Basket(id) => ("basket_members", "basket_id", id),
+        SharedEntity::Shop(id) => ("shop_members", "shop_id", id),
+    }
+}
+
+#[async_trait]
+impl MemberRepository for PgCommandUnitOfWork {
+    async fn ids(&mut self, entity: SharedEntity) -> Result<Vec<Uuid>, StorageError> {
+        let (table, column, id) = membership(entity);
+        Ok(sqlx::query_scalar(&format!(
+            "SELECT user_id FROM {table} WHERE {column} = $1 ORDER BY user_id"
+        ))
+        .bind(id)
+        .fetch_all(&mut *self.transaction)
+        .await?)
+    }
+
+    async fn list(&mut self, entity: SharedEntity) -> Result<Vec<Member>, StorageError> {
+        let (table, column, id) = membership(entity);
+        let rows: Vec<(Uuid, String)> = sqlx::query_as(&format!(
+            "SELECT u.id, u.email FROM {table} m JOIN users u ON u.id = m.user_id \
+             WHERE m.{column} = $1 ORDER BY m.added_at, u.email"
+        ))
+        .bind(id)
+        .fetch_all(&mut *self.transaction)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(user_id, email)| Member { user_id, email })
+            .collect())
+    }
+
+    async fn add(&mut self, entity: SharedEntity, user_id: Uuid) -> Result<bool, StorageError> {
+        let (table, column, id) = membership(entity);
+        let inserted = sqlx::query(&format!(
+            "INSERT INTO {table} ({column}, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING"
+        ))
+        .bind(id)
+        .bind(user_id)
+        .execute(&mut *self.transaction)
+        .await?;
+        Ok(inserted.rows_affected() == 1)
+    }
+
+    async fn remove(&mut self, entity: SharedEntity, user_id: Uuid) -> Result<bool, StorageError> {
+        let (table, column, id) = membership(entity);
+        let deleted = sqlx::query(&format!(
+            "DELETE FROM {table} WHERE {column} = $1 AND user_id = $2"
+        ))
+        .bind(id)
+        .bind(user_id)
+        .execute(&mut *self.transaction)
+        .await?;
+        Ok(deleted.rows_affected() == 1)
+    }
+
+    async fn find_user_by_email(&mut self, email: &str) -> Result<Option<Uuid>, StorageError> {
+        Ok(sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+            .bind(email)
+            .fetch_optional(&mut *self.transaction)
+            .await?)
+    }
+}

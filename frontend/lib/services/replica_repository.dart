@@ -31,6 +31,7 @@ class ReplicaRepository {
             version: row['version'] as int? ?? 0,
             updatedAt: row['updated_at'] as int? ?? 0,
             deletedAt: row['deleted_at'] as int?,
+            memberCount: row['member_count'] as int? ?? 1,
           ),
         )
         .toList();
@@ -66,7 +67,11 @@ class ReplicaRepository {
       items = applyShopOrder(items, await shopItemOrder(shopId));
     }
 
-    return Basket(id: basketId, name: basketRows.first['name'] as String, items: items);
+    return Basket(
+      id: basketId,
+      name: basketRows.first['name'] as String,
+      items: items,
+    );
   }
 
   Future<List<ShopMetadata>> listShops() async {
@@ -84,6 +89,7 @@ class ReplicaRepository {
             version: row['version'] as int? ?? 0,
             updatedAt: row['updated_at'] as int? ?? 0,
             deletedAt: row['deleted_at'] as int?,
+            memberCount: row['member_count'] as int? ?? 1,
           ),
         )
         .toList();
@@ -132,7 +138,8 @@ List<BasketItem> applyShopOrder(
     );
   }
   ordered.sort(
-    (a, b) => position[a.canonicalItemId]!.compareTo(position[b.canonicalItemId]!),
+    (a, b) =>
+        position[a.canonicalItemId]!.compareTo(position[b.canonicalItemId]!),
   );
 
   return [...ordered, ...unordered];

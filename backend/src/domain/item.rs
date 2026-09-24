@@ -11,9 +11,10 @@ const SEARCH_LIMIT: i64 = 20;
 
 #[async_trait]
 pub trait ItemRepository: Send + Sync {
-    /// Items whose canonical name starts with `canonical_prefix` that `user_id`
-    /// has a `basket_items` row for (active or historical) in a basket they
-    /// own, excluding items currently active in `exclude_active_in_basket`.
+    /// Items whose canonical name starts with `canonical_prefix` that are in
+    /// a basket `user_id` is a member of (active or historical). Excludes
+    /// items currently active in `exclude_active_in_basket`. Names are that
+    /// spelling, never the global catalog's.
     async fn search_used_by(
         &self,
         user_id: Uuid,
@@ -21,15 +22,15 @@ pub trait ItemRepository: Send + Sync {
         exclude_active_in_basket: Option<Uuid>,
         limit: i64,
     ) -> Result<Vec<ItemSuggestion>, StorageError>;
-    /// Hard-deletes the user's own historical (removed/consumed) rows for
-    /// the item, unless it is still active on one of their lists. Returns
-    /// the number of rows deleted.
+    /// Hard-deletes the historical (removed/consumed) rows for the item in
+    /// baskets the user is a member of, unless it is still active in one of
+    /// them. Returns the number of rows deleted.
     async fn delete_history_unless_active(
         &self,
         user_id: Uuid,
         item_id: Uuid,
     ) -> Result<u64, StorageError>;
-    /// Whether the item is active on one of the user's own lists.
+    /// Whether the item is active in a basket the user is a member of.
     async fn is_active_for(&self, user_id: Uuid, item_id: Uuid) -> Result<bool, StorageError>;
 }
 
@@ -39,7 +40,7 @@ pub enum DeleteOutcome {
     /// The requesting user has no basket_items row (active or historical)
     /// for this item at all.
     NotFound,
-    /// Still active on one of the requesting user's own lists right now.
+    /// Still active in a basket the requesting user is a member of.
     InUse,
 }
 
@@ -52,16 +53,14 @@ impl Handler {
         Self { repository }
     }
 
-    /// Suggests items the requesting user has used before (on any basket
-    /// they own, active or historical) whose name starts with `query`, so
-    /// users pick an already-used spelling instead of minting a
-    /// near-duplicate item. Scoped to the user's own usage so one user's
-    /// item names are never revealed to another — a brand-new item nobody
-    /// (from this user's view) has used simply won't be suggested; typing it
-    /// fresh still dedupes silently server-side against the global catalog
-    /// if it happens to match another user's item. Items already active in
-    /// `basket_id` (when given and owned by `user_id`) are excluded, since
-    /// re-adding them is redundant.
+    /// Suggests items whose name starts with `query` from the baskets the
+    /// requesting user is a member of (active or historical items, so
+    /// everything ever bought from them too). That steers users onto an
+    /// existing spelling instead of minting a near-duplicate. Items only used
+    /// in baskets the user can't access are never revealed, even when they
+    /// were bought at a shop the user shares; typing one fresh still dedupes
+    /// silently server-side against the global catalog. Items already active
+    /// in `basket_id` are excluded, since re-adding them is redundant.
     pub async fn search(
         &self,
         user_id: Uuid,
@@ -77,12 +76,13 @@ impl Handler {
             .await
     }
 
-    /// Removes an item from the requesting user's own view only: deletes
-    /// their own historical (already removed/consumed) `basket_items` rows
-    /// for it, which cascades away their own `consumption_history` for that
-    /// item too (accepted — its learned ordering starts over if re-added).
-    /// Never touches the global `items` row or any other user's data.
-    /// Refuses if the item is still active on one of the user's own lists.
+    /// Deletes the item's historical (already removed/consumed) `basket_items`
+    /// rows in every basket the requesting user is a member of, which
+    /// cascades away that `consumption_history` too (accepted — its learned
+    /// ordering starts over if re-added). In a shared basket that affects all
+    /// members, consistent with members having full rights. Never touches
+    /// the global `items` row or baskets the user can't access. Refuses if
+    /// the item is still active in one of those baskets.
     pub async fn delete(
         &self,
         user_id: Uuid,

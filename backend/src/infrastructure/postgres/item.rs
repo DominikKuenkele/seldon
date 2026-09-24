@@ -27,21 +27,27 @@ impl ItemRepository for PgItemRepository {
         limit: i64,
     ) -> Result<Vec<ItemSuggestion>, StorageError> {
         let pattern = format!("{}%", escape_like(canonical_prefix));
+        // Accessible = in any basket the user is a member of (active or
+        // historical, which includes everything they ever consumed from
+        // one). Names come from those rows, most recent first, never the
+        // global catalog's spelling.
         let rows: Vec<(Uuid, String)> = sqlx::query_as(
-            "SELECT i.id, i.display_name AS name FROM items i \
-             WHERE i.canonical_name LIKE $1 ESCAPE '\\' \
-             AND EXISTS ( \
-                 SELECT 1 FROM basket_items bi \
-                 JOIN baskets b ON b.id = bi.basket_id \
-                 WHERE bi.item_id = i.id AND b.owner_id = $3 \
+            "WITH latest AS ( \
+                 SELECT DISTINCT ON (bi.item_id) bi.item_id, bi.display_name \
+                 FROM basket_items bi \
+                 JOIN basket_members m ON m.basket_id = bi.basket_id AND m.user_id = $3 \
+                 JOIN items i ON i.id = bi.item_id \
+                 WHERE i.canonical_name LIKE $1 ESCAPE '\\' \
+                 ORDER BY bi.item_id, bi.added_at DESC \
              ) \
-             AND NOT EXISTS ( \
+             SELECT l.item_id, l.display_name FROM latest l \
+             WHERE NOT EXISTS ( \
                  SELECT 1 FROM basket_items bi \
-                 JOIN baskets b ON b.id = bi.basket_id \
-                 WHERE bi.item_id = i.id AND bi.basket_id = $2 \
-                 AND bi.removed_at IS NULL AND b.owner_id = $3 \
+                 JOIN basket_members m ON m.basket_id = bi.basket_id AND m.user_id = $3 \
+                 WHERE bi.item_id = l.item_id AND bi.basket_id = $2 \
+                 AND bi.removed_at IS NULL \
              ) \
-             ORDER BY i.display_name \
+             ORDER BY l.display_name \
              LIMIT $4",
         )
         .bind(pattern)
@@ -65,11 +71,11 @@ impl ItemRepository for PgItemRepository {
             "DELETE FROM basket_items \
              WHERE item_id = $1 \
              AND removed_at IS NOT NULL \
-             AND basket_id IN (SELECT id FROM baskets WHERE owner_id = $2) \
+             AND basket_id IN (SELECT basket_id FROM basket_members WHERE user_id = $2) \
              AND NOT EXISTS ( \
                  SELECT 1 FROM basket_items bi \
-                 JOIN baskets b ON b.id = bi.basket_id \
-                 WHERE bi.item_id = $1 AND b.owner_id = $2 AND bi.removed_at IS NULL \
+                 JOIN basket_members m ON m.basket_id = bi.basket_id \
+                 WHERE bi.item_id = $1 AND m.user_id = $2 AND bi.removed_at IS NULL \
              )",
         )
         .bind(item_id)
@@ -83,8 +89,8 @@ impl ItemRepository for PgItemRepository {
         Ok(sqlx::query_scalar(
             "SELECT EXISTS ( \
                  SELECT 1 FROM basket_items bi \
-                 JOIN baskets b ON b.id = bi.basket_id \
-                 WHERE bi.item_id = $1 AND b.owner_id = $2 AND bi.removed_at IS NULL \
+                 JOIN basket_members m ON m.basket_id = bi.basket_id \
+                 WHERE bi.item_id = $1 AND m.user_id = $2 AND bi.removed_at IS NULL \
              )",
         )
         .bind(item_id)

@@ -14,6 +14,7 @@ class AuthService {
   static const String _sessionKey = 'session_id';
   static const String _accountKey = 'account_email';
   static const String _isDebugKey = 'is_debug';
+  static const String _userIdKey = 'user_id';
   static const String debugModeKey = 'debug_mode_enabled';
 
   AuthService({
@@ -121,13 +122,21 @@ class AuthService {
           )
           .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
-        final isDebug = json.decode(response.body)['is_debug'] == true;
+        final profile = json.decode(response.body) as Map<String, dynamic>;
+        final isDebug = profile['is_debug'] == true;
         await _storage.write(key: _isDebugKey, value: isDebug.toString());
+        await _storage.write(
+          key: _userIdKey,
+          value: profile['user_id']?.toString(),
+        );
         return isDebug;
       }
     } catch (_) {}
     return await _storage.read(key: _isDebugKey) == 'true';
   }
+
+  /// The logged-in user's id, as last reported by `/auth/me`.
+  Future<String?> currentUserId() => _storage.read(key: _userIdKey);
 
   Future<bool> readFlag(String key) async =>
       await _storage.read(key: key) == 'true';
@@ -139,6 +148,7 @@ class AuthService {
     await _storage.delete(key: _sessionKey);
     await _storage.delete(key: _accountKey);
     await _storage.delete(key: _isDebugKey);
+    await _storage.delete(key: _userIdKey);
     await _storage.delete(key: debugModeKey);
     await DatabaseService().clearAll();
   }
