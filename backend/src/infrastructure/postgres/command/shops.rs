@@ -75,8 +75,6 @@ impl ShopRepository for PgCommandUnitOfWork {
         .bind(shop_id)
         .fetch_one(&mut *self.transaction)
         .await?;
-        // The order only lives in the shop's snapshots; any recipient's copy
-        // of the latest one is the same.
         let order: Option<Json<Option<Vec<Uuid>>>> = sqlx::query_scalar(
             "SELECT snapshot -> 'ordered_canonical_item_ids' FROM sync_changes \
              WHERE entity_id = $1 AND entity_type = 'shop' AND operation = 'upsert' \

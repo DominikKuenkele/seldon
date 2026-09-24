@@ -37,11 +37,9 @@ async fn search_includes_items_the_user_has_used_active_or_historical() {
     let basket_id = Uuid::new_v4();
     create_basket(&commands, user_id, basket_id).await;
 
-    // Active item.
     let milk_item_id = Uuid::new_v4();
     add_item(&commands, user_id, basket_id, milk_item_id, "Milk", 1).await;
 
-    // Historical (consumed) item.
     let bread_item_id = Uuid::new_v4();
     add_item(&commands, user_id, basket_id, bread_item_id, "Bread", 2).await;
     consume(&commands, user_id, basket_id, bread_item_id, shop_id, 3).await;
@@ -58,11 +56,7 @@ async fn search_includes_items_the_user_has_used_active_or_historical() {
         "a historical (consumed) item the user used must still be suggested"
     );
 
-    // Excluded when already active in the target basket.
-    let milk_excluded = items
-        .search(user_id, "mil", Some(basket_id))
-        .await
-        .unwrap();
+    let milk_excluded = items.search(user_id, "mil", Some(basket_id)).await.unwrap();
     assert!(
         milk_excluded.iter().all(|i| i.name != "Milk"),
         "an item already active in the target basket must be excluded"
@@ -113,11 +107,12 @@ async fn delete_historical_item_removes_it_and_cascades_history_without_touching
     let outcome = items.delete(user_id, item_id).await.unwrap();
     assert_eq!(outcome, item::DeleteOutcome::Deleted);
 
-    let catalog_row_exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM items WHERE id = $1)")
-        .bind(item_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let catalog_row_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM items WHERE id = $1)")
+            .bind(item_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert!(
         catalog_row_exists,
         "the global items row must survive the user's own delete"
@@ -129,7 +124,10 @@ async fn delete_historical_item_removes_it_and_cascades_history_without_touching
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert!(!basket_item_gone, "the user's own basket_items row must be gone");
+    assert!(
+        !basket_item_gone,
+        "the user's own basket_items row must be gone"
+    );
 
     let history_gone: bool = sqlx::query_scalar(
         "SELECT NOT EXISTS (SELECT 1 FROM consumption_history WHERE basket_item_id = $1)",

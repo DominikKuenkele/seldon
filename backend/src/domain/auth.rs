@@ -11,7 +11,6 @@ use crate::{
 
 #[async_trait]
 pub trait AuthRepository: Send + Sync {
-    /// `false` if a user with this email already exists.
     async fn create_user(
         &self,
         user_id: Uuid,
@@ -26,14 +25,11 @@ pub trait AuthRepository: Send + Sync {
         user_id: Uuid,
         ttl_seconds: i64,
     ) -> Result<(), StorageError>;
-    /// Deletes the session if it has expired; `true` if one was deleted.
     async fn delete_expired_session(&self, session_id: &str) -> Result<bool, StorageError>;
-    /// The user behind a session that hasn't expired yet.
     async fn find_session_user(
         &self,
         session_id: &str,
     ) -> Result<Option<SessionUser>, StorageError>;
-    /// `true` if a session was deleted.
     async fn delete_session(&self, session_id: &str) -> Result<bool, StorageError>;
 }
 
@@ -100,8 +96,6 @@ impl Handler {
         self.create_session(credentials.user_id).await
     }
 
-    /// `None` for an unknown or expired session; an expired one is removed
-    /// on the way.
     pub async fn verify_session(&self, session_id: &str) -> Result<Option<SessionUser>, AuthError> {
         if self.repository.delete_expired_session(session_id).await? {
             return Ok(None);

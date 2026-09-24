@@ -11,7 +11,6 @@ class ShoppingItemCard extends StatelessWidget {
   final VoidCallback onDelete;
   final VoidCallback onSwipeDelete;
 
-  /// Shown under the name in debug mode; `null` hides it.
   final String? debugCaption;
 
   const ShoppingItemCard({
@@ -33,13 +32,11 @@ class ShoppingItemCard extends StatelessWidget {
       direction: DismissDirection.horizontal,
       confirmDismiss: (direction) async {
         if (direction == DismissDirection.endToStart) {
-          // Swipe left to consume
           if (!isConsumed && !isSliding && !isDeleting) {
             onConsume();
           }
           return false;
         } else if (direction == DismissDirection.startToEnd) {
-          // Swipe right to delete - allow full dismissal
           return !isDeleting && !isSliding;
         }
         return false;

@@ -1,6 +1,3 @@
-//! Plain domain data types shared by the api, domain and infrastructure
-//! layers. No persistence or wire-format concerns live here.
-
 pub mod basket;
 pub mod command;
 pub mod item;

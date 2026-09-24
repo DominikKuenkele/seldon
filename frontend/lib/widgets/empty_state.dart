@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// A large icon with a very short caption, centered, for empty screens.
 class EmptyState extends StatelessWidget {
   final IconData icon;
   final String text;

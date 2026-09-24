@@ -2,9 +2,6 @@ import 'dart:math';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// Provides a stable per-install device identifier, used to tag every
-/// outgoing sync command (`CommandEnvelope.device_id`). Generated once and
-/// persisted in secure storage.
 class DeviceIdService {
   DeviceIdService({FlutterSecureStorage? storage})
     : _storage =

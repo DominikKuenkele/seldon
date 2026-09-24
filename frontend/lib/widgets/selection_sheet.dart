@@ -15,7 +15,6 @@ class SelectionSheet<T> extends StatelessWidget {
   final Future<bool> Function(T)? onDelete;
   final void Function(T)? onShare;
 
-  /// Whether an item is shared with other users; picks the share icon.
   final bool Function(T)? isShared;
   final VoidCallback? onCreate;
 

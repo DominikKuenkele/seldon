@@ -5,7 +5,6 @@ class ShopMetadata {
   final int updatedAt;
   final int? deletedAt;
 
-  /// How many users it's shared with (1 = only you).
   final int memberCount;
 
   bool get isShared => memberCount > 1;

@@ -14,8 +14,7 @@ impl BasketItemRepository for PgCommandUnitOfWork {
         item_id: Uuid,
         display_name: &str,
     ) -> Result<bool, StorageError> {
-        // The id change propagates to consumption_history via its
-        // ON UPDATE CASCADE foreign key.
+        // The id change reaches consumption_history via its ON UPDATE CASCADE key.
         let reactivated = sqlx::query(
             "UPDATE basket_items SET id = $1, removed_at = NULL, display_name = $2, \
              added_at = NOW(), updated_at = NOW() \

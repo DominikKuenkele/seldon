@@ -49,7 +49,6 @@ class ApiService {
     }
   }
 
-  // Items API (online-only — search and item management require the server)
   Future<List<Item>> searchItems(String query, String basketId) async {
     try {
       final uri = Uri.parse('$baseUrl/items/search')
@@ -88,7 +87,6 @@ class ApiService {
     } catch (_) {}
   }
 
-  // ── Sharing (online-only) ─────────────────────────────────────────────────
   // [collection] is 'baskets' or 'shops'.
 
   Future<List<Member>> listMembers(String collection, String id) async {
@@ -123,8 +121,6 @@ class ApiService {
     );
   }
 
-  /// Runs a sharing request, turning failures into a [SharingException]
-  /// with a message fit for the user.
   Future<http.Response> _sharingRequest(
     Future<http.Response> Function() send,
   ) async {
@@ -147,8 +143,6 @@ class ApiService {
     }
     throw SharingException('Something went wrong (${response.statusCode})');
   }
-
-  // ── Debug (online-only, debug users only — 404 for everyone else) ───────
 
   Future<ShopGraph> getShopGraph(String shopId) async {
     final response = await http
@@ -181,21 +175,11 @@ class ApiService {
         .toList();
   }
 
-  /// The shop's learned order as currently synced locally (no network).
   Future<List<String>> shopItemOrder(String shopId) =>
       _replica.shopItemOrder(shopId);
 
-  // ── Baskets (replica-first reads, outbox-queued writes) ───────────────────
-
-  /// Always reads from the local SQLite replica. Instant, no network.
   Future<List<BasketMetadata>> listBaskets() => _replica.listBaskets();
 
-  /// Reads from the local SQLite replica. When [shopId] is given, items are
-  /// re-sorted client-side to match that shop's learned purchase order
-  /// (`ordered_item_ids`, already synced locally alongside every other
-  /// change) — see `ReplicaRepository.applyShopOrder`.
-  /// `null` if the basket doesn't exist (anymore), e.g. deleted by another
-  /// member.
   Future<Basket?> getBasket(String id, {String? shopId}) =>
       _replica.getBasket(id, shopId: shopId);
 
@@ -246,8 +230,6 @@ class ApiService {
     );
     _syncService.sync();
   }
-
-  // ── Shops (replica-first reads, outbox-queued writes) ─────────────────────
 
   Future<List<ShopMetadata>> listShops() => _replica.listShops();
 

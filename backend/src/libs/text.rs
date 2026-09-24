@@ -1,6 +1,4 @@
-/// Normalizes an item name into the form identity is keyed on: trimmed,
-/// lowercased, internal whitespace collapsed. Two names that normalize to
-/// the same value resolve to the same global `items` row.
+/// Names with the same canonical form are the same global item.
 pub fn canonical_name(name: &str) -> String {
     name.split_whitespace()
         .collect::<Vec<_>>()

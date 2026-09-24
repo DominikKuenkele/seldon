@@ -1,5 +1,3 @@
-//! Postgres implementations of the domain's repository traits.
-
 use sqlx::{PgPool, postgres::PgPoolOptions};
 
 use crate::config::Postgres;

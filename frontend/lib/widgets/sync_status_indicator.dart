@@ -41,7 +41,6 @@ class _SyncStatusIndicatorState extends State<SyncStatusIndicator> {
 
     final status = _status!;
 
-    // Only show if there are pending operations or currently syncing
     if (!status.hasPendingOperations && !status.isSyncing) {
       return const SizedBox.shrink();
     }

@@ -1,6 +1,4 @@
-// Shared helpers for the integration test binaries in backend/tests/. Not
-// every binary uses every helper here, since they're split by concern
-// (command_pipeline, item_search, graph_ordering).
+// Not every test binary uses every helper.
 #![allow(dead_code)]
 
 use std::sync::{Arc, Mutex};
@@ -19,11 +17,6 @@ use uuid::Uuid;
 
 const DEFAULT_TEST_DATABASE_URL: &str = "postgres://shopping:shopping@localhost:5433/shopping";
 
-/// Connects to the test database — `TEST_DATABASE_URL` if set (e.g. `task
-/// test`'s disposable container), otherwise the local dev Postgres — and
-/// returns a fresh, isolated user id for the calling test. Every table is
-/// scoped by membership or `user_id`, so distinct random users never see each
-/// other's rows even when tests run concurrently.
 pub async fn setup() -> (PgPool, Uuid) {
     let database_url = std::env::var("TEST_DATABASE_URL")
         .unwrap_or_else(|_| DEFAULT_TEST_DATABASE_URL.to_string());
@@ -54,7 +47,6 @@ pub fn command_handler_with(pool: &PgPool, notifier: Arc<dyn ChangeNotifier>) ->
     command::Handler::new(Arc::new(PgCommandRepository::new(pool.clone())), notifier)
 }
 
-/// Records every `publish` instead of delivering it.
 #[derive(Default)]
 pub struct RecordingNotifier {
     pub published: Mutex<Vec<Uuid>>,
@@ -92,12 +84,10 @@ pub fn sharing_handler_with(pool: &PgPool, notifier: Arc<dyn ChangeNotifier>) ->
     sharing::Handler::new(Arc::new(PgCommandRepository::new(pool.clone())), notifier)
 }
 
-/// The email `setup()` registers for a test user.
 pub fn email_of(user_id: Uuid) -> String {
     format!("{user_id}@example.test")
 }
 
-/// Shares `entity` from `member` with `new_member`.
 pub async fn share(pool: &PgPool, entity: SharedEntity, member: Uuid, new_member: Uuid) {
     sharing_handler(pool)
         .add(member, entity, &email_of(new_member))
@@ -105,7 +95,6 @@ pub async fn share(pool: &PgPool, entity: SharedEntity, member: Uuid, new_member
         .expect("sharing must succeed");
 }
 
-/// Current version of a basket, straight from the database.
 pub async fn basket_version(pool: &PgPool, basket_id: Uuid) -> i64 {
     sqlx::query_scalar("SELECT version FROM baskets WHERE id = $1")
         .bind(basket_id)
@@ -114,7 +103,6 @@ pub async fn basket_version(pool: &PgPool, basket_id: Uuid) -> i64 {
         .unwrap()
 }
 
-/// `(from, to, weight)` edges of a shop's graph.
 pub async fn transitions(pool: &PgPool, shop_id: Uuid) -> Vec<(Uuid, Uuid, i32)> {
     sqlx::query_as(
         "SELECT from_item_id, to_item_id, weight FROM shop_item_transitions \
@@ -133,7 +121,6 @@ pub fn auth_handler(pool: &PgPool, session_ttl_seconds: i64) -> auth::Handler {
     )
 }
 
-/// Executes `command` under a fresh command id.
 pub async fn execute(
     handler: &command::Handler,
     user_id: Uuid,
@@ -225,8 +212,6 @@ pub async fn consume(
     .await;
 }
 
-/// Like `consume`, with an explicit client-side consumption time (ms since
-/// epoch; 0 = now).
 pub async fn consume_at(
     handler: &command::Handler,
     user_id: Uuid,
@@ -263,8 +248,6 @@ pub async fn item_id_for(pool: &PgPool, name: &str) -> Uuid {
         .unwrap()
 }
 
-/// `(item_id, position)` from the shop's latest snapshot in the change log,
-/// the only place the learned order is stored.
 pub async fn shop_order(pool: &PgPool, shop_id: Uuid) -> Vec<(Uuid, i32)> {
     let order: Option<sqlx::types::Json<Vec<Uuid>>> = sqlx::query_scalar(
         "SELECT snapshot -> 'ordered_canonical_item_ids' FROM sync_changes \

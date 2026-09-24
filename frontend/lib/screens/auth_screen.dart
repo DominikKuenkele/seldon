@@ -71,7 +71,6 @@ class _AuthScreenState extends State<AuthScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // App Title
                 Text(
                   'Shopping',
                   style: GoogleFonts.prata(
@@ -93,12 +92,10 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
                 const SizedBox(height: 48),
 
-                // Form
                 Form(
                   key: _formKey,
                   child: Column(
                     children: [
-                      // Email field
                       TextFormField(
                         controller: _emailController,
                         decoration: InputDecoration(
@@ -147,7 +144,6 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Password field
                       TextFormField(
                         controller: _passwordController,
                         decoration: InputDecoration(
@@ -197,7 +193,6 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                       const SizedBox(height: 24),
 
-                      // Error message
                       if (_errorMessage != null)
                         Container(
                           padding: const EdgeInsets.all(12),
@@ -216,7 +211,6 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ),
 
-                      // Submit button
                       SizedBox(
                         width: double.infinity,
                         height: 56,
@@ -250,7 +244,6 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Toggle login/register
                       TextButton(
                         onPressed: () {
                           setState(() {

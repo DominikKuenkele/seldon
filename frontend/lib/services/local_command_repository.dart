@@ -8,15 +8,8 @@ import 'database.dart';
 
 const _uuid = Uuid();
 
-/// Builds and enqueues outbox commands, applying the same optimistic mutation
-/// to the replica tables.
-///
-/// Basket/shop `version` columns double as the client's best-known server
-/// version: every mutating command reads the current value as
-/// `expected_version`/`expected_basket_version` and then bumps it by one
-/// locally, mirroring the server's own increment. This keeps the two in
-/// lockstep for the common single-device case and lets the server detect
-/// genuine cross-device conflicts (see SyncService's rejection handling).
+/// `version` columns mirror the server's: each command sends the current value as its
+/// expected version and bumps it locally, as the server will on accept.
 class LocalCommandRepository {
   LocalCommandRepository({DatabaseService? database})
     : _database = database ?? DatabaseService();
@@ -239,9 +232,6 @@ class LocalCommandRepository {
     return rows.isEmpty ? 0 : (rows.first['version'] as int? ?? 0);
   }
 
-  /// Reads the basket's current (expected) version and optimistically bumps
-  /// it by one, matching the increment the server will apply if this command
-  /// is accepted.
   Future<int> _bumpBasketVersion(
     Transaction transaction,
     String basketId,

@@ -1,6 +1,3 @@
-//! Online-only membership management for baskets and shops:
-//! `GET|POST /{baskets|shops}/{id}/members`, `DELETE …/members/{user_id}`.
-
 use std::sync::Arc;
 
 use axum::{

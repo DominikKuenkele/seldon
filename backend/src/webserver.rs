@@ -15,7 +15,9 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
         .route("/register", post(api::auth::register))
         .route("/login", post(api::auth::login))
         .route("/logout", post(api::auth::logout))
-        .route_layer(middleware::from_fn(crate::api::middleware::logging::log_body))
+        .route_layer(middleware::from_fn(
+            crate::api::middleware::logging::log_body,
+        ))
         .with_state(di_container.auth_handler.clone());
 
     let me_router = Router::new()
@@ -35,8 +37,6 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
         ))
         .with_state(di_container.command_sync_handler.clone());
 
-    // Authenticates via its first message instead of the session header,
-    // which browsers can't set on a WebSocket handshake.
     let sync_events_router = Router::new()
         .route("/events", get(api::sync_events::events))
         .with_state(api::sync_events::SyncEventsState {
@@ -53,12 +53,17 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
         ))
         .with_state(di_container.item_handler);
 
-    // Layers run outermost-last-added: auth_middleware populates AuthState
-    // before require_debug reads it.
+    // Layers run outermost-last-added: auth_middleware must set AuthState before
+    // require_debug reads it.
     let debug_router = Router::new()
         .route("/shops/{id}/graph", get(api::debug::shop_graph))
-        .route("/baskets/{id}/consumptions", get(api::debug::basket_consumptions))
-        .route_layer(middleware::from_fn(crate::api::middleware::auth::require_debug))
+        .route(
+            "/baskets/{id}/consumptions",
+            get(api::debug::basket_consumptions),
+        )
+        .route_layer(middleware::from_fn(
+            crate::api::middleware::auth::require_debug,
+        ))
         .route_layer(middleware::from_fn_with_state(
             di_container.auth_handler.clone(),
             crate::api::middleware::auth::auth_middleware,
@@ -100,8 +105,6 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
         .nest("/debug", debug_router)
         .merge(sharing_router)
         .layer(
-            // Log every request and response at debug, not just failures
-            // (failures still log at error via the default on_failure hook).
             TraceLayer::new_for_http()
                 .make_span_with(DefaultMakeSpan::new().level(Level::DEBUG))
                 .on_request(DefaultOnRequest::new().level(Level::DEBUG))

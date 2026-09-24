@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../constants/app_styles.dart';
+
 class MorphingFab extends StatelessWidget {
   final bool isExpanded;
   final Animation<double> animation;
@@ -24,8 +26,7 @@ class MorphingFab extends StatelessWidget {
       animation: animation,
       builder: (context, child) {
         final screenWidth = MediaQuery.of(context).size.width;
-        final expandedWidth =
-            screenWidth - 40; // Full width minus left/right padding
+        final expandedWidth = screenWidth - 2 * AppStyles.spacingLarge;
         final width = 86 + (expandedWidth - 86) * animation.value;
         final collapsedSize = 86.0;
         final expandedHeight = 64.0;

@@ -12,7 +12,7 @@ class ConnectivityService {
   final StreamController<bool> _onlineStatusController =
       StreamController<bool>.broadcast();
 
-  bool _isOnline = false; // Start offline until proven online
+  bool _isOnline = false;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   Stream<bool> get onlineStatusStream => _onlineStatusController.stream;
@@ -25,13 +25,11 @@ class ConnectivityService {
 
   Future<void> initialize() async {
     debugPrint('[ConnectivityService] Initializing...');
-    // Check initial connectivity and wait for result
     final result = await _connectivity.checkConnectivity();
     debugPrint('[ConnectivityService] Initial connectivity: $result');
     _updateOnlineStatus(result);
     debugPrint('[ConnectivityService] isOnline = $_isOnline');
 
-    // Listen for connectivity changes
     _connectivitySubscription = _connectivity.onConnectivityChanged.listen((
       List<ConnectivityResult> result,
     ) {
@@ -44,8 +42,6 @@ class ConnectivityService {
   void _updateOnlineStatus(List<ConnectivityResult> results) {
     final wasOnline = _isOnline;
 
-    // Consider offline if: empty results OR all results are 'none'
-    // Consider online if: at least one result is not 'none'
     final newOnlineStatus =
         results.isNotEmpty &&
         results.any((result) => result != ConnectivityResult.none);
@@ -58,7 +54,6 @@ class ConnectivityService {
 
     _isOnline = newOnlineStatus;
 
-    // Notify listeners on status change
     if (wasOnline != _isOnline) {
       debugPrint(
         '[ConnectivityService] *** STATUS CHANGED *** Notifying listeners: $_isOnline',
@@ -74,7 +69,6 @@ class ConnectivityService {
     _onlineStatusController.close();
   }
 
-  /// Manually refresh connectivity status (useful for testing)
   Future<void> forceCheck() async {
     debugPrint('[ConnectivityService] Force checking connectivity...');
     final result = await _connectivity.checkConnectivity();

@@ -46,9 +46,8 @@ pub async fn push(
 
     let mut results = Vec::with_capacity(request.commands.len());
     for envelope in request.commands {
-        // A malformed envelope is a client error, not a server failure:
-        // reject it so the batch keeps processing and the client stops
-        // retrying it forever.
+        // Rejected rather than failed, so the batch continues and the client stops
+        // retrying it.
         let outcome = match to_domain(&envelope) {
             Ok((command_id, command)) => {
                 match handler.execute(auth.user_id, command_id, &command).await {
@@ -105,8 +104,6 @@ pub async fn pull(
     }
 }
 
-/// Parses a wire command into its domain form, or the rejection to send
-/// back if the client supplied something malformed.
 pub fn to_domain(envelope: &CommandEnvelope) -> Result<(Uuid, Command), CommandOutcome> {
     let command_id = Uuid::parse_str(&envelope.command_id).map_err(|_| {
         CommandOutcome::rejected(

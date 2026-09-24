@@ -13,25 +13,17 @@ use crate::{
 
 const CONSUMPTION_LIMIT: i64 = 200;
 
-/// Read-only access to the ordering feature's persisted state.
 #[async_trait]
 pub trait OrderingInsightsRepository: Send + Sync {
     async fn owns_shop(&self, user_id: Uuid, shop_id: Uuid) -> Result<bool, StorageError>;
     async fn owns_basket(&self, user_id: Uuid, basket_id: Uuid) -> Result<bool, StorageError>;
-    /// The order clients currently have: the one in the shop's latest
-    /// snapshot. Empty if it was never solved.
     async fn current_order(&self, user_id: Uuid, shop_id: Uuid) -> Result<Vec<Uuid>, StorageError>;
-    /// Heaviest first.
     async fn transitions(&self, shop_id: Uuid) -> Result<Vec<TransitionEdge>, StorageError>;
-    /// Names from `basket_items` rows in baskets the user is a member of
-    /// (most recent wins), never the global catalog's. Graph nodes that only
-    /// come from other people's baskets get no name.
     async fn display_names(
         &self,
         user_id: Uuid,
         item_ids: &[Uuid],
     ) -> Result<HashMap<Uuid, String>, StorageError>;
-    /// All members' consumptions in the basket, newest first.
     async fn consumptions(
         &self,
         user_id: Uuid,
@@ -40,9 +32,6 @@ pub trait OrderingInsightsRepository: Send + Sync {
     ) -> Result<Vec<Consumption>, StorageError>;
 }
 
-/// Views of the ordering feature's internals, for users with
-/// `users.is_debug`. Everything is still scoped to shops/baskets the
-/// requesting user is a member of.
 pub struct Handler {
     repository: Arc<dyn OrderingInsightsRepository>,
 }
@@ -52,7 +41,6 @@ impl Handler {
         Self { repository }
     }
 
-    /// `None` if the shop doesn't exist or isn't owned by `user_id`.
     pub async fn shop_graph(
         &self,
         user_id: Uuid,
@@ -67,8 +55,6 @@ impl Handler {
 
         let score = graph::total_score(&graph::adjacency(&edges), &ordered_ids);
 
-        // Items with edges but no stored position (shouldn't normally
-        // happen, since every consumption re-solves the order).
         let mut unordered: BTreeSet<Uuid> = edges
             .iter()
             .flat_map(|edge| [edge.from_item_id, edge.to_item_id])
@@ -100,8 +86,6 @@ impl Handler {
         }))
     }
 
-    /// Most recent consumptions in a basket, newest first. `None` if the
-    /// basket doesn't exist or isn't owned by `user_id`.
     pub async fn basket_consumptions(
         &self,
         user_id: Uuid,

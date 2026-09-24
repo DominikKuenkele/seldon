@@ -1,6 +1,5 @@
 use uuid::Uuid;
 
-/// A client mutation, already parsed out of its wire format.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     CreateBasket {
@@ -35,8 +34,7 @@ pub enum Command {
         basket_item_id: Uuid,
         shop_id: Uuid,
         expected_basket_version: i64,
-        /// When the shopper ticked it off, by their device's clock (ms since
-        /// epoch); 0 if unknown.
+        /// By the shopper's device clock; 0 if unknown.
         consumed_at_ms: i64,
     },
 }
@@ -70,7 +68,6 @@ pub enum RejectionCode {
     BasketItemNotFound,
     ItemAlreadyInBasket,
     VersionConflict,
-    /// A code read back from storage that this build doesn't know.
     Unknown,
 }
 

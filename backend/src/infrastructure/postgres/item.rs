@@ -27,10 +27,6 @@ impl ItemRepository for PgItemRepository {
         limit: i64,
     ) -> Result<Vec<ItemSuggestion>, StorageError> {
         let pattern = format!("{}%", escape_like(canonical_prefix));
-        // Accessible = in any basket the user is a member of (active or
-        // historical, which includes everything they ever consumed from
-        // one). Names come from those rows, most recent first, never the
-        // global catalog's spelling.
         let rows: Vec<(Uuid, String)> = sqlx::query_as(
             "WITH latest AS ( \
                  SELECT DISTINCT ON (bi.item_id) bi.item_id, bi.display_name \

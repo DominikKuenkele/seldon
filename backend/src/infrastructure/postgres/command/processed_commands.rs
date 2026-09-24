@@ -65,7 +65,6 @@ impl ProcessedCommands for PgCommandUnitOfWork {
     }
 }
 
-/// Stored shape of `processed_commands.outcome`.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct OutcomeJson {

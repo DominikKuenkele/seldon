@@ -23,7 +23,6 @@ class AuthService {
   }) : _storage =
            storage ?? const FlutterSecureStorage(aOptions: AndroidOptions());
 
-  // Register new user
   Future<String> register(String email, String password) async {
     final response = await http.post(
       Uri.parse('$baseUrl/auth/register'),
@@ -46,7 +45,6 @@ class AuthService {
     }
   }
 
-  // Login existing user
   Future<String> login(String email, String password) async {
     final response = await http.post(
       Uri.parse('$baseUrl/auth/login'),
@@ -69,7 +67,6 @@ class AuthService {
     }
   }
 
-  // Logout user
   Future<void> logout() async {
     final sessionId = await getSessionId();
     if (sessionId != null) {
@@ -79,38 +76,30 @@ class AuthService {
           headers: {'Content-Type': 'application/json'},
           body: json.encode({'session_id': sessionId}),
         );
-      } catch (e) {
-        // Ignore errors, just clear local session
-      }
+      } catch (_) {}
     }
     await _clearAccountState();
   }
 
-  // Get current session ID
   Future<String?> getSessionId() async {
     return await _storage.read(key: _sessionKey);
   }
 
-  // Check if user is logged in
   Future<bool> isLoggedIn() async {
     final sessionId = await getSessionId();
     return sessionId != null && sessionId.isNotEmpty;
   }
 
-  // Clear session (for testing or forced logout)
   Future<void> clearSession() async {
     await _storage.delete(key: _sessionKey);
   }
 
-  /// Clears credentials and local account data after the server rejects a
-  /// session. Network failures must use a different path and keep both.
+  /// Only when the server rejects the session; network failures must keep both.
   Future<void> invalidateSession() async {
     await _clearAccountState();
   }
 
-  /// Asks the server whether this user may see debug information and caches
-  /// the answer, so the debug toggle still shows up when starting offline.
-  /// Falls back to the cached value on any network failure.
+  /// Cached so the debug toggle still shows when starting offline.
   Future<bool> fetchIsDebug() async {
     final sessionId = await getSessionId();
     if (sessionId == null) return false;
@@ -135,7 +124,6 @@ class AuthService {
     return await _storage.read(key: _isDebugKey) == 'true';
   }
 
-  /// The logged-in user's id, as last reported by `/auth/me`.
   Future<String?> currentUserId() => _storage.read(key: _userIdKey);
 
   Future<bool> readFlag(String key) async =>

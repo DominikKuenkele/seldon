@@ -1,12 +1,5 @@
-//! `GET /sync/events`: a WebSocket that pokes a client whenever its user's
-//! change log moves, so it pulls right away instead of on its next poll.
-//!
-//! Protocol (JSON text frames): the client's first message is
-//! `{"type":"auth","session_id":…}` (browsers can't set custom headers on a
-//! WebSocket handshake). The server then answers `ready`, sends `changed`
-//! after every accepted command of that user, and `heartbeat` periodically
-//! so NATs/proxies keep the idle connection open and the client can detect a
-//! dead socket.
+//! Auth comes as the first message because browsers can't set headers on a
+//! WebSocket handshake.
 
 use std::{sync::Arc, time::Duration};
 
@@ -62,8 +55,8 @@ async fn run(mut socket: WebSocket, state: SyncEventsState) {
     };
     tracing::debug!(%user_id, "Sync events: connected");
 
-    // Subscribed before `ready`: the client pulls on `ready`, so nothing
-    // committed after that pull can slip through unnoticed.
+    // Subscribed before `ready`: the client pulls on `ready`, so nothing committed
+    // after that pull can slip through.
     let mut subscription = state.commands.subscribe_changes(user_id);
     if send(&mut socket, ServerMessage::Ready).await.is_err() {
         return;
@@ -81,7 +74,6 @@ async fn run(mut socket: WebSocket, state: SyncEventsState) {
             _ = heartbeat.tick() => send(&mut socket, ServerMessage::Heartbeat).await,
             incoming = socket.recv() => match incoming {
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => break,
-                // Nothing else is expected from the client after auth.
                 Some(Ok(_)) => Ok(()),
             },
         };
@@ -92,8 +84,6 @@ async fn run(mut socket: WebSocket, state: SyncEventsState) {
     tracing::debug!(%user_id, "Sync events: disconnected");
 }
 
-/// The user behind the session in the client's first message, if it arrives
-/// in time and is valid.
 async fn authenticate(socket: &mut WebSocket, auth: &auth::Handler) -> Option<Uuid> {
     let message = timeout(AUTH_TIMEOUT, socket.recv()).await.ok()??.ok()?;
     let Message::Text(text) = message else {

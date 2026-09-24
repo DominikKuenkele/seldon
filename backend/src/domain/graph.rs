@@ -6,13 +6,9 @@ use uuid::Uuid;
 
 use crate::entities::ordering::TransitionEdge;
 
-/// Number of random restarts for the local search below. Cheap to raise if
-/// results look under-optimized for shops with many distinct items; not
-/// worth making configurable for a single small tuning knob.
 const RANDOM_STARTS: u64 = 20;
 
-/// Adjacency map in the shape `solve`/`total_score` expect:
-/// `graph[to][from] = weight`.
+/// `graph[to][from] = weight`
 pub fn adjacency(edges: &[TransitionEdge]) -> HashMap<Uuid, HashMap<Uuid, i32>> {
     let mut graph: HashMap<Uuid, HashMap<Uuid, i32>> = HashMap::new();
     for edge in edges {
@@ -24,12 +20,6 @@ pub fn adjacency(edges: &[TransitionEdge]) -> HashMap<Uuid, HashMap<Uuid, i32>> 
     graph
 }
 
-/// Orders a shop's items to maximize adjacency to their learned
-/// predecessors: a randomized multi-start local search (shuffle, then
-/// repeatedly try swapping adjacent triples in a sliding window, keeping the
-/// swap only if it improves the window's score, until no swap helps; keep
-/// the best-scoring result across all restarts). `graph[to][from]` is the
-/// number of times `to` was consumed right after `from`.
 pub fn solve(graph: &HashMap<Uuid, HashMap<Uuid, i32>>, nodes: &[Uuid]) -> Vec<Uuid> {
     if nodes.is_empty() {
         return vec![];
@@ -89,7 +79,6 @@ fn window_cost(graph: &HashMap<Uuid, HashMap<Uuid, i32>>, order: &[Uuid], i: usi
         + graph.get(d).and_then(|e| e.get(c)).copied().unwrap_or(0)
 }
 
-/// Sum of edge weights between adjacent items in `order`.
 #[inline]
 pub fn total_score(graph: &HashMap<Uuid, HashMap<Uuid, i32>>, order: &[Uuid]) -> i32 {
     order

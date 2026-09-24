@@ -27,9 +27,7 @@ mod repository;
 
 const MAX_PULL_LIMIT: u32 = 500;
 
-/// Two consumptions by the same shopper further apart than this aren't
-/// linked by a transition edge: they're treated as separate shopping trips,
-/// so e.g. last week's final item doesn't link to this week's first one.
+/// Consumptions further apart are separate trips and don't form an edge.
 const EDGE_WINDOW: Duration = Duration::from_secs(45 * 60);
 
 pub struct Handler {
@@ -45,10 +43,6 @@ impl Handler {
         }
     }
 
-    /// Applies a command at most once per `command_id`: a replayed id
-    /// returns the stored outcome of the first attempt without re-applying
-    /// anything. Once an accepted command has committed, every member of the
-    /// touched entities is notified to pull.
     pub async fn execute(
         &self,
         user_id: Uuid,
@@ -73,7 +67,7 @@ impl Handler {
             .await?;
         unit.commit().await?;
 
-        // Only after commit, so a rolled-back command never triggers a pull.
+        // Only after commit, so rolled-back work never pokes clients.
         if outcome == CommandOutcome::Accepted {
             for recipient in recipients {
                 self.notifier.publish(recipient);
@@ -82,8 +76,6 @@ impl Handler {
         Ok(outcome)
     }
 
-    /// Fires whenever an accepted command touching an entity this user is a
-    /// member of commits.
     pub fn subscribe_changes(&self, user_id: Uuid) -> Box<dyn ChangeSubscription> {
         self.notifier.subscribe(user_id)
     }
@@ -114,7 +106,6 @@ impl Handler {
     }
 }
 
-/// `recipients` collects every user whose change log was appended to.
 async fn apply(
     unit: &mut dyn CommandUnitOfWork,
     user_id: Uuid,
@@ -146,8 +137,7 @@ async fn apply(
             if let Some(rejection) = check_version(current, *expected_version, basket_not_found) {
                 return Ok(rejection);
             }
-            // Deleted for everyone; members stay attached so each gets the
-            // delete.
+            // Members stay attached so each of them receives the delete.
             let version = unit.baskets().soft_delete(*basket_id, user_id).await?;
             let deleted = ChangedEntity::Basket {
                 id: *basket_id,
@@ -212,14 +202,8 @@ async fn apply(
                 .upsert(&canonical_name(display_name), display_name)
                 .await?;
 
-            // Re-adding a previously removed/consumed item should revive its
-            // existing row rather than piling up a fresh duplicate row for
-            // the same item. The row adopts the client's freshly-generated
-            // basket_item_id so the client and server always agree on the id
-            // of the item it just optimistically added, instead of the
-            // client only discovering a server-assigned id via a later full
-            // pull. It also re-sorts to the end like a genuine fresh add
-            // instead of resurrecting its original position.
+            // Reviving the old row keeps its consumption history on one row; it adopts the
+            // client's new id so client and server agree on it without a round trip.
             let applied = unit
                 .basket_items()
                 .reactivate(user_id, *basket_id, *basket_item_id, item_id, display_name)
@@ -280,11 +264,8 @@ async fn apply(
                 return Ok(basket_item_not_found());
             };
             let consumed_at_ms = consumed_at_or_now(*consumed_at_ms);
-            // The previous item in this shopper's own chain: same user, same
-            // basket, same shop, recent enough. Per user so two members
-            // splitting up the store each record their own correct path
-            // instead of interleaving into nonsense edges. Looked up before
-            // recording this consumption so it doesn't see itself.
+            // Chained per shopper, so members shopping one basket together don't
+            // interleave into bogus edges.
             let previous_item_id = unit
                 .ordering()
                 .last_consumption(*basket_id, *shop_id, user_id)
@@ -319,10 +300,6 @@ async fn apply(
     Ok(CommandOutcome::Accepted)
 }
 
-/// Re-solves a shop's learned item order after a consumption changes its
-/// transition graph and appends the resulting shop snapshot as a change like
-/// any other mutation. That snapshot is the only place the order is stored:
-/// it's what clients receive, so there's no separate copy to keep in sync.
 async fn resolve_shop_order(
     unit: &mut dyn CommandUnitOfWork,
     user_id: Uuid,
@@ -333,20 +310,14 @@ async fn resolve_shop_order(
 ) -> Result<(), StorageError> {
     let edges = unit.ordering().transitions(shop_id).await?;
 
-    // The node set is every item that has ever appeared in this shop's
-    // transitions, plus the item just consumed — that union is what lets a
-    // shop's very first-ever consumption (no edge yet) still get a position,
-    // which the adjacency map's keys alone would miss.
+    // A shop's first consumption has no edge yet but still needs a position.
     let mut nodes: HashSet<Uuid> = edges
         .iter()
         .flat_map(|edge| [edge.from_item_id, edge.to_item_id])
         .collect();
     nodes.insert(current_item_id);
-    // Sorted for determinism: HashSet's iteration order depends on the
-    // process's randomly-seeded hasher, which would otherwise make the
-    // starting vector fed into graph::solve's fixed-seed shuffles (and
-    // therefore the resolved order) vary across server restarts even with
-    // byte-identical transition data.
+    // HashSet order is randomly seeded per process; sorting keeps the fixed-seed
+    // solver deterministic across restarts.
     let mut nodes: Vec<Uuid> = nodes.into_iter().collect();
     nodes.sort();
 
@@ -376,8 +347,6 @@ async fn append_basket_upsert(
     append_for_members(unit, command_id, &basket_upsert(snapshot), recipients).await
 }
 
-/// Appends a change to the log of every member of the changed entity, so all
-/// of them pull it, and records them for notification after commit.
 pub(crate) async fn append_for_members(
     unit: &mut dyn CommandUnitOfWork,
     command_id: Uuid,
@@ -396,8 +365,7 @@ pub(crate) async fn append_for_members(
     Ok(())
 }
 
-/// The client's consumption time, or now if it's missing or in the future
-/// (a device clock can be off; the future would also break the edge window).
+/// Device clocks can be off, and a future time would break the edge window.
 fn consumed_at_or_now(consumed_at_ms: i64) -> i64 {
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -426,9 +394,6 @@ pub(crate) fn shop_upsert(snapshot: ShopSnapshot) -> ChangedEntity {
     }
 }
 
-/// The rejection to return, if any: `not_found` when the entity doesn't
-/// exist, a version conflict when the client's expected version doesn't
-/// match the current one (another device changed it first).
 fn check_version(
     current: Option<i64>,
     expected: i64,

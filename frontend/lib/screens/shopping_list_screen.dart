@@ -58,7 +58,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   Map<String, bool> consumedItems = {};
   Map<String, bool> slidingItems = {};
   Map<String, bool> deletingItems = {};
-  // Selected shop's learned order, only used for debug captions.
   List<String> shopOrder = [];
 
   late AnimationController _fabAnimationController;
@@ -76,8 +75,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _debugService.addListener(_onDebugChanged);
     _debugService.refresh();
     _syncEvents.start();
-    // Live updates only while visible: the OS suspends backgrounded apps
-    // anyway, and coming back must not show stale data until the next poll.
+    // Only while visible: the OS suspends backgrounded apps anyway.
     _lifecycleListener = AppLifecycleListener(
       onShow: () {
         _syncService.sync(force: true);
@@ -96,9 +94,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _dataRefreshSubscription = _syncService.dataRefreshStream.listen((_) {
       debugPrint('[ShoppingListScreen] Cache updated by sync — refreshing UI');
       if (mounted) {
-        // _loadBaskets reloads the selected basket itself, after
-        // re-validating the selection; a separate _loadData here could still
-        // carry the id of a basket this sync just deleted.
+        // Not _loadData directly: it could still carry the id of a basket this sync deleted.
         _loadBaskets();
         _loadShops();
       }
@@ -150,8 +146,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     super.dispose();
   }
 
-  // ==================== Data Loading ====================
-
   void _onSearchChanged() => _searchItems(_textController.text);
 
   void _onFocusChanged() {
@@ -168,7 +162,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       return;
     }
 
-    // Can't search without a basket
     if (currentBasketId.isEmpty) {
       setState(() => suggestions = []);
       return;
@@ -176,7 +169,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
     try {
       final results = await _apiService.searchItems(query, currentBasketId);
-      // Discard stale results if the user has typed more since this call started
       if (_lastSearchQuery != query || !mounted) return;
       setState(() {
         suggestions = results.take(AppConstants.maxSearchSuggestions).toList();
@@ -195,10 +187,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
     try {
       final loadedBaskets = await _apiService.listBaskets();
-      // The selected basket may have been deleted on another device since
-      // the last load — if so, fall back the same way a local delete does
-      // (_confirmDeleteBasket) instead of silently showing a stale, blank
-      // basket for an id that no longer resolves to anything.
       final selectedBasketGone =
           currentBasketId.isNotEmpty &&
           !loadedBaskets.any((b) => b.id == currentBasketId);
@@ -216,8 +204,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
           consumedItems.clear();
         }
       });
-      // Also when there's no basket at all (e.g. a fresh account):
-      // _loadData then just ends the initial loading state.
+      // Also without any basket, so the initial loading state ends.
       await _loadData();
     } on UnauthorizedException {
       setState(() => isLoadingBaskets = false);
@@ -236,12 +223,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
     try {
       final loadedShops = await _apiService.listShops();
-      // The selected shop may have been deleted on another device since the
-      // last load — if so, fall back the same way a local delete does
-      // (_confirmDeleteShop) instead of leaving a stale, now-invalid
-      // currentShopId wired up internally (it would just get silently
-      // rejected as shop_not_found the next time it's used to consume an
-      // item, instead of the friendly "select a shop" prompt).
       final selectedShopGone =
           currentShopId.isNotEmpty &&
           !loadedShops.any((s) => s.id == currentShopId);
@@ -283,8 +264,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       final loadedShopOrder = currentShopId.isEmpty
           ? <String>[]
           : await _apiService.shopItemOrder(currentShopId);
-      // The selection changed while loading (e.g. the basket was deleted and
-      // another one selected): this result is stale, the newer load wins.
+      // The selection changed while loading, so this result is stale.
       if (!mounted || basketId != currentBasketId) return;
       setState(() {
         basket = loadedBasket;
@@ -303,8 +283,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     }
   }
 
-  /// Syncs with the server right away (past any failure backoff), then
-  /// reloads everything from the replica.
   Future<void> _refresh() async {
     if (!ConnectivityService().isOnline) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -316,10 +294,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     await Future.wait([_loadBaskets(), _loadShops()]);
   }
 
-  // ==================== Item Actions ====================
-
   void _handleItemSelection(String itemName) async {
-    // Keep focus to prevent keyboard from closing
+    // Keeps the keyboard open.
     if (!_focusNode.hasFocus) {
       _focusNode.requestFocus();
     }
@@ -425,7 +401,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         });
       }
     } catch (e) {
-      // On error, reload to restore actual state
       if (mounted) {
         await _loadData();
       }
@@ -440,9 +415,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
           suggestions.removeWhere((item) => item.id == itemId);
         });
       }
-    } catch (e) {
-      // Silent fail
-    }
+    } catch (_) {}
   }
 
   Future<void> _addItemToBasket(String itemName) async {
@@ -451,12 +424,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     try {
       await _apiService.addItemToBasket(currentBasketId, itemName);
       await _loadData();
-    } catch (e) {
-      // Silent fail
-    }
+    } catch (_) {}
   }
-
-  // ==================== FAB Actions ====================
 
   void _expandFab() {
     setState(() => isFabExpanded = true);
@@ -477,13 +446,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   void _submitItem() {
     final itemName = _textController.text.trim();
     if (itemName.isNotEmpty) {
-      // Request focus immediately to prevent keyboard from closing
+      // Keeps the keyboard open.
       _focusNode.requestFocus();
       _handleItemSelection(itemName);
     }
   }
-
-  // ==================== Selection Actions ====================
 
   void _switchBasket(BasketMetadata basketMeta) {
     Navigator.of(context).pop();
@@ -519,9 +486,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
           consumedItems.clear();
         });
         await _loadData();
-      } catch (e) {
-        // Silent fail
-      }
+      } catch (_) {}
     }
   }
 
@@ -533,9 +498,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         final newShopId = await _apiService.createShop(name);
         await _loadShops();
         setState(() => currentShopId = newShopId);
-      } catch (e) {
-        // Silent fail
-      }
+      } catch (_) {}
     }
   }
 
@@ -648,8 +611,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     return result;
   }
 
-  // ==================== Helper Methods ====================
-
   String _getCurrentBasketName() {
     if (currentBasketId.isEmpty) {
       return isLoadingBaskets ? 'Loading...' : 'No Basket';
@@ -676,8 +637,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         )
         .name;
   }
-
-  // ==================== Sheet Builders ====================
 
   void _showBottomSheet(String type) {
     showModalBottomSheet(
@@ -788,8 +747,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         : item.canonicalItemId.substring(0, 8);
     return '${position < 0 ? 'unordered' : 'pos $position'} · $id';
   }
-
-  // ==================== UI Builders ====================
 
   @override
   Widget build(BuildContext context) {

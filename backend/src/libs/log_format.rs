@@ -13,11 +13,8 @@ use tracing_subscriber::{
     registry::LookupSpan,
 };
 
-/// Renders each event as a small YAML document. Multi-line field values
-/// (e.g. JSON request/response bodies logged by the body-logging
-/// middleware) are kept as literal block scalars instead of being escaped
-/// onto a single line, which is what makes this more readable than the
-/// stock "pretty" or "json" formats for that use case.
+/// Keeps multi-line (e.g. JSON) field values as literal block scalars instead of
+/// one escaped line.
 pub struct YamlEventFormat;
 
 impl<S, N> FormatEvent<S, N> for YamlEventFormat
@@ -105,9 +102,6 @@ impl FieldVisitor<'_, '_> {
             return;
         }
 
-        // Pretty-print field values that are themselves JSON (e.g. logged
-        // request/response bodies) so they read as an indented block
-        // instead of one long escaped line.
         let pretty_json = serde_json::from_str::<serde_json::Value>(value)
             .ok()
             .and_then(|v| serde_json::to_string_pretty(&v).ok());

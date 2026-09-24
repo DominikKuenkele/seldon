@@ -83,7 +83,6 @@ class _AuthSheetState extends State<AuthSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Handle bar
                 Center(
                   child: Container(
                     width: 40,
@@ -96,7 +95,6 @@ class _AuthSheetState extends State<AuthSheet> {
                   ),
                 ),
 
-                // Title
                 Text(
                   _isLogin ? 'Welcome Back' : 'Create Account',
                   style: GoogleFonts.prata(
@@ -117,7 +115,6 @@ class _AuthSheetState extends State<AuthSheet> {
                 ),
                 const SizedBox(height: 32),
 
-                // Email field
                 TextFormField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
@@ -157,7 +154,6 @@ class _AuthSheetState extends State<AuthSheet> {
                 ),
                 const SizedBox(height: 16),
 
-                // Password field
                 TextFormField(
                   controller: _passwordController,
                   obscureText: true,
@@ -198,7 +194,6 @@ class _AuthSheetState extends State<AuthSheet> {
                 ),
                 const SizedBox(height: 24),
 
-                // Error message
                 if (_errorMessage != null)
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -218,7 +213,6 @@ class _AuthSheetState extends State<AuthSheet> {
                     ),
                   ),
 
-                // Submit button
                 SizedBox(
                   height: 56,
                   child: ElevatedButton(
@@ -253,7 +247,6 @@ class _AuthSheetState extends State<AuthSheet> {
                 ),
                 const SizedBox(height: 16),
 
-                // Toggle login/register
                 TextButton(
                   onPressed: _isLoading
                       ? null

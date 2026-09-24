@@ -7,7 +7,6 @@ use crate::{
     entities::membership::{Member, SharedEntity},
 };
 
-/// `(table, entity column, id)` for a shared entity's membership table.
 fn membership(entity: SharedEntity) -> (&'static str, &'static str, Uuid) {
     match entity {
         SharedEntity::Basket(id) => ("basket_members", "basket_id", id),

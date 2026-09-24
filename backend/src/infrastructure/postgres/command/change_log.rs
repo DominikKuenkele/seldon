@@ -53,7 +53,7 @@ impl ChangeLog for PgCommandUnitOfWork {
         } else {
             OPERATION_DELETE
         };
-        // Deletes store a JSON `null` snapshot, not SQL NULL.
+        // Deletes store JSON `null`, not SQL NULL.
         let snapshot = Json(match snapshot {
             Some(snapshot) => serde_json::to_value(snapshot)?,
             None => serde_json::Value::Null,
@@ -61,7 +61,6 @@ impl ChangeLog for PgCommandUnitOfWork {
         if recipients.is_empty() {
             return Ok(());
         }
-        // One row per recipient: each user's log gets its own cursor.
         sqlx::query(
             "INSERT INTO sync_changes \
              (user_id, command_id, entity_type, entity_id, operation, version, snapshot) \
@@ -80,9 +79,7 @@ impl ChangeLog for PgCommandUnitOfWork {
     }
 }
 
-/// Stored shape of `sync_changes.snapshot`. One struct for both entity
-/// types (only the relevant fields are written), with every field
-/// defaulted so older rows missing a field still load.
+/// Fields default, so rows written before a field existed still load.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct SnapshotJson {
@@ -93,7 +90,6 @@ pub(super) struct SnapshotJson {
     items: Option<Vec<BasketItemJson>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     ordered_canonical_item_ids: Option<Vec<Uuid>>,
-    /// 0 in rows written before member counts existed.
     member_count: i32,
 }
 

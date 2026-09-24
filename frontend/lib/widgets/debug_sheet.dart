@@ -9,9 +9,6 @@ import 'sheet_handle.dart';
 
 const _mono = TextStyle(fontFamily: 'monospace', fontSize: 12);
 
-/// Ordering internals for the selected shop and basket: local sync state,
-/// the shop's transition graph in solved order, and the basket's recent
-/// consumption sequence. Graph and consumptions need the server.
 class DebugSheet extends StatefulWidget {
   final String shopId;
   final String basketId;

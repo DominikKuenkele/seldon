@@ -1,4 +1,3 @@
-/// Someone a basket or shop is shared with. Every member has full rights.
 class Member {
   final String userId;
   final String email;

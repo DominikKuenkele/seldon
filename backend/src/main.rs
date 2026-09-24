@@ -23,11 +23,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn init_tracing(
-    log_config: &shopping::config::Tracing,
-) -> Result<(), Box<dyn std::error::Error>> {
-    // tower_http request/response tracing is always emitted at debug,
-    // independent of the app's configured log level.
+fn init_tracing(log_config: &shopping::config::Tracing) -> Result<(), Box<dyn std::error::Error>> {
     let env_filter = format!("shopping={0},tower_http=debug", log_config.level);
     let env_filter = tracing_subscriber::EnvFilter::try_new(env_filter)?;
 

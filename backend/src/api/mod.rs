@@ -1,6 +1,3 @@
-//! Entrypoint layer: HTTP handlers and wire formats (JSON DTOs, protobuf),
-//! translated to and from domain language.
-
 pub mod auth;
 pub mod command_sync;
 pub mod debug;

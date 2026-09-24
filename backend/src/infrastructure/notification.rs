@@ -9,13 +9,11 @@ use uuid::Uuid;
 
 use crate::domain::notification::{ChangeNotifier, ChangeSubscription};
 
-/// Only a notification is sent, never data, so a small buffer suffices: a
-/// subscriber that falls behind just sees one "changed".
+/// Only a poke, never data, so a lagging subscriber losing some is harmless.
 const CHANNEL_CAPACITY: usize = 16;
 
-/// Per-user broadcast within this process. Only reaches clients connected to
-/// the same backend instance; running several instances would need a shared
-/// channel (e.g. Postgres LISTEN/NOTIFY) behind the same port.
+/// Only reaches clients of this process; several instances would need e.g.
+/// Postgres LISTEN/NOTIFY.
 #[derive(Default)]
 pub struct InProcessChangeNotifier {
     channels: Arc<Mutex<HashMap<Uuid, broadcast::Sender<()>>>>,
@@ -33,7 +31,6 @@ impl ChangeNotifier for InProcessChangeNotifier {
         if let Some(sender) = channels.get(&user_id)
             && sender.send(()).is_err()
         {
-            // No subscribers left.
             channels.remove(&user_id);
         }
     }

@@ -15,8 +15,6 @@ import 'database.dart';
 
 const _uuid = Uuid();
 
-/// A command the server refused to apply (e.g. a stale `expected_version`
-/// because another device changed the entity first, or a validation error).
 class SyncRejection {
   SyncRejection({
     required this.commandId,
@@ -29,13 +27,6 @@ class SyncRejection {
   final String message;
 }
 
-/// Drives the offline-first sync loop: pushes pending commands from the
-/// local outbox to the server, then pulls authoritative changes and applies
-/// them to the SQLite replica tables.
-///
-/// Push and pull always run per-batch: outbox commands are individually
-/// acknowledged or rejected (never bulk-cleared), and pulled changes are
-/// applied together with the cursor advance in a single transaction.
 class SyncService {
   static final SyncService _instance = SyncService._internal();
   factory SyncService() => _instance;
@@ -46,8 +37,6 @@ class SyncService {
   static const Duration _baseBackoff = Duration(seconds: 5);
   static const Duration _maxBackoff = Duration(minutes: 5);
 
-  /// While the live-updates socket is connected, the server announces
-  /// changes, so polling only runs as a rare safety net.
   static const Duration _fallbackPollInterval = Duration(minutes: 5);
   static const int _maxRebaseRetries = 5;
 
@@ -62,8 +51,6 @@ class SyncService {
   DateTime? _nextRetryAt;
   DateTime? _lastSuccessfulSyncAt;
 
-  /// Set by `SyncEventsService` while the server is notifying this client of
-  /// changes; stretches the periodic poll to [_fallbackPollInterval].
   bool liveUpdatesConnected = false;
   StreamSubscription<bool>? _connectivitySubscription;
   Timer? _periodicSyncTimer;
@@ -78,12 +65,8 @@ class SyncService {
 
   Stream<SyncStatus> get syncStatusStream => _syncStatusController.stream;
 
-  /// Fires whenever the local replica is updated by a pull. The UI should
-  /// reload from replica tables when this emits.
   Stream<void> get dataRefreshStream => _dataRefreshController.stream;
 
-  /// Fires whenever the server rejects a queued command (e.g. version
-  /// conflict). The UI can surface these to the user.
   Stream<SyncRejection> get rejectionStream => _rejectionController.stream;
 
   Stream<void> get authenticationFailureStream =>
@@ -95,8 +78,7 @@ class SyncService {
     _connectivitySubscription = _connectivity.onlineStatusStream.listen((
       isOnline,
     ) {
-      // Connectivity just came back: this is a strong signal, so retry now
-      // regardless of any backoff from prior failures.
+      // A strong signal: retry now, ignoring backoff from earlier failures.
       if (isOnline) sync(force: true);
     });
 
@@ -109,23 +91,13 @@ class SyncService {
     }
   }
 
-  /// Triggers an immediate sync attempt. Safe to call after every locally
-  /// queued command; a no-op while offline, already syncing, or backing off
-  /// after repeated failures (unless [force] is set).
   Future<bool> sync({bool force = false}) async {
     if (_isSyncing) {
-      // A mutation raced an in-flight sync: that sync's pull may already be
-      // building its snapshot without this new local change, so it can't be
-      // relied on to carry it. Coalesce into one more run right after the
-      // current one finishes, instead of silently dropping this request.
+      // That sync's pull may not include this change, so run once more afterwards.
       _syncAgainRequested = true;
       return false;
     }
-    // Claimed synchronously, with no `await` between the check above and
-    // this assignment — otherwise two calls arriving close together (e.g.
-    // the periodic timer and a post-mutation call) could both observe
-    // `_isSyncing == false` during the first `await` below and both end up
-    // running `_pushLoop`/`_pull` at the same time.
+    // Set before any await, so two near-simultaneous callers can't both start a sync.
     _isSyncing = true;
     try {
       if (!_connectivity.isOnline) return false;
@@ -161,9 +133,6 @@ class SyncService {
         DateTime.now().difference(lastSuccess) < _fallbackPollInterval;
   }
 
-  /// Resets or grows the backoff window based on whether the last attempt
-  /// succeeded, so repeated failures (offline, server errors) back off
-  /// instead of hammering the network/battery every 30s.
   void _recordAttemptResult(bool succeeded) {
     if (succeeded) {
       _lastSuccessfulSyncAt = DateTime.now();
@@ -179,10 +148,6 @@ class SyncService {
     );
   }
 
-  /// Pushes pending outbox commands in ordered batches. Returns false if a
-  /// batch could not be delivered (offline, unauthorized, or server error),
-  /// leaving remaining commands pending for the next attempt. Any rejections
-  /// collected along the way are always reconciled before returning.
   Future<bool> _push(String sessionId) async {
     final rejections = <SyncRejection>[];
     try {
@@ -279,21 +244,8 @@ class SyncService {
     }
   }
 
-  /// A rejected command means the local optimistic mutation it applied no
-  /// longer matches the server's state (e.g. a stale version after a
-  /// concurrent edit on another device). There's no per-entity "refetch"
-  /// endpoint, so the simplest correct fix is to drop the local replica
-  /// cache entirely and rebuild it from cursor 0 — the change log always
-  /// contains full snapshots, so this reconstructs authoritative state.
-  ///
-  /// A `version_conflict` on one queued command also drags down every
-  /// command queued after it for the same basket/shop, since each one's
-  /// `expected_version` was chained off the previous command's assumed
-  /// (never actually applied) bump — not because those later commands are
-  /// themselves in genuine conflict. Once the replica reflects authoritative
-  /// state again, `_rebaseVersionConflicts` rebuilds those specific
-  /// commands against it and requeues them, so a real user action isn't
-  /// silently lost just because it happened to be queued behind one.
+  /// There's no per-entity refetch, so rebuild the replica from cursor 0. Commands
+  /// queued behind a conflicting one only failed because of it, so they get rebased.
   Future<void> _reconcileRejections(
     String sessionId,
     List<SyncRejection> rejections,
@@ -313,20 +265,11 @@ class SyncService {
     });
     await _pull(sessionId);
     if (await _rebaseVersionConflicts(db)) {
-      // Rebased commands are back in the outbox as 'pending'; coalesce
-      // into one more sync pass right after this one finishes.
       _syncAgainRequested = true;
     }
   }
 
-  /// Rebuilds and requeues outbox commands that were rejected with
-  /// `version_conflict` against the just-reconciled, authoritative local
-  /// state. Only `version_conflict` is retried this way — every other
-  /// rejection code (validation errors, not-found, etc.) is a genuine,
-  /// non-transient problem that rebuilding the command can't fix, and
-  /// retrying it would just loop. Capped by `retry_count` (already tracked
-  /// per outbox row) so a sustained edit war between devices can't retry
-  /// forever. Returns whether anything was requeued.
+  /// Only version_conflict is transient; retrying other rejections would just loop.
   Future<bool> _rebaseVersionConflicts(Database db) async {
     final rows = await db.query(
       'outbox_commands',
@@ -362,9 +305,6 @@ class SyncService {
           );
           rebasedAny = true;
         } else if (outcome.satisfied) {
-          // The reconciled snapshot already reflects what this command was
-          // trying to achieve (e.g. another device already removed/deleted
-          // the same target) — nothing left to retry.
           await transaction.update(
             'outbox_commands',
             {'state': 'acknowledged'},
@@ -372,8 +312,6 @@ class SyncService {
             whereArgs: [row['sequence']],
           );
         }
-        // Otherwise abandoned (e.g. the basket/shop itself is gone): leave
-        // the row as its original terminal 'rejected' state.
       }
     });
     return rebasedAny;
@@ -397,8 +335,7 @@ class SyncService {
       case CommandEnvelope_Command.createBasket:
       case CommandEnvelope_Command.createShop:
       case CommandEnvelope_Command.notSet:
-        // CreateBasket/CreateShop carry no expected_version and so never
-        // get version_conflict in the first place.
+        // Create* carry no expected_version, so they never conflict.
         return Future.value(const _RetryOutcome.abandoned());
     }
   }
@@ -646,9 +583,6 @@ class SyncService {
     _authenticationFailureController.add(null);
   }
 
-  /// Pulls authoritative changes since the last known server cursor and
-  /// applies them to the replica tables, advancing the cursor atomically
-  /// with each applied batch.
   Future<bool> _pull(String sessionId) async {
     final db = await _database.database;
     var hasMore = true;
@@ -786,8 +720,7 @@ class SyncService {
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
-  /// Snapshots written before member counts existed carry 0; there's always
-  /// at least the recipient.
+  /// Snapshots from before member counts existed carry 0.
   static int _memberCount(int fromSnapshot) =>
       fromSnapshot > 0 ? fromSnapshot : 1;
 
@@ -822,9 +755,6 @@ class SyncService {
   }
 }
 
-/// Outcome of rebuilding a rejected command against reconciled local state:
-/// either a corrected [CommandEnvelope] to requeue, confirmation that the
-/// command's goal is already satisfied, or that retrying it makes no sense.
 class _RetryOutcome {
   const _RetryOutcome.rebuilt(CommandEnvelope envelope)
     : rebuilt = envelope,

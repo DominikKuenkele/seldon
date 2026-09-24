@@ -1,10 +1,7 @@
 use std::fmt;
 
-/// Any failure inside a repository implementation. Keeps the domain free of
-/// storage-specific error types; infrastructure errors convert via `?`.
-///
-/// Deliberately doesn't implement `std::error::Error` itself, so the blanket
-/// `From` below doesn't collide with `From<T> for T`.
+/// Deliberately not `std::error::Error`, so the blanket `From` below doesn't
+/// collide with `From<T> for T`.
 pub struct StorageError(Box<dyn std::error::Error + Send + Sync>);
 
 impl<E: std::error::Error + Send + Sync + 'static> From<E> for StorageError {

@@ -4,9 +4,7 @@ import '../models/debug_info.dart';
 import 'auth_service.dart';
 import 'database.dart';
 
-/// Whether the current user may see debug information (`users.is_debug`
-/// server-side) and whether they've switched debug mode on. The server
-/// enforces access to `/debug/*` on its own — this only drives the UI.
+/// Only drives the UI; the server enforces /debug/* access on its own.
 class DebugService extends ChangeNotifier {
   static final DebugService _instance = DebugService._internal();
   factory DebugService() => _instance;

@@ -5,11 +5,6 @@ import '../models/basket_metadata.dart';
 import '../models/shop_metadata.dart';
 import 'database.dart';
 
-/// Reads local state directly from the SQLite replica.
-///
-/// The replica is updated transactionally alongside outbox commands and
-/// authoritative sync-change application, so reads here never need to replay
-/// pending operations on top of a stale cache.
 class ReplicaRepository {
   ReplicaRepository({DatabaseService? database})
     : _database = database ?? DatabaseService();
@@ -95,7 +90,6 @@ class ReplicaRepository {
         .toList();
   }
 
-  /// Ordered canonical item ids for a shop, as last received from the server.
   Future<List<String>> shopItemOrder(String shopId) async {
     final db = await _database.database;
     final rows = await db.query(
@@ -110,15 +104,8 @@ class ReplicaRepository {
   }
 }
 
-/// Re-sorts [items] to match a shop's learned purchase order.
-///
-/// Items whose `canonicalItemId` doesn't appear in [orderedCanonicalItemIds]
-/// (an item never bought at this shop, or one added offline and not yet
-/// resolved against the server's catalog) are appended at the end, in their
-/// original relative order — partitioned rather than sorted with a single
-/// comparator, since `List.sort` isn't documented as stable. An empty
-/// [orderedCanonicalItemIds] (the shop has never had a consumption yet)
-/// leaves [items] unchanged.
+/// Items not in the order go last, in their original order: partitioned rather
+/// than sorted, since List.sort isn't stable.
 List<BasketItem> applyShopOrder(
   List<BasketItem> items,
   List<String> orderedCanonicalItemIds,

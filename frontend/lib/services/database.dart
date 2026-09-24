@@ -3,7 +3,6 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
-/// Central database service managing both cache and operations queue
 class DatabaseService {
   static final DatabaseService _instance = DatabaseService._internal();
   factory DatabaseService() => _instance;
@@ -20,9 +19,7 @@ class DatabaseService {
   Future<Database> _initDatabase() async {
     String path;
     if (kIsWeb) {
-      // No native filesystem to resolve a path against, and no plugin
-      // registered for the default sqflite factory on web — swap in the
-      // WASM/IndexedDB-backed factory before opening anything.
+      // sqflite has no web plugin; use the WASM/IndexedDB-backed factory.
       databaseFactory = databaseFactoryFfiWeb;
       path = 'shopping_app.db';
     } else {
@@ -34,7 +31,6 @@ class DatabaseService {
       path,
       version: 1,
       onCreate: (db, version) async {
-        // Durable command outbox. Commands are protobuf bytes, ordered locally.
         await db.execute('''
           CREATE TABLE outbox_commands (
             sequence INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -48,7 +44,6 @@ class DatabaseService {
           )
         ''');
 
-        // Baskets cache table
         await db.execute('''
           CREATE TABLE baskets (
             id TEXT PRIMARY KEY,
@@ -61,7 +56,6 @@ class DatabaseService {
           )
         ''');
 
-        // Basket items cache table
         await db.execute('''
           CREATE TABLE basket_items (
             basket_id TEXT NOT NULL,
@@ -73,7 +67,6 @@ class DatabaseService {
           )
         ''');
 
-        // Shops cache table, including the learned item order
         await db.execute('''
           CREATE TABLE shops (
             id TEXT PRIMARY KEY,
@@ -87,7 +80,6 @@ class DatabaseService {
           )
         ''');
 
-        // A single server-issued cursor is advanced atomically with replica changes.
         await db.execute('''
           CREATE TABLE sync_state (
             key TEXT PRIMARY KEY CHECK (key = 'server_cursor'),
@@ -95,7 +87,6 @@ class DatabaseService {
           )
         ''');
 
-        // Indexes for performance
         await db.execute(
           'CREATE INDEX idx_basket_items_basket_id ON basket_items(basket_id)',
         );
@@ -103,9 +94,7 @@ class DatabaseService {
           'CREATE INDEX idx_outbox_state_sequence ON outbox_commands(state, sequence)',
         );
       },
-      // Schema history was folded into version 1. Devices still on an older,
-      // higher-numbered schema get their local replica deleted and recreated;
-      // everything is re-pulled from the server.
+      // Schema history was folded into version 1: older installs start over and re-pull.
       onDowngrade: onDatabaseDowngradeDelete,
     );
   }
@@ -118,7 +107,7 @@ class DatabaseService {
     }
   }
 
-  /// Clear all cache data (operations queue is NOT cleared)
+  /// Keeps the outbox.
   Future<void> clearCache() async {
     final db = await database;
     await db.transaction((transaction) async {
@@ -129,7 +118,6 @@ class DatabaseService {
     });
   }
 
-  /// Clear everything including operations queue
   Future<void> clearAll() async {
     final db = await database;
     await db.transaction((transaction) async {

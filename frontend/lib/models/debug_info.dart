@@ -1,4 +1,3 @@
-/// Ordering internals from `GET /debug/shops/{id}/graph`.
 class ShopGraph {
   final List<GraphNode> nodes;
   final List<GraphEdge> edges;
@@ -55,7 +54,6 @@ class GraphEdge {
   }
 }
 
-/// One row from `GET /debug/baskets/{id}/consumptions`.
 class Consumption {
   final int sequence;
   final String itemId;
@@ -84,7 +82,6 @@ class Consumption {
   }
 }
 
-/// Local-only sync state, read straight from SQLite.
 class LocalSyncInfo {
   final int serverCursor;
   final Map<String, int> outboxByState;

@@ -52,9 +52,7 @@ pub async fn auth_middleware(
     Ok(next.run(request).await)
 }
 
-/// Gates `/debug/*` to users with `users.is_debug`. Must run inside
-/// `auth_middleware`. Answers 404 rather than 403 so the endpoints aren't
-/// advertised to regular users.
+/// 404 rather than 403, so the endpoints aren't advertised.
 pub async fn require_debug(request: Request, next: Next) -> Result<Response, StatusCode> {
     let is_debug = request
         .extensions()

@@ -40,11 +40,6 @@ async fn consuming_records_a_transition_edge_reinforced_across_baskets_at_the_sa
     let shop_id = Uuid::new_v4();
     create_shop(&handler, user_id, shop_id).await;
 
-    // Two independent baskets visiting the same shop, each buying Apples
-    // then Bread. "Previous item" is scoped per basket (so basket 2 starts
-    // fresh, no edge from basket 1's last item), but the transition graph
-    // itself is scoped per shop, so the Apples->Bread edge must be the same
-    // (shop, from, to) row reinforced to weight 2, not two separate rows.
     for _ in 0..2 {
         let basket_id = Uuid::new_v4();
         create_basket(&handler, user_id, basket_id).await;
@@ -151,8 +146,7 @@ fn now_ms() -> i64 {
         .as_millis() as i64
 }
 
-/// Unique item names per test run: the catalog is global and shared with
-/// other tests, but edges are asserted by exact item ids.
+/// Unique per run: the catalog is global and shared with other tests.
 fn unique(base: &str) -> String {
     format!("{base}-{}", Uuid::new_v4().simple())
 }
@@ -177,7 +171,6 @@ async fn members_shopping_one_basket_together_record_their_own_chains() {
         add_item(&handler, alice, basket, id, name, index as i64 + 1).await;
         ids.push(id);
     }
-    // Alice takes the first half of the store, Bob the second, interleaved.
     let (a1, a2, b1, b2) = (ids[0], ids[1], ids[2], ids[3]);
     consume(&handler, alice, basket, a1, shop, 5).await;
     consume(&handler, bob, basket, b1, shop, 6).await;

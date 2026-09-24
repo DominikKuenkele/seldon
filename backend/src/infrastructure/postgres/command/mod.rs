@@ -25,8 +25,7 @@ mod ordering;
 mod processed_commands;
 mod shops;
 
-/// Arbitrary constant identifying the global command lock among advisory locks.
-const COMMAND_LOCK_KEY: i64 = 0x5348_4f50; // "SHOP"
+const COMMAND_LOCK_KEY: i64 = 0x5348_4f50;
 
 type SyncChangeRow = (
     i64,
@@ -52,8 +51,6 @@ impl PgCommandRepository {
 impl CommandRepository for PgCommandRepository {
     async fn begin(&self) -> Result<Box<dyn CommandUnitOfWork>, StorageError> {
         let mut transaction = self.pool.begin().await?;
-        // One lock for all command transactions (see the trait docs).
-        // Released automatically when the transaction ends.
         sqlx::query("SELECT pg_advisory_xact_lock($1)")
             .bind(COMMAND_LOCK_KEY)
             .execute(&mut *transaction)
@@ -80,7 +77,6 @@ impl CommandRepository for PgCommandRepository {
 
         let mut changes = Vec::with_capacity(rows.len());
         for (cursor, command_id, entity_type, entity_id, operation, version, snapshot) in rows {
-            // Deletes carry a JSON `null` snapshot.
             let snapshot: Option<SnapshotJson> = match snapshot {
                 Some(Json(value)) if operation != OPERATION_DELETE => {
                     Some(serde_json::from_value(value)?)
@@ -114,8 +110,8 @@ pub struct PgCommandUnitOfWork {
     pub(super) transaction: Transaction<'static, Postgres>,
 }
 
-/// One command's transaction. Implements every repository trait itself (one
-/// `impl` per file in this module), so each accessor just hands out `self`.
+/// Implements every repository trait itself (one impl per file), so each accessor
+/// returns `self`.
 #[async_trait]
 impl CommandUnitOfWork for PgCommandUnitOfWork {
     fn processed_commands(&mut self) -> &mut dyn ProcessedCommands {

@@ -2,7 +2,6 @@ use uuid::Uuid;
 
 use crate::entities::{basket::BasketSnapshot, shop::ShopSnapshot};
 
-/// One entry of a user's append-only change log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
     pub cursor: i64,
@@ -10,7 +9,7 @@ pub struct Change {
     pub entity: ChangedEntity,
 }
 
-/// `snapshot: None` means the entity was deleted.
+/// `snapshot: None` means deleted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChangedEntity {
     Basket {

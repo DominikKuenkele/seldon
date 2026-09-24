@@ -1,6 +1,5 @@
 use uuid::Uuid;
 
-/// The user behind a valid session, as needed per request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SessionUser {
     pub user_id: Uuid,

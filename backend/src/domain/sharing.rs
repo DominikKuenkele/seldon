@@ -1,7 +1,3 @@
-//! Sharing baskets and shops. There are no roles: every member has full
-//! rights, including adding and removing any member (removing yourself is
-//! leaving) and deleting the entity for everyone.
-
 use std::{collections::HashSet, sync::Arc};
 
 use uuid::Uuid;
@@ -23,10 +19,8 @@ use crate::{
 
 #[derive(Debug)]
 pub enum SharingError {
-    /// The entity doesn't exist, is deleted, or the requester isn't a member
-    /// (indistinguishable on purpose), or the member to remove isn't one.
+    /// Also when the requester isn't a member: indistinguishable on purpose.
     NotFound,
-    /// No account with that email.
     UserNotFound,
     Storage(StorageError),
 }
@@ -37,9 +31,7 @@ impl From<StorageError> for SharingError {
     }
 }
 
-/// Membership changes run as a unit of work like commands, under the same
-/// lock and through the same change logs, but aren't client commands: they're
-/// online-only and not deduplicated by command id.
+/// Not client commands: online-only, so not deduplicated by command id.
 pub struct Handler {
     repository: Arc<dyn CommandRepository>,
     notifier: Arc<dyn ChangeNotifier>,
@@ -65,10 +57,6 @@ impl Handler {
         Ok(members)
     }
 
-    /// Adds the account with `email`; a no-op if it already is a member. All
-    /// members, including the new one, receive the current state (with the
-    /// new member count) through their change logs. Sharing a basket doesn't
-    /// share any shop, or vice versa.
     pub async fn add(
         &self,
         user_id: Uuid,
@@ -97,10 +85,6 @@ impl Handler {
         Ok(())
     }
 
-    /// Removes `member_id` (possibly the requester: leaving). They receive a
-    /// delete through their change log, so the entity disappears from their
-    /// devices; the remaining members receive the current state with the new
-    /// member count. When the last member leaves, the entity is deleted.
     pub async fn remove(
         &self,
         user_id: Uuid,
@@ -114,9 +98,8 @@ impl Handler {
         if !members.contains(&member_id) {
             return Err(SharingError::NotFound);
         }
-        // The requester is a member, so the only one left can only be
-        // themselves leaving. Delete while still a member, since deleting
-        // requires membership.
+        // The last member can only be the requester leaving. Delete while still a
+        // member, since deleting requires membership.
         if members.len() == 1 {
             version = match entity {
                 SharedEntity::Basket(id) => unit.baskets().soft_delete(id, user_id).await?,
@@ -154,8 +137,7 @@ impl Handler {
     }
 }
 
-/// Sends the entity's current state to all its current members. The version
-/// isn't bumped: only the member count changed, which no command depends on.
+/// No version bump: only the member count changed, which no command depends on.
 async fn append_current_state(
     unit: &mut dyn CommandUnitOfWork,
     entity: SharedEntity,
@@ -168,8 +150,6 @@ async fn append_current_state(
     append_for_members(unit, Uuid::new_v4(), &current, recipients).await
 }
 
-/// The entity's current version if it exists, isn't deleted, and `user_id`
-/// is a member; `NotFound` otherwise.
 async fn version_as_member(
     unit: &mut dyn CommandUnitOfWork,
     entity: SharedEntity,

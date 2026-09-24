@@ -7,10 +7,7 @@ use axum::{
 
 const REDACTED: &str = "***";
 
-/// Logs request and response bodies at debug level. Only meant for JSON
-/// endpoints: non-JSON bodies (e.g. the protobuf sync routes) are logged
-/// as-is via lossy UTF-8, which is unreadable, so those routes log their
-/// already-decoded structs directly in the handler instead.
+/// Only for JSON endpoints; the protobuf routes log their decoded structs instead.
 pub async fn log_body(request: Request, next: Next) -> Response {
     let (parts, body) = request.into_parts();
     let bytes = to_bytes(body).await;
@@ -26,7 +23,9 @@ pub async fn log_body(request: Request, next: Next) -> Response {
 }
 
 async fn to_bytes(body: Body) -> Bytes {
-    axum::body::to_bytes(body, usize::MAX).await.unwrap_or_default()
+    axum::body::to_bytes(body, usize::MAX)
+        .await
+        .unwrap_or_default()
 }
 
 fn log_json(direction: &str, bytes: &[u8]) {

@@ -14,8 +14,6 @@ use shopping::entities::{
 };
 use uuid::Uuid;
 
-/// The latest change for `basket_id` in `user_id`'s change log, as
-/// `Some(item names)` for an upsert or `None` for a delete.
 async fn latest_basket_state(
     handler: &shopping::domain::command::Handler,
     user_id: Uuid,
@@ -221,11 +219,10 @@ async fn search_covers_accessible_baskets_only() {
     let (_, carol) = setup().await;
     let commands = command_handler(&pool);
     let items = item_handler(&pool);
-    // Unique per run: the catalog is global and other tests use common names.
+    // Unique per run: the catalog is global and shared with other tests.
     let tag = Uuid::new_v4().simple().to_string()[..8].to_string();
     let name = |base: &str| format!("{base}{tag}");
 
-    // Bob's shared basket.
     let shared_basket = Uuid::new_v4();
     create_basket(&commands, bob, shared_basket).await;
     add_item(
@@ -239,7 +236,6 @@ async fn search_covers_accessible_baskets_only() {
     .await;
     share(&pool, SharedEntity::Basket(shared_basket), bob, alice).await;
 
-    // Bob's private basket, consumed at a shop shared with Alice.
     let shop = Uuid::new_v4();
     create_shop(&commands, bob, shop).await;
     share(&pool, SharedEntity::Shop(shop), bob, alice).await;
@@ -249,7 +245,6 @@ async fn search_covers_accessible_baskets_only() {
     add_item(&commands, bob, private_basket, bought, &name("zgraph"), 1).await;
     consume(&commands, bob, private_basket, bought, shop, 2).await;
 
-    // Carol's items, never shared.
     let carol_basket = Uuid::new_v4();
     create_basket(&commands, carol, carol_basket).await;
     add_item(
@@ -288,7 +283,6 @@ async fn search_uses_the_accessible_spelling_not_the_catalogs() {
     let commands = command_handler(&pool);
     let tag = Uuid::new_v4().simple().to_string()[..8].to_string();
 
-    // Carol creates the catalog entry first, with her spelling.
     let carol_basket = Uuid::new_v4();
     create_basket(&commands, carol, carol_basket).await;
     add_item(
@@ -323,7 +317,6 @@ async fn search_uses_the_accessible_spelling_not_the_catalogs() {
     assert_eq!(names, vec![format!("nutella{tag}")]);
 }
 
-/// `member_count` of the latest snapshot of `entity` in `user_id`'s log.
 async fn latest_member_count(
     handler: &shopping::domain::command::Handler,
     user_id: Uuid,
@@ -375,7 +368,6 @@ async fn every_member_learns_the_member_count() {
         assert_eq!(latest_member_count(&commands, user, shop).await, Some(2));
     }
 
-    // Later changes keep carrying it, e.g. a consume re-solving the shop.
     let item = Uuid::new_v4();
     add_item(&commands, bob, basket_id, item, "Milk", 1).await;
     consume(&commands, bob, basket_id, item, shop_id, 2).await;

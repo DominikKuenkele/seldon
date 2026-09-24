@@ -10,18 +10,13 @@ import 'auth_service.dart';
 import 'connectivity_service.dart';
 import 'sync_service.dart';
 
-/// Keeps a WebSocket to `/sync/events` open while the app is in the
-/// foreground. The server only ever says "something changed"; this service
-/// reacts by running a normal [SyncService.sync], so pulling stays the only
-/// data path and a missed message is harmless (the periodic fallback poll
-/// and the resume sync still catch up).
+/// Only pokes: pulling stays the only data path, so missed messages are harmless.
 class SyncEventsService {
   static final SyncEventsService _instance = SyncEventsService._internal();
   factory SyncEventsService() => _instance;
   SyncEventsService._internal();
 
-  /// Server heartbeats arrive every 50s; missing two means the socket is dead
-  /// even if the OS hasn't noticed yet.
+  /// Heartbeats come every 50s; missing two means the socket is dead.
   static const Duration _watchdogTimeout = Duration(seconds: 120);
   static const Duration _baseReconnectDelay = Duration(seconds: 1);
   static const Duration _maxReconnectDelay = Duration(seconds: 60);
@@ -41,12 +36,9 @@ class SyncEventsService {
   final StreamController<bool> _connectionController =
       StreamController<bool>.broadcast();
 
-  /// Whether the server has accepted this client and will notify it of
-  /// changes.
   bool get isConnected => _connected;
   Stream<bool> get connectionStream => _connectionController.stream;
 
-  /// Connects (and keeps reconnecting) until [stop]. Safe to call repeatedly.
   void start() {
     if (_started) return;
     _started = true;
@@ -77,14 +69,13 @@ class SyncEventsService {
     _reconnectTimer?.cancel();
 
     final sessionId = await _authService.getSessionId();
-    // Re-checked: stop() or another connect may have happened meanwhile.
+    // stop() or another connect may have run meanwhile.
     if (sessionId == null || !_started || _channel != null) return;
 
     debugPrint('[SyncEventsService] Connecting to ${_eventsUri()}');
     final channel = WebSocketChannel.connect(_eventsUri());
     _channel = channel;
-    // Connection failures also surface on the stream below; this only keeps
-    // them from being reported as unhandled.
+    // Failures also arrive on the stream; this only keeps them from being unhandled.
     unawaited(channel.ready.then((_) {}, onError: (_) {}));
     _messageSubscription = channel.stream.listen(
       _onMessage,
@@ -122,7 +113,7 @@ class SyncEventsService {
   }
 
   void _onDisconnected(WebSocketChannel channel) {
-    // Ignore late callbacks from a channel that was already replaced.
+    // A late callback from an already replaced channel.
     if (!identical(channel, _channel)) return;
     debugPrint('[SyncEventsService] Disconnected');
     _closeChannel();

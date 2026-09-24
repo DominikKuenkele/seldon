@@ -6,9 +6,6 @@ import '../services/auth_service.dart';
 import '../services/sync_service.dart';
 import 'sheet_handle.dart';
 
-/// Who a basket or shop is shared with. Every member has full rights: anyone
-/// can add people by email or remove anyone, including themselves (leaving).
-/// Online-only; the shared entity itself then arrives through normal sync.
 class ShareSheet extends StatefulWidget {
   /// `'baskets'` or `'shops'`.
   final String collection;
@@ -75,7 +72,7 @@ class _ShareSheetState extends State<ShareSheet> {
     );
     if (added) {
       _emailController.clear();
-      // Pulls the new member count, so the share icon updates.
+      // Pulls the new member count for the share icon.
       SyncService().sync();
       await _load();
     }
@@ -115,7 +112,7 @@ class _ShareSheetState extends State<ShareSheet> {
           _apiService.removeMember(widget.collection, widget.id, member.userId),
     );
     if (!removed) return;
-    // Pulls the delete (when leaving) so the list updates right away.
+    // Pulls the delete when leaving.
     SyncService().sync();
     if (isSelf) {
       if (mounted) Navigator.of(context).pop();
@@ -124,8 +121,6 @@ class _ShareSheetState extends State<ShareSheet> {
     }
   }
 
-  /// Runs a sharing call, showing its error inline. Returns whether it
-  /// succeeded.
   Future<bool> _run(Future<void> Function() action) async {
     setState(() {
       _busy = true;
