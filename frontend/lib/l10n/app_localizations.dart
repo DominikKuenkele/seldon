@@ -194,18 +194,6 @@ abstract class AppLocalizations {
   /// **'Invalid email or password'**
   String get errorInvalidCredentials;
 
-  /// No description provided for @errorUserAlreadyExists.
-  ///
-  /// In en, this message translates to:
-  /// **'An account with this email already exists'**
-  String get errorUserAlreadyExists;
-
-  /// No description provided for @errorMissingCredentials.
-  ///
-  /// In en, this message translates to:
-  /// **'Email and password are required'**
-  String get errorMissingCredentials;
-
   /// No description provided for @errorOffline.
   ///
   /// In en, this message translates to:
@@ -541,6 +529,252 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not found, or no longer shared with you'**
   String get sharingNotFound;
+
+  /// No description provided for @authSignInWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with {provider}'**
+  String authSignInWith(String provider);
+
+  /// No description provided for @authOr.
+  ///
+  /// In en, this message translates to:
+  /// **'or'**
+  String get authOr;
+
+  /// No description provided for @authSecondFactorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmation code'**
+  String get authSecondFactorTitle;
+
+  /// No description provided for @authSecondFactorHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit code from your authenticator app, or one of your recovery codes.'**
+  String get authSecondFactorHint;
+
+  /// No description provided for @authCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get authCode;
+
+  /// No description provided for @authConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get authConfirm;
+
+  /// No description provided for @authSetupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up your authenticator'**
+  String get authSetupTitle;
+
+  /// No description provided for @authSetupHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the QR code with an authenticator app, then enter the code it shows.'**
+  String get authSetupHint;
+
+  /// No description provided for @authSetupManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Or enter this key manually:'**
+  String get authSetupManual;
+
+  /// No description provided for @authRecoveryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your recovery codes'**
+  String get authRecoveryTitle;
+
+  /// No description provided for @authRecoveryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'If you lose your authenticator, each of these codes works once instead. Store them somewhere safe, they are not shown again.'**
+  String get authRecoveryHint;
+
+  /// No description provided for @authRecoveryCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy codes'**
+  String get authRecoveryCopy;
+
+  /// No description provided for @authRecoveryCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get authRecoveryCopied;
+
+  /// No description provided for @authRecoverySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'ve saved them'**
+  String get authRecoverySaved;
+
+  /// No description provided for @authVerifyEmailTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your email'**
+  String get authVerifyEmailTitle;
+
+  /// No description provided for @authVerifyEmailHint.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a code to {email}. Others can only share lists with you once it is confirmed.'**
+  String authVerifyEmailHint(String email);
+
+  /// No description provided for @authResendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a new code'**
+  String get authResendCode;
+
+  /// No description provided for @authCodeSent.
+  ///
+  /// In en, this message translates to:
+  /// **'New code sent'**
+  String get authCodeSent;
+
+  /// No description provided for @authLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get authLater;
+
+  /// No description provided for @errorEmailTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'An account with this email already exists'**
+  String get errorEmailTaken;
+
+  /// No description provided for @errorPasswordTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'This password is too long'**
+  String get errorPasswordTooLong;
+
+  /// No description provided for @errorInvalidCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong code'**
+  String get errorInvalidCode;
+
+  /// No description provided for @errorExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'This took too long, please start again'**
+  String get errorExpired;
+
+  /// No description provided for @errorNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not possible for this account'**
+  String get errorNotAllowed;
+
+  /// No description provided for @errorOidcRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in was refused'**
+  String get errorOidcRejected;
+
+  /// No description provided for @errorOidcUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The sign-in service is unavailable'**
+  String get errorOidcUnavailable;
+
+  /// No description provided for @errorRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts, try again in a minute'**
+  String get errorRateLimited;
+
+  /// No description provided for @sharingLoginRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Create an account to share lists'**
+  String get sharingLoginRequired;
+
+  /// No description provided for @account.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get account;
+
+  /// No description provided for @accountGuest.
+  ///
+  /// In en, this message translates to:
+  /// **'Guest on this device'**
+  String get accountGuest;
+
+  /// No description provided for @accountCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create account or sign in'**
+  String get accountCreate;
+
+  /// No description provided for @accountEmailUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Email not confirmed yet'**
+  String get accountEmailUnconfirmed;
+
+  /// No description provided for @accountDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed-in devices'**
+  String get accountDevices;
+
+  /// No description provided for @accountThisDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get accountThisDevice;
+
+  /// No description provided for @accountLastUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Last used {date}'**
+  String accountLastUsed(String date);
+
+  /// No description provided for @accountSignOutDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get accountSignOutDevice;
+
+  /// No description provided for @accountChangePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Change password'**
+  String get accountChangePassword;
+
+  /// No description provided for @accountCurrentPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Current password'**
+  String get accountCurrentPassword;
+
+  /// No description provided for @accountNewPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'New password'**
+  String get accountNewPassword;
+
+  /// No description provided for @accountReplaceAuthenticator.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch authenticator app'**
+  String get accountReplaceAuthenticator;
+
+  /// No description provided for @accountSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get accountSaved;
 }
 
 class _AppLocalizationsDelegate

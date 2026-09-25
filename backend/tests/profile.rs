@@ -6,7 +6,7 @@ use shopping::domain::auth::AuthError;
 #[tokio::test]
 async fn language_follows_the_device_until_set() {
     let (pool, user_id) = setup().await;
-    let auth = auth_handler(&pool, 3600);
+    let auth = auth_handler(&pool);
     let language = || async { auth.profile(user_id).await.unwrap().unwrap().language };
 
     assert_eq!(language().await, None);
@@ -21,7 +21,7 @@ async fn language_follows_the_device_until_set() {
 #[tokio::test]
 async fn invalid_language_is_rejected_without_change() {
     let (pool, user_id) = setup().await;
-    let auth = auth_handler(&pool, 3600);
+    let auth = auth_handler(&pool);
     auth.set_language(user_id, Some("de")).await.unwrap();
 
     assert!(matches!(
@@ -43,7 +43,12 @@ async fn invalid_language_is_rejected_without_change() {
 async fn changing_the_language_notifies_the_users_devices() {
     let (pool, user_id) = setup().await;
     let notifier = std::sync::Arc::new(common::RecordingNotifier::default());
-    let auth = common::auth_handler_with(&pool, notifier.clone(), 3600);
+    let auth = common::auth_handler_with(
+        &pool,
+        notifier.clone(),
+        std::sync::Arc::new(common::RecordingMailer::default()),
+        Vec::new(),
+    );
 
     auth.set_language(user_id, Some("de")).await.unwrap();
     let _ = auth.set_language(user_id, Some("german")).await;

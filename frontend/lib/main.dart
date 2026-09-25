@@ -111,14 +111,8 @@ class _AuthCheckerState extends State<AuthChecker> {
   }
 
   Future<void> _checkAuth() async {
-    final isLoggedIn = await _authService.isLoggedIn();
-    if (mounted) {
-      if (isLoggedIn) {
-        Navigator.of(context).pushReplacementNamed('/shopping');
-      } else {
-        Navigator.of(context).pushReplacementNamed('/auth');
-      }
-    }
+    await _authService.ensureSession();
+    if (mounted) Navigator.of(context).pushReplacementNamed('/shopping');
   }
 
   @override

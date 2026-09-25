@@ -1,9 +1,10 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../constants/app_constants.dart';
-import '../models/auth_response.dart';
+import '../models/auth.dart';
 import '../models/profile.dart';
 import 'database.dart';
 import 'key_value_store.dart';
@@ -11,9 +12,17 @@ import 'locale_service.dart';
 
 enum AuthError {
   invalidCredentials,
-  userAlreadyExists,
-  missingCredentials,
+  invalidEmail,
+  emailTaken,
   passwordTooShort,
+  passwordTooLong,
+  expired,
+  invalidCode,
+  notAllowed,
+  oidcRejected,
+  oidcUnavailable,
+  cancelled,
+  rateLimited,
   invalidLanguage,
   offline,
   unknown,
@@ -29,9 +38,15 @@ class AuthException implements Exception {
 
 const _authErrorCodes = {
   'invalid_credentials': AuthError.invalidCredentials,
-  'user_already_exists': AuthError.userAlreadyExists,
-  'missing_credentials': AuthError.missingCredentials,
+  'invalid_email': AuthError.invalidEmail,
+  'email_taken': AuthError.emailTaken,
   'password_too_short': AuthError.passwordTooShort,
+  'password_too_long': AuthError.passwordTooLong,
+  'expired': AuthError.expired,
+  'invalid_code': AuthError.invalidCode,
+  'not_allowed': AuthError.notAllowed,
+  'oidc_rejected': AuthError.oidcRejected,
+  'oidc_unavailable': AuthError.oidcUnavailable,
   'invalid_language': AuthError.invalidLanguage,
 };
 
@@ -44,10 +59,9 @@ class AuthService {
   final KeyValueStore _storage;
   final DatabaseService _database;
 
-  static const String _sessionKey = 'session_id';
-  static const String _accountKey = 'account_email';
-  static const String _isDebugKey = 'is_debug';
+  static const String _tokenKey = 'session_token';
   static const String _userIdKey = 'user_id';
+  static const String _profileKey = 'profile';
   static const String _languageKey = 'language';
   static const String _followDevice = '';
   static const String debugModeKey = 'debug_mode_enabled';
@@ -59,112 +73,202 @@ class AuthService {
   }) : _storage = storage ?? const SecureKeyValueStore(),
        _database = database ?? DatabaseService();
 
-  Future<String> register(String email, String password) =>
-      _authenticate('register', email, password);
-
-  Future<String> login(String email, String password) =>
-      _authenticate('login', email, password);
-
-  Future<String> _authenticate(
-    String action,
-    String email,
-    String password,
-  ) async {
-    final response = await _send(
-      () => http.post(
-        Uri.parse('$baseUrl/auth/$action'),
-        headers: {'Content-Type': 'application/json', ...languageHeader()},
-        body: json.encode({'email': email, 'password': password}),
-      ),
-    );
-    final authResponse = AuthResponse.fromJson(json.decode(response.body));
-    await _activateAccount(email);
-    await _storage.write(_sessionKey, authResponse.sessionId);
-    return authResponse.sessionId;
+  Future<void> startGuest() async {
+    final body = await _post('/auth/guest', {'device_name': deviceName()});
+    await _signedIn(body, mergedGuest: false);
   }
 
-  /// Throws an [AuthException] carrying the server's error code.
-  Future<http.Response> _send(Future<http.Response> Function() request) async {
-    final http.Response response;
+  Future<AuthenticatorSetup> register(String email, String password) async {
+    final body = await _post('/auth/register', {
+      'email': email,
+      'password': password,
+      'device_name': deviceName(),
+    }, asGuest: true);
+    return AuthenticatorSetup.fromJson(body);
+  }
+
+  /// Returns the recovery codes, which are shown only this once.
+  Future<List<String>> confirmRegistration(
+    String registrationId,
+    String code,
+  ) async {
+    final body = await _post('/auth/register/confirm', {
+      'registration_id': registrationId,
+      'code': code,
+    });
+    await _signedIn(body, mergedGuest: false);
+    return (body['recovery_codes'] as List).cast<String>();
+  }
+
+  /// Returns the challenge the second factor answers.
+  Future<String> login(String email, String password) async {
+    final body = await _post('/auth/login', {
+      'email': email,
+      'password': password,
+      'device_name': deviceName(),
+    }, asGuest: true);
+    return body['challenge_id'] as String;
+  }
+
+  Future<void> confirmLogin(String challengeId, String code) async {
+    final wasGuest = await _isGuest();
+    final body = await _post('/auth/login/confirm', {
+      'challenge_id': challengeId,
+      'code': code,
+    });
+    await _signedIn(body, mergedGuest: wasGuest);
+  }
+
+  Future<List<OidcProviderInfo>> oidcProviders() async {
     try {
-      response = await request().timeout(const Duration(seconds: 10));
+      final response = await http
+          .get(Uri.parse('$baseUrl/auth/oidc/providers'))
+          .timeout(const Duration(seconds: 5));
+      if (response.statusCode != 200) return [];
+      return (json.decode(response.body) as List)
+          .map((row) => OidcProviderInfo.fromJson(row as Map<String, dynamic>))
+          .toList();
     } catch (_) {
-      throw AuthException(AuthError.offline);
+      return [];
     }
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return response;
-    }
-    String? code;
-    try {
-      code =
-          (json.decode(response.body) as Map<String, dynamic>)['error']
-              as String?;
-    } catch (_) {}
-    throw AuthException(_authErrorCodes[code] ?? AuthError.unknown);
+  }
+
+  Future<void> completeOidcLogin({
+    required String providerId,
+    required String code,
+    required String codeVerifier,
+    required String redirectUri,
+  }) async {
+    final wasGuest = await _isGuest();
+    final body = await _post('/auth/oidc/session', {
+      'provider': providerId,
+      'code': code,
+      'code_verifier': codeVerifier,
+      'redirect_uri': redirectUri,
+      'device_name': deviceName(),
+    }, asGuest: true);
+    await _signedIn(body, mergedGuest: wasGuest);
   }
 
   Future<void> logout() async {
-    final sessionId = await getSessionId();
-    if (sessionId != null) {
-      try {
-        await http.post(
-          Uri.parse('$baseUrl/auth/logout'),
-          headers: {'Content-Type': 'application/json', ...languageHeader()},
-          body: json.encode({'session_id': sessionId}),
-        );
-      } catch (_) {}
-    }
+    try {
+      await http
+          .post(Uri.parse('$baseUrl/auth/logout'), headers: await authHeaders())
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {}
     await _clearAccountState();
   }
 
-  Future<String?> getSessionId() async {
-    return await _storage.read(_sessionKey);
+  Future<List<DeviceSession>> sessions() async {
+    final response = await _send(
+      () async => http.get(
+        Uri.parse('$baseUrl/auth/me/sessions'),
+        headers: await authHeaders(),
+      ),
+    );
+    return (json.decode(response.body) as List)
+        .map((row) => DeviceSession.fromJson(row as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> revokeSession(String sessionId) async {
+    await _send(
+      () async => http.delete(
+        Uri.parse('$baseUrl/auth/me/sessions/$sessionId'),
+        headers: await authHeaders(),
+      ),
+    );
+  }
+
+  Future<void> resendEmailVerification() =>
+      _post('/auth/me/email/verification', {}, authenticated: true);
+
+  Future<void> verifyEmail(String code) =>
+      _post('/auth/me/email/verify', {'code': code}, authenticated: true);
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String code,
+    required String newPassword,
+  }) => _post('/auth/me/password', {
+    'current_password': currentPassword,
+    'code': code,
+    'new_password': newPassword,
+  }, authenticated: true);
+
+  Future<AuthenticatorSetup> startAuthenticatorReplacement(
+    String password,
+    String code,
+  ) async {
+    final body = await _post('/auth/me/authenticator', {
+      'password': password,
+      'code': code,
+    }, authenticated: true);
+    return AuthenticatorSetup.fromJson(body);
+  }
+
+  Future<List<String>> confirmAuthenticatorReplacement(String code) async {
+    final body = await _post('/auth/me/authenticator/confirm', {
+      'code': code,
+    }, authenticated: true);
+    return (body['recovery_codes'] as List).cast<String>();
+  }
+
+  Future<String?> sessionToken() => _storage.read(_tokenKey);
+
+  /// Nobody has to sign up first: without a session the device becomes a guest.
+  /// Offline that fails, and the next sync tries again.
+  Future<String?> ensureSession() async {
+    final token = await sessionToken();
+    if (token != null) return token;
+    try {
+      await startGuest();
+    } on AuthException {
+      return null;
+    }
+    return sessionToken();
+  }
+
+  Future<Map<String, String>> authHeaders() async {
+    final token = await sessionToken();
+    return {
+      ...languageHeader(),
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
   }
 
   Future<bool> isLoggedIn() async {
-    final sessionId = await getSessionId();
-    return sessionId != null && sessionId.isNotEmpty;
+    final token = await sessionToken();
+    return token != null && token.isNotEmpty;
   }
 
-  Future<void> clearSession() async {
-    await _storage.delete(_sessionKey);
-  }
+  /// Only when the server rejects the session; network failures must keep it.
+  Future<void> invalidateSession() => _clearAccountState();
 
-  /// Only when the server rejects the session; network failures must keep both.
-  Future<void> invalidateSession() async {
-    await _clearAccountState();
-  }
-
-  /// Cached so the debug toggle and language still apply when starting
-  /// offline.
+  /// Cached so the account, debug toggle and language still apply offline.
   Future<Profile> fetchProfile() async {
-    final sessionId = await getSessionId();
-    if (sessionId == null) return Profile();
+    if (!await isLoggedIn()) return Profile();
     try {
       final response = await http
-          .get(
-            Uri.parse('$baseUrl/auth/me'),
-            headers: {'x-session-id': sessionId, ...languageHeader()},
-          )
+          .get(Uri.parse('$baseUrl/auth/me'), headers: await authHeaders())
           .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
-        final body = json.decode(response.body) as Map<String, dynamic>;
-        final profile = Profile(
-          userId: body['user_id']?.toString(),
-          isDebug: body['is_debug'] == true,
-          language: body['language'] as String?,
+        final profile = Profile.fromJson(
+          json.decode(response.body) as Map<String, dynamic>,
         );
-        await _storage.write(_isDebugKey, profile.isDebug.toString());
+        await _storage.write(_profileKey, json.encode(profile.toJson()));
         await _storage.write(_userIdKey, profile.userId);
         await _cacheLanguage(profile.language);
         return profile;
       }
     } catch (_) {}
-    return Profile(
-      userId: await _storage.read(_userIdKey),
-      isDebug: await _storage.read(_isDebugKey) == 'true',
-      language: await cachedLanguage(),
-    );
+    return cachedProfile();
+  }
+
+  Future<Profile> cachedProfile() async {
+    final cached = await _storage.read(_profileKey);
+    if (cached == null) return Profile(userId: await currentUserId());
+    return Profile.fromJson(json.decode(cached) as Map<String, dynamic>);
   }
 
   Future<String?> cachedLanguage() async {
@@ -173,17 +277,11 @@ class AuthService {
   }
 
   Future<void> setLanguage(String? language) async {
-    final sessionId = await getSessionId();
-    await _send(
-      () => http.put(
-        Uri.parse('$baseUrl/auth/me/language'),
-        headers: {
-          'Content-Type': 'application/json',
-          'x-session-id': sessionId ?? '',
-          ...languageHeader(),
-        },
-        body: json.encode({'language': language}),
-      ),
+    await _post(
+      '/auth/me/language',
+      {'language': language},
+      authenticated: true,
+      method: 'PUT',
     );
     await _cacheLanguage(language);
   }
@@ -198,22 +296,90 @@ class AuthService {
   Future<void> writeFlag(String key, bool value) =>
       _storage.write(key, value.toString());
 
-  Future<void> _clearAccountState() async {
-    await _storage.delete(_sessionKey);
-    await _storage.delete(_accountKey);
-    await _storage.delete(_isDebugKey);
-    await _storage.delete(_userIdKey);
-    await _storage.delete(_languageKey);
-    await _storage.delete(debugModeKey);
-    await _database.clearAll();
+  static String deviceName() {
+    if (kIsWeb) return 'Web';
+    final platform = defaultTargetPlatform.name;
+    return platform[0].toUpperCase() + platform.substring(1);
   }
 
-  Future<void> _activateAccount(String email) async {
-    final account = email.trim().toLowerCase();
-    final previousAccount = await _storage.read(_accountKey);
-    if (previousAccount != account) {
-      await _database.clearAll();
+  Future<bool> _isGuest() async =>
+      await isLoggedIn() && (await cachedProfile()).isGuest;
+
+  /// A guest's session travels along, so signing up or in keeps their data.
+  Future<Map<String, dynamic>> _post(
+    String path,
+    Map<String, dynamic> payload, {
+    bool asGuest = false,
+    bool authenticated = false,
+    String method = 'POST',
+  }) async {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      ...languageHeader(),
+      if (authenticated || (asGuest && await _isGuest()))
+        ...await authHeaders(),
+    };
+    final uri = Uri.parse('$baseUrl$path');
+    final body = json.encode(payload);
+    final response = await _send(
+      () => method == 'PUT'
+          ? http.put(uri, headers: headers, body: body)
+          : http.post(uri, headers: headers, body: body),
+    );
+    if (response.body.isEmpty) return {};
+    return json.decode(response.body) as Map<String, dynamic>;
+  }
+
+  /// Throws an [AuthException] carrying the server's error code.
+  Future<http.Response> _send(Future<http.Response> Function() request) async {
+    final http.Response response;
+    try {
+      response = await request().timeout(const Duration(seconds: 15));
+    } catch (_) {
+      throw AuthException(AuthError.offline);
     }
-    await _storage.write(_accountKey, account);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return response;
+    }
+    if (response.statusCode == 429) throw AuthException(AuthError.rateLimited);
+    String? code;
+    try {
+      code =
+          (json.decode(response.body) as Map<String, dynamic>)['error']
+              as String?;
+    } catch (_) {}
+    throw AuthException(_authErrorCodes[code] ?? AuthError.unknown);
+  }
+
+  Future<void> _signedIn(
+    Map<String, dynamic> body, {
+    required bool mergedGuest,
+  }) async {
+    final userId = body['user_id'] as String;
+    final previousUserId = await currentUserId();
+    if (previousUserId != null && previousUserId != userId) {
+      if (mergedGuest) {
+        await _database.resetReplica();
+      } else {
+        await _database.clearAll();
+      }
+    }
+    await _storage.write(_tokenKey, body['token'] as String);
+    await _storage.write(_userIdKey, userId);
+    await _storage.delete(_profileKey);
+    await fetchProfile();
+  }
+
+  Future<void> _clearAccountState() async {
+    for (final key in [
+      _tokenKey,
+      _userIdKey,
+      _profileKey,
+      _languageKey,
+      debugModeKey,
+    ]) {
+      await _storage.delete(key);
+    }
+    await _database.clearAll();
   }
 }

@@ -8,6 +8,7 @@ import '../l10n/l10n.dart';
 import '../models/basket.dart';
 import '../models/basket_metadata.dart';
 import '../models/item.dart';
+import '../models/profile.dart';
 import '../models/shop_metadata.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
@@ -17,6 +18,7 @@ import '../services/locale_service.dart';
 import '../services/profile_service.dart';
 import '../services/sync_events_service.dart';
 import '../services/sync_service.dart';
+import '../widgets/account_sheet.dart';
 import '../widgets/bottom_action_bar.dart';
 import '../widgets/debug_sheet.dart';
 import '../widgets/empty_state.dart';
@@ -117,13 +119,13 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _authenticationFailureSubscription = _syncService
         .authenticationFailureStream
         .listen((_) {
-          if (mounted) _navigateToAuth();
+          if (mounted) _startOver();
         });
   }
 
-  void _navigateToAuth() {
+  void _startOver() {
     LocaleService().applyAccountLanguage(null);
-    Navigator.of(context).pushReplacementNamed('/auth');
+    Navigator.of(context).pushReplacementNamed('/');
   }
 
   void _initializeAnimation() {
@@ -182,7 +184,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       });
     } on UnauthorizedException {
       await _authService.invalidateSession();
-      if (mounted) _navigateToAuth();
+      if (mounted) _startOver();
     } catch (e) {
       if (_lastSearchQuery != query || !mounted) return;
       setState(() => suggestions = []);
@@ -217,7 +219,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     } on UnauthorizedException {
       if (mounted) setState(() => isLoadingBaskets = false);
       await _authService.invalidateSession();
-      if (mounted) _navigateToAuth();
+      if (mounted) _startOver();
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -248,7 +250,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     } on UnauthorizedException {
       if (mounted) setState(() => isLoadingShops = false);
       await _authService.invalidateSession();
-      if (mounted) _navigateToAuth();
+      if (mounted) _startOver();
     } catch (_) {
       if (mounted) setState(() => isLoadingShops = false);
     }
@@ -284,7 +286,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     } on UnauthorizedException {
       setState(() => isLoading = false);
       await _authService.invalidateSession();
-      if (mounted) _navigateToAuth();
+      if (mounted) _startOver();
     } catch (e) {
       setState(() {
         errorMessage = context.l10n.errorLoadFailed;
@@ -663,7 +665,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         .name;
   }
 
-  void _showBottomSheet(String type) {
+  Future<void> _showBottomSheet(String type) async {
+    final canShare = !(await _authService.cachedProfile()).isGuest;
+    if (!mounted) return;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -682,8 +686,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             icon: Icons.shopping_basket,
             onSelect: _switchBasket,
             onDelete: _confirmDeleteBasket,
-            onShare: (basket) =>
-                _showShareSheet('baskets', basket.id, basket.name),
+            onShare: canShare
+                ? (basket) => _showShareSheet('baskets', basket.id, basket.name)
+                : null,
             isShared: (basket) => basket.isShared,
             onCreate: _createBasket,
           );
@@ -700,7 +705,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             icon: Icons.store,
             onSelect: _switchShop,
             onDelete: _confirmDeleteShop,
-            onShare: (shop) => _showShareSheet('shops', shop.id, shop.name),
+            onShare: canShare
+                ? (shop) => _showShareSheet('shops', shop.id, shop.name)
+                : null,
             isShared: (shop) => shop.isShared,
             onCreate: _createShop,
           );
@@ -768,7 +775,24 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     }
   }
 
-  void _showSettings() {
+  void _showAccountSheet(Profile profile) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
+      builder: (context) => AccountSheet(
+        profile: profile,
+        onLoggedOut: () {
+          if (mounted) _startOver();
+        },
+      ),
+    );
+  }
+
+  Future<void> _showSettings() async {
+    final profile = await _authService.cachedProfile();
+    if (!mounted) return;
     showGeneralDialog(
       context: context,
       barrierDismissible: true,
@@ -784,7 +808,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             ),
             child: Material(
               color: Colors.transparent,
-              child: _buildSettingsSheet(animation),
+              child: _buildSettingsSheet(animation, profile),
             ),
           ),
         );
@@ -1092,7 +1116,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     );
   }
 
-  Widget _buildSettingsSheet(Animation<double> animation) {
+  Widget _buildSettingsSheet(Animation<double> animation, Profile profile) {
     return Container(
       width: double.infinity,
       decoration: const BoxDecoration(
@@ -1125,6 +1149,32 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             title: Text(context.l10n.about),
             onTap: () => Navigator.pop(context),
           ),
+          if (profile.isGuest)
+            ListTile(
+              leading: const Icon(
+                Icons.person_outline,
+                color: AppStyles.primaryBlack,
+              ),
+              title: Text(context.l10n.accountCreate),
+              subtitle: Text(context.l10n.accountGuest),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.of(context).pushNamed('/auth');
+              },
+            )
+          else
+            ListTile(
+              leading: const Icon(
+                Icons.person_outline,
+                color: AppStyles.primaryBlack,
+              ),
+              title: Text(context.l10n.account),
+              subtitle: Text(profile.email ?? ''),
+              onTap: () {
+                Navigator.pop(context);
+                _showAccountSheet(profile);
+              },
+            ),
           ListTile(
             leading: const Icon(Icons.language, color: AppStyles.primaryBlack),
             title: Text(context.l10n.language),
@@ -1132,18 +1182,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             onTap: () {
               Navigator.pop(context);
               _showLanguagePicker();
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.logout, color: Colors.red),
-            title: Text(
-              context.l10n.logout,
-              style: const TextStyle(color: Colors.red),
-            ),
-            onTap: () async {
-              Navigator.pop(context);
-              await _authService.logout();
-              if (mounted) _navigateToAuth();
             },
           ),
           const SizedBox(height: 16),

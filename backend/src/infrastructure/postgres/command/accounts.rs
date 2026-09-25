@@ -1,0 +1,65 @@
+use async_trait::async_trait;
+use uuid::Uuid;
+
+use super::PgCommandUnitOfWork;
+use crate::{
+    domain::{command::AccountRepository, error::StorageError},
+    entities::membership::SharedEntity,
+    infrastructure::postgres::enums::UserKindColumn,
+};
+
+#[async_trait]
+impl AccountRepository for PgCommandUnitOfWork {
+    async fn is_guest(&mut self, user_id: Uuid) -> Result<bool, StorageError> {
+        let kind: Option<UserKindColumn> =
+            sqlx::query_scalar("SELECT kind FROM users WHERE id = $1")
+                .bind(user_id)
+                .fetch_optional(&mut *self.transaction)
+                .await?;
+        Ok(kind == Some(UserKindColumn::Anonymous))
+    }
+
+    async fn memberships(&mut self, user_id: Uuid) -> Result<Vec<SharedEntity>, StorageError> {
+        let baskets: Vec<Uuid> =
+            sqlx::query_scalar("SELECT basket_id FROM basket_members WHERE user_id = $1")
+                .bind(user_id)
+                .fetch_all(&mut *self.transaction)
+                .await?;
+        let shops: Vec<Uuid> =
+            sqlx::query_scalar("SELECT shop_id FROM shop_members WHERE user_id = $1")
+                .bind(user_id)
+                .fetch_all(&mut *self.transaction)
+                .await?;
+        Ok(baskets
+            .into_iter()
+            .map(SharedEntity::Basket)
+            .chain(shops.into_iter().map(SharedEntity::Shop))
+            .collect())
+    }
+
+    async fn transfer_history(&mut self, from: Uuid, to: Uuid) -> Result<(), StorageError> {
+        sqlx::query("UPDATE consumption_history SET user_id = $2 WHERE user_id = $1")
+            .bind(from)
+            .bind(to)
+            .execute(&mut *self.transaction)
+            .await?;
+        sqlx::query(
+            "INSERT INTO processed_commands (user_id, command_id, outcome, processed_at) \
+             SELECT $2, command_id, outcome, processed_at FROM processed_commands \
+             WHERE user_id = $1 ON CONFLICT DO NOTHING",
+        )
+        .bind(from)
+        .bind(to)
+        .execute(&mut *self.transaction)
+        .await?;
+        Ok(())
+    }
+
+    async fn delete_user(&mut self, user_id: Uuid) -> Result<(), StorageError> {
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user_id)
+            .execute(&mut *self.transaction)
+            .await?;
+        Ok(())
+    }
+}

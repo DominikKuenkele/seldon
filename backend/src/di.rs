@@ -1,13 +1,22 @@
 use std::sync::Arc;
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use sqlx::PgPool;
 
 use crate::{
     config::Config,
-    domain,
-    infrastructure::notification::InProcessChangeNotifier,
-    infrastructure::postgres::{
-        self, PgAuthRepository, PgCommandRepository, PgItemRepository, PgOrderingInsightsRepository,
+    domain::{
+        self,
+        auth::{Mailer, OidcProvider},
+    },
+    infrastructure::{
+        mail::SmtpMailer,
+        notification::InProcessChangeNotifier,
+        oidc::HttpOidcProvider,
+        postgres::{
+            self, PgAuthRepository, PgCommandRepository, PgItemRepository,
+            PgOrderingInsightsRepository,
+        },
     },
 };
 
@@ -23,22 +32,53 @@ pub struct DIContainer {
 impl DIContainer {
     pub async fn build(config: Config) -> Result<Self, Box<dyn std::error::Error>> {
         let pool = postgres::connect(&config.postgres).await?;
-        Ok(Self::with_pool(config, pool))
+        Self::with_pool(config, pool)
     }
 
-    pub fn with_pool(config: Config, pool: PgPool) -> Self {
+    pub fn with_pool(config: Config, pool: PgPool) -> Result<Self, Box<dyn std::error::Error>> {
+        let mailer = SmtpMailer::new(&config.smtp).map_err(|error| error.0)?;
+        let oidc_providers: Vec<Arc<dyn OidcProvider>> = config
+            .auth
+            .oidc_providers
+            .iter()
+            .map(|provider| Arc::new(HttpOidcProvider::new(provider.clone())) as _)
+            .collect();
+        Self::with_parts(config, pool, Arc::new(mailer), oidc_providers)
+    }
+
+    pub fn with_parts(
+        config: Config,
+        pool: PgPool,
+        mailer: Arc<dyn Mailer>,
+        oidc_providers: Vec<Arc<dyn OidcProvider>>,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         let notifier = Arc::new(InProcessChangeNotifier::new());
-        let auth_handler = Arc::new(domain::auth::Handler::new(
-            Arc::new(PgAuthRepository::new(pool.clone())),
-            notifier.clone(),
-            config.session.ttl_seconds,
-        ));
         let command_repository = Arc::new(PgCommandRepository::new(pool.clone()));
         let command_sync_handler = Arc::new(domain::command::Handler::new(
             command_repository.clone(),
             notifier.clone(),
         ));
-        let sharing_handler = Arc::new(domain::sharing::Handler::new(command_repository, notifier));
+        let sharing_handler = Arc::new(domain::sharing::Handler::new(
+            command_repository.clone(),
+            notifier.clone(),
+        ));
+        let account_handler = Arc::new(domain::account::Handler::new(
+            command_repository,
+            sharing_handler.clone(),
+            notifier.clone(),
+        ));
+
+        let refresh_token_key = STANDARD.decode(&config.auth.refresh_token_key)?;
+        let auth_repository = PgAuthRepository::new(pool.clone(), &refresh_token_key)
+            .map_err(|_| "auth.refresh_token_key must be 32 bytes, base64-encoded")?;
+        let auth_handler = Arc::new(domain::auth::Handler::new(
+            Arc::new(auth_repository),
+            mailer,
+            oidc_providers,
+            account_handler,
+            notifier,
+        ));
+
         let item_handler = Arc::new(domain::item::Handler::new(Arc::new(PgItemRepository::new(
             pool.clone(),
         ))));
@@ -46,13 +86,13 @@ impl DIContainer {
             PgOrderingInsightsRepository::new(pool),
         )));
 
-        Self {
+        Ok(Self {
             config: Arc::new(config),
             auth_handler,
             command_sync_handler,
             item_handler,
             debug_handler,
             sharing_handler,
-        }
+        })
     }
 }

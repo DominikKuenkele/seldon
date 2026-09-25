@@ -68,9 +68,9 @@ class SyncEventsService {
     if (!_started || _channel != null || !_connectivity.isOnline) return;
     _reconnectTimer?.cancel();
 
-    final sessionId = await _authService.getSessionId();
+    final token = await _authService.sessionToken();
     // stop() or another connect may have run meanwhile.
-    if (sessionId == null || !_started || _channel != null) return;
+    if (token == null || !_started || _channel != null) return;
 
     final channel = WebSocketChannel.connect(_eventsUri());
     _channel = channel;
@@ -81,7 +81,7 @@ class SyncEventsService {
       onError: (_) => _onDisconnected(channel),
       onDone: () => _onDisconnected(channel),
     );
-    channel.sink.add(jsonEncode({'type': 'auth', 'session_id': sessionId}));
+    channel.sink.add(jsonEncode({'type': 'auth', 'token': token}));
     _resetWatchdog(channel);
   }
 

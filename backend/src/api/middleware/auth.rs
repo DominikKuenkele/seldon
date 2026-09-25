@@ -1,20 +1,41 @@
 use axum::{
     extract::{Request, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode, header::AUTHORIZATION},
     middleware::Next,
     response::Response,
 };
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::domain::auth::Handler;
-
-const SESSION_HEADER: &str = "x-session-id";
+use crate::{
+    domain::auth::Handler,
+    entities::user::{SessionUser, UserKind},
+};
 
 #[derive(Clone)]
 pub struct AuthState {
     pub user_id: Uuid,
     pub is_debug: bool,
+    pub session: SessionUser,
+}
+
+pub fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")
+        .map(str::trim)
+}
+
+/// A guest signing up or logging in keeps their data, so their session comes along.
+pub async fn guest_session(auth: &Handler, headers: &HeaderMap) -> Option<SessionUser> {
+    let session = auth
+        .verify_session(bearer_token(headers)?)
+        .await
+        .ok()
+        .flatten()?;
+    (session.kind == UserKind::Anonymous).then_some(session)
 }
 
 pub async fn auth_middleware(
@@ -22,31 +43,21 @@ pub async fn auth_middleware(
     mut request: Request,
     next: Next,
 ) -> Result<Response, StatusCode> {
-    let session_id = request
-        .headers()
-        .get(SESSION_HEADER)
-        .and_then(|value| value.to_str().ok())
-        .ok_or_else(|| {
-            tracing::warn!(
-                "Authentication failed: missing or invalid {} header",
-                SESSION_HEADER
-            );
-            StatusCode::UNAUTHORIZED
-        })?;
-
-    let user = auth_handler
-        .verify_session(session_id)
+    let token = bearer_token(request.headers()).ok_or(StatusCode::UNAUTHORIZED)?;
+    let session = auth_handler
+        .verify_session(token)
         .await
         .ok()
         .flatten()
         .ok_or_else(|| {
-            tracing::warn!("Authentication failed: invalid or expired session");
+            tracing::debug!("Authentication failed: unknown or idle session");
             StatusCode::UNAUTHORIZED
         })?;
 
     request.extensions_mut().insert(AuthState {
-        user_id: user.user_id,
-        is_debug: user.is_debug,
+        user_id: session.user_id,
+        is_debug: session.is_debug,
+        session,
     });
 
     Ok(next.run(request).await)

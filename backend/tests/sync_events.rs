@@ -25,19 +25,18 @@ struct Account {
     id: Uuid,
     email: String,
     session: String,
+    recovery_codes: Vec<String>,
 }
 
-async fn account(di: &DIContainer) -> Account {
-    let email = format!("{}@ws.test", Uuid::new_v4());
-    let session = di.auth_handler.register(&email, "secret1").await.unwrap();
-    let id = di
-        .auth_handler
-        .verify_session(&session)
-        .await
-        .unwrap()
-        .unwrap()
-        .user_id;
-    Account { id, email, session }
+async fn account(di: &DIContainer, pool: &sqlx::PgPool) -> Account {
+    let user = common::register(&di.auth_handler, "ws").await;
+    common::mark_email_verified(pool, user.user_id).await;
+    Account {
+        id: user.user_id,
+        email: user.email,
+        session: user.token,
+        recovery_codes: user.recovery_codes,
+    }
 }
 
 async fn open(address: SocketAddr, session: &str) -> Socket {
@@ -46,7 +45,7 @@ async fn open(address: SocketAddr, session: &str) -> Socket {
         .unwrap();
     socket
         .send(Message::text(
-            json!({"type": "auth", "session_id": session}).to_string(),
+            json!({"type": "auth", "token": session}).to_string(),
         ))
         .await
         .unwrap();
@@ -76,7 +75,7 @@ async fn ready(address: SocketAddr, session: &str) -> Socket {
 #[tokio::test]
 async fn an_unknown_session_gets_no_events() {
     let (pool, _) = common::setup().await;
-    let di = common::di(pool);
+    let di = common::di(pool.clone());
     let address = serve(&di).await;
 
     let mut socket = open(address, "not-a-session").await;
@@ -87,9 +86,13 @@ async fn an_unknown_session_gets_no_events() {
 #[tokio::test]
 async fn changes_to_a_shared_basket_poke_every_member_and_nobody_else() {
     let (pool, _) = common::setup().await;
-    let di = common::di(pool);
+    let di = common::di(pool.clone());
     let address = serve(&di).await;
-    let (alice, bob, carol) = (account(&di).await, account(&di).await, account(&di).await);
+    let (alice, bob, carol) = (
+        account(&di, &pool).await,
+        account(&di, &pool).await,
+        account(&di, &pool).await,
+    );
     let commands = &*di.command_sync_handler;
     let basket = Uuid::new_v4();
     common::create_basket(commands, alice.id, basket).await;
@@ -117,15 +120,21 @@ async fn changes_to_a_shared_basket_poke_every_member_and_nobody_else() {
 #[tokio::test]
 async fn a_language_change_reaches_only_that_users_devices() {
     let (pool, _) = common::setup().await;
-    let di = common::di(pool);
+    let di = common::di(pool.clone());
     let address = serve(&di).await;
-    let (alice, bob) = (account(&di).await, account(&di).await);
+    let (alice, bob) = (account(&di, &pool).await, account(&di, &pool).await);
     let mut alice_phone = ready(address, &alice.session).await;
-    let alice_desktop_session = di
+    let challenge = di
         .auth_handler
-        .login(&alice.email, "secret1")
+        .login(&alice.email, common::PASSWORD, "desktop", None)
         .await
         .unwrap();
+    let alice_desktop_session = di
+        .auth_handler
+        .complete_login(challenge, &alice.recovery_codes[0])
+        .await
+        .unwrap()
+        .token;
     let mut alice_desktop = ready(address, &alice_desktop_session).await;
     let mut bob_socket = ready(address, &bob.session).await;
 
@@ -143,4 +152,32 @@ async fn a_language_change_reaches_only_that_users_devices() {
         Some("profile_changed")
     );
     assert_eq!(next_event(&mut bob_socket).await, None);
+}
+
+#[tokio::test]
+async fn ending_a_session_ends_its_live_updates() {
+    let (pool, _) = common::setup().await;
+    let di = common::di(pool.clone());
+    let address = serve(&di).await;
+    let alice = account(&di, &pool).await;
+    let mut socket = ready(address, &alice.session).await;
+    let session = di
+        .auth_handler
+        .verify_session(&alice.session)
+        .await
+        .unwrap()
+        .unwrap();
+
+    di.auth_handler.logout(session).await.unwrap();
+
+    let closed = tokio::time::timeout(QUIET, async {
+        loop {
+            match socket.next().await {
+                None | Some(Ok(Message::Close(_))) | Some(Err(_)) => return true,
+                Some(Ok(_)) => continue,
+            }
+        }
+    })
+    .await;
+    assert_eq!(closed, Ok(true));
 }

@@ -5,17 +5,19 @@ use uuid::Uuid;
 use crate::{
     domain::{
         command::{
-            BasketItemRepository, BasketRepository, ChangeLog, CommandRepository,
-            CommandUnitOfWork, ItemCatalog, MemberRepository, OrderingRepository,
-            ProcessedCommands, ShopRepository,
+            AccountRepository, BasketItemRepository, BasketRepository, ChangeLog,
+            CommandRepository, CommandUnitOfWork, ItemCatalog, MemberRepository,
+            OrderingRepository, ProcessedCommands, ShopRepository,
         },
         error::StorageError,
     },
     entities::sync::{Change, ChangedEntity},
+    infrastructure::postgres::enums::{ChangeOperation, EntityType},
 };
 
-use change_log::{ENTITY_BASKET, ENTITY_SHOP, OPERATION_DELETE, SnapshotJson};
+use change_log::SnapshotJson;
 
+mod accounts;
 mod basket_items;
 mod baskets;
 mod catalog;
@@ -30,9 +32,9 @@ const COMMAND_LOCK_KEY: i64 = 0x5348_4f50;
 type SyncChangeRow = (
     i64,
     Uuid,
-    String,
+    EntityType,
     Uuid,
-    String,
+    ChangeOperation,
     i64,
     Option<Json<serde_json::Value>>,
 );
@@ -78,23 +80,22 @@ impl CommandRepository for PgCommandRepository {
         let mut changes = Vec::with_capacity(rows.len());
         for (cursor, command_id, entity_type, entity_id, operation, version, snapshot) in rows {
             let snapshot: Option<SnapshotJson> = match snapshot {
-                Some(Json(value)) if operation != OPERATION_DELETE => {
+                Some(Json(value)) if operation == ChangeOperation::Upsert => {
                     Some(serde_json::from_value(value)?)
                 }
                 _ => None,
             };
-            let entity = match entity_type.as_str() {
-                ENTITY_BASKET => ChangedEntity::Basket {
+            let entity = match entity_type {
+                EntityType::Basket => ChangedEntity::Basket {
                     id: entity_id,
                     version,
                     snapshot: snapshot.map(|s| s.into_basket(entity_id)),
                 },
-                ENTITY_SHOP => ChangedEntity::Shop {
+                EntityType::Shop => ChangedEntity::Shop {
                     id: entity_id,
                     version,
                     snapshot: snapshot.map(|s| s.into_shop(entity_id)),
                 },
-                _ => continue,
             };
             changes.push(Change {
                 cursor,
@@ -119,6 +120,10 @@ impl CommandUnitOfWork for PgCommandUnitOfWork {
     }
 
     fn members(&mut self) -> &mut dyn MemberRepository {
+        self
+    }
+
+    fn accounts(&mut self) -> &mut dyn AccountRepository {
         self
     }
 

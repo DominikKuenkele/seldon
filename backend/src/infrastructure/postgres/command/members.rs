@@ -28,9 +28,9 @@ impl MemberRepository for PgCommandUnitOfWork {
 
     async fn list(&mut self, entity: SharedEntity) -> Result<Vec<Member>, StorageError> {
         let (table, column, id) = membership(entity);
-        let rows: Vec<(Uuid, String)> = sqlx::query_as(&format!(
+        let rows: Vec<(Uuid, Option<String>)> = sqlx::query_as(&format!(
             "SELECT u.id, u.email FROM {table} m JOIN users u ON u.id = m.user_id \
-             WHERE m.{column} = $1 ORDER BY m.added_at, u.email"
+             WHERE m.{column} = $1 ORDER BY m.added_at, u.id"
         ))
         .bind(id)
         .fetch_all(&mut *self.transaction)
@@ -65,10 +65,15 @@ impl MemberRepository for PgCommandUnitOfWork {
         Ok(deleted.rows_affected() == 1)
     }
 
-    async fn find_user_by_email(&mut self, email: &str) -> Result<Option<Uuid>, StorageError> {
-        Ok(sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
-            .bind(email)
-            .fetch_optional(&mut *self.transaction)
-            .await?)
+    async fn find_users_by_verified_email(
+        &mut self,
+        email: &str,
+    ) -> Result<Vec<Uuid>, StorageError> {
+        Ok(
+            sqlx::query_scalar("SELECT id FROM users WHERE email = $1 AND email_verified")
+                .bind(email)
+                .fetch_all(&mut *self.transaction)
+                .await?,
+        )
     }
 }

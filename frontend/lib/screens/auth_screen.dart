@@ -1,8 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../l10n/l10n.dart';
+import '../models/auth.dart';
 import '../services/auth_service.dart';
+import '../services/oidc_login.dart';
+
+enum _Step {
+  credentials,
+  secondFactor,
+  authenticatorSetup,
+  recoveryCodes,
+  verifyEmail,
+}
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -16,267 +28,442 @@ class _AuthScreenState extends State<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _codeController = TextEditingController();
 
+  _Step _step = _Step.credentials;
   bool _isLogin = true;
   bool _isLoading = false;
   String? _errorMessage;
+  String? _challengeId;
+  AuthenticatorSetup? _setup;
+  List<String> _recoveryCodes = [];
+  List<OidcProviderInfo> _providers = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final providers = await _authService.oidcProviders();
+    if (mounted) setState(() => _providers = providers);
+  }
 
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _codeController.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-
+  Future<void> _run(Future<void> Function() action) async {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
-
     try {
-      if (_isLogin) {
-        await _authService.login(
-          _emailController.text.trim(),
-          _passwordController.text,
-        );
-      } else {
-        await _authService.register(
-          _emailController.text.trim(),
-          _passwordController.text,
-        );
-      }
-
-      if (mounted) {
-        Navigator.of(context).pushReplacementNamed('/shopping');
-      }
+      await action();
     } on AuthException catch (e) {
-      if (mounted) _showError(context.l10n.authError(e.error));
+      if (!mounted) return;
+      setState(() {
+        if (e.error == AuthError.expired) _restart();
+        if (e.error != AuthError.cancelled) {
+          _errorMessage = context.l10n.authError(e.error);
+        }
+      });
     } catch (_) {
-      if (mounted) _showError(context.l10n.errorGeneric);
+      if (mounted) setState(() => _errorMessage = context.l10n.errorGeneric);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  void _showError(String message) {
+  void _restart() {
+    _step = _Step.credentials;
+    _challengeId = null;
+    _setup = null;
+    _codeController.clear();
+  }
+
+  void _goTo(_Step step) {
     setState(() {
-      _errorMessage = message;
-      _isLoading = false;
+      _step = step;
+      _codeController.clear();
     });
   }
 
+  void _finish() {
+    Navigator.of(context)
+        .pushNamedAndRemoveUntil('/shopping', (route) => false);
+  }
+
+  Future<void> _submitCredentials() async {
+    if (!_formKey.currentState!.validate()) return;
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    await _run(() async {
+      if (_isLogin) {
+        _challengeId = await _authService.login(email, password);
+        _goTo(_Step.secondFactor);
+      } else {
+        _setup = await _authService.register(email, password);
+        _goTo(_Step.authenticatorSetup);
+      }
+    });
+  }
+
+  Future<void> _submitSecondFactor() => _run(() async {
+    await _authService.confirmLogin(_challengeId!, _codeController.text.trim());
+    _finish();
+  });
+
+  Future<void> _submitAuthenticatorCode() => _run(() async {
+    _recoveryCodes = await _authService.confirmRegistration(
+      _setup!.registrationId,
+      _codeController.text.trim(),
+    );
+    _goTo(_Step.recoveryCodes);
+  });
+
+  Future<void> _submitEmailCode() => _run(() async {
+    await _authService.verifyEmail(_codeController.text.trim());
+    _finish();
+  });
+
+  Future<void> _resendEmailCode() => _run(() async {
+    await _authService.resendEmailVerification();
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(context.l10n.authCodeSent)));
+    }
+  });
+
+  Future<void> _signInWith(OidcProviderInfo provider) => _run(() async {
+    await signInWithOidc(provider, auth: _authService);
+    _finish();
+  });
+
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l10n.appHeader,
-                  style: GoogleFonts.prata(
-                    fontSize: 48,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black,
-                    letterSpacing: -0.5,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _isLogin ? l10n.authWelcomeBack : l10n.authCreateAccount,
-                  style: GoogleFonts.prata(
-                    fontSize: 16,
-                    color: Colors.grey[600],
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 48),
-
-                Form(
-                  key: _formKey,
-                  child: Column(
-                    children: [
-                      TextFormField(
-                        controller: _emailController,
-                        decoration: InputDecoration(
-                          labelText: l10n.authEmail,
-                          labelStyle: GoogleFonts.prata(
-                            color: Colors.grey[700],
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: Colors.black,
-                              width: 2,
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(
-                              color: Colors.grey[300]!,
-                              width: 2,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: Colors.black,
-                              width: 2,
-                            ),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 16,
-                          ),
-                        ),
-                        style: GoogleFonts.prata(fontSize: 16),
-                        keyboardType: TextInputType.emailAddress,
-                        textInputAction: TextInputAction.next,
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return l10n.authEnterEmail;
-                          }
-                          if (!value.contains('@')) {
-                            return l10n.authInvalidEmail;
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      TextFormField(
-                        controller: _passwordController,
-                        decoration: InputDecoration(
-                          labelText: l10n.authPassword,
-                          labelStyle: GoogleFonts.prata(
-                            color: Colors.grey[700],
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: Colors.black,
-                              width: 2,
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(
-                              color: Colors.grey[300]!,
-                              width: 2,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: Colors.black,
-                              width: 2,
-                            ),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 16,
-                          ),
-                        ),
-                        style: GoogleFonts.prata(fontSize: 16),
-                        obscureText: true,
-                        textInputAction: TextInputAction.done,
-                        onFieldSubmitted: (_) => _submit(),
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return l10n.authEnterPassword;
-                          }
-                          if (value.length < minPasswordLength) {
-                            return l10n.authPasswordTooShort(minPasswordLength);
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 24),
-
-                      if (_errorMessage != null)
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          margin: const EdgeInsets.only(bottom: 16),
-                          decoration: BoxDecoration(
-                            color: Colors.red[50],
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.red[300]!),
-                          ),
-                          child: Text(
-                            _errorMessage!,
-                            style: GoogleFonts.prata(
-                              color: Colors.red[900],
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-
-                      SizedBox(
-                        width: double.infinity,
-                        height: 56,
-                        child: ElevatedButton(
-                          onPressed: _isLoading ? null : _submit,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.black,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            elevation: 0,
-                          ),
-                          child: _isLoading
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    color: Colors.white,
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Text(
-                                  _isLogin ? l10n.authLogin : l10n.authRegister,
-                                  style: GoogleFonts.prata(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      TextButton(
-                        onPressed: () {
-                          setState(() {
-                            _isLogin = !_isLogin;
-                            _errorMessage = null;
-                          });
-                        },
-                        child: Text(
-                          _isLogin
-                              ? l10n.authSwitchToRegister
-                              : l10n.authSwitchToLogin,
-                          style: GoogleFonts.prata(
-                            color: Colors.grey[700],
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+    return PopScope(
+      canPop: _step == _Step.credentials,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _step != _Step.recoveryCodes) setState(_restart);
+      },
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        appBar: _step == _Step.credentials
+            ? AppBar(backgroundColor: Colors.white, elevation: 0)
+            : null,
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ..._buildStep(),
+                  if (_errorMessage != null) _buildError(_errorMessage!),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  List<Widget> _buildStep() => switch (_step) {
+    _Step.credentials => _buildCredentials(),
+    _Step.secondFactor => _buildCodeStep(
+      title: context.l10n.authSecondFactorTitle,
+      hint: context.l10n.authSecondFactorHint,
+      onSubmit: _submitSecondFactor,
+    ),
+    _Step.authenticatorSetup => _buildAuthenticatorSetup(),
+    _Step.recoveryCodes => _buildRecoveryCodes(),
+    _Step.verifyEmail => _buildCodeStep(
+      title: context.l10n.authVerifyEmailTitle,
+      hint: context.l10n.authVerifyEmailHint(_emailController.text.trim()),
+      onSubmit: _submitEmailCode,
+      extra: [
+        TextButton(
+          onPressed: _isLoading ? null : _resendEmailCode,
+          child: Text(context.l10n.authResendCode, style: _secondaryStyle),
+        ),
+        TextButton(
+          onPressed: _finish,
+          child: Text(context.l10n.authLater, style: _secondaryStyle),
+        ),
+      ],
+    ),
+  };
+
+  List<Widget> _buildCredentials() {
+    final l10n = context.l10n;
+    return [
+      Text(
+        l10n.appHeader,
+        style: GoogleFonts.prata(
+          fontSize: 48,
+          fontWeight: FontWeight.w600,
+          color: Colors.black,
+          letterSpacing: -0.5,
+        ),
+        textAlign: TextAlign.center,
+      ),
+      const SizedBox(height: 8),
+      Text(
+        _isLogin ? l10n.authWelcomeBack : l10n.authCreateAccount,
+        style: GoogleFonts.prata(fontSize: 16, color: Colors.grey[600]),
+        textAlign: TextAlign.center,
+      ),
+      const SizedBox(height: 40),
+      for (final provider in _providers) ...[
+        _secondaryButton(
+          l10n.authSignInWith(provider.displayName),
+          _isLoading ? null : () => _signInWith(provider),
+        ),
+        const SizedBox(height: 12),
+      ],
+      if (_providers.isNotEmpty) ...[
+        Text(l10n.authOr, textAlign: TextAlign.center, style: _secondaryStyle),
+        const SizedBox(height: 12),
+      ],
+      Form(
+        key: _formKey,
+        child: Column(
+          children: [
+            TextFormField(
+              controller: _emailController,
+              decoration: _inputDecoration(l10n.authEmail),
+              style: GoogleFonts.prata(fontSize: 16),
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              textInputAction: TextInputAction.next,
+              validator: (value) {
+                if (value == null || value.isEmpty) return l10n.authEnterEmail;
+                if (!value.contains('@')) return l10n.authInvalidEmail;
+                return null;
+              },
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _passwordController,
+              decoration: _inputDecoration(l10n.authPassword),
+              style: GoogleFonts.prata(fontSize: 16),
+              obscureText: true,
+              autofillHints: [
+                _isLogin ? AutofillHints.password : AutofillHints.newPassword,
+              ],
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _submitCredentials(),
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return l10n.authEnterPassword;
+                }
+                if (!_isLogin && value.length < minPasswordLength) {
+                  return l10n.authPasswordTooShort(minPasswordLength);
+                }
+                return null;
+              },
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 24),
+      _primaryButton(
+        _isLogin ? l10n.authLogin : l10n.authRegister,
+        _submitCredentials,
+      ),
+      const SizedBox(height: 8),
+      TextButton(
+        onPressed: () => setState(() {
+          _isLogin = !_isLogin;
+          _errorMessage = null;
+        }),
+        child: Text(
+          _isLogin ? l10n.authSwitchToRegister : l10n.authSwitchToLogin,
+          style: _secondaryStyle,
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildAuthenticatorSetup() {
+    final setup = _setup!;
+    return _buildCodeStep(
+      title: context.l10n.authSetupTitle,
+      hint: context.l10n.authSetupHint,
+      onSubmit: _submitAuthenticatorCode,
+      above: [
+        Center(child: QrImageView(data: setup.otpauthUrl, size: 200)),
+        const SizedBox(height: 8),
+        Text(
+          context.l10n.authSetupManual,
+          textAlign: TextAlign.center,
+          style: _secondaryStyle,
+        ),
+        SelectableText(
+          setup.secret,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 14),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
+  List<Widget> _buildRecoveryCodes() {
+    final l10n = context.l10n;
+    return [
+      _title(l10n.authRecoveryTitle),
+      const SizedBox(height: 12),
+      Text(l10n.authRecoveryHint, style: _secondaryStyle),
+      const SizedBox(height: 16),
+      SelectableText(
+        _recoveryCodes.join('\n'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontFamily: 'monospace',
+          fontSize: 16,
+          height: 1.6,
+        ),
+      ),
+      const SizedBox(height: 8),
+      TextButton.icon(
+        icon: const Icon(Icons.copy, size: 18, color: Colors.black),
+        label: Text(l10n.authRecoveryCopy, style: _secondaryStyle),
+        onPressed: () async {
+          await Clipboard.setData(
+            ClipboardData(text: _recoveryCodes.join('\n')),
+          );
+          if (mounted) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(l10n.authRecoveryCopied)));
+          }
+        },
+      ),
+      const SizedBox(height: 16),
+      _primaryButton(
+        l10n.authRecoverySaved,
+        () async => _goTo(_Step.verifyEmail),
+      ),
+    ];
+  }
+
+  List<Widget> _buildCodeStep({
+    required String title,
+    required String hint,
+    required Future<void> Function() onSubmit,
+    List<Widget> above = const [],
+    List<Widget> extra = const [],
+  }) => [
+    _title(title),
+    const SizedBox(height: 12),
+    Text(hint, style: _secondaryStyle, textAlign: TextAlign.center),
+    const SizedBox(height: 24),
+    ...above,
+    TextField(
+      controller: _codeController,
+      autofocus: true,
+      decoration: _inputDecoration(context.l10n.authCode),
+      style: GoogleFonts.prata(fontSize: 20, letterSpacing: 4),
+      textAlign: TextAlign.center,
+      autofillHints: const [AutofillHints.oneTimeCode],
+      onSubmitted: (_) => onSubmit(),
+    ),
+    const SizedBox(height: 24),
+    _primaryButton(context.l10n.authConfirm, onSubmit),
+    ...extra,
+  ];
+
+  Widget _title(String text) => Text(
+    text,
+    textAlign: TextAlign.center,
+    style: GoogleFonts.prata(fontSize: 24, fontWeight: FontWeight.w600),
+  );
+
+  TextStyle get _secondaryStyle =>
+      GoogleFonts.prata(color: Colors.grey[700], fontSize: 14);
+
+  Widget _primaryButton(String label, Future<void> Function() onPressed) =>
+      SizedBox(
+        height: 56,
+        child: ElevatedButton(
+          onPressed: _isLoading ? null : onPressed,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            elevation: 0,
+          ),
+          child: _isLoading
+              ? const SizedBox(
+                  height: 20,
+                  width: 20,
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 2,
+                  ),
+                )
+              : Text(
+                  label,
+                  style: GoogleFonts.prata(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+        ),
+      );
+
+  Widget _secondaryButton(String label, VoidCallback? onPressed) => SizedBox(
+    height: 56,
+    child: OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Colors.black,
+        side: const BorderSide(color: Colors.black, width: 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      child: Text(label, style: GoogleFonts.prata(fontSize: 16)),
+    ),
+  );
+
+  Widget _buildError(String message) => Container(
+    padding: const EdgeInsets.all(12),
+    margin: const EdgeInsets.only(top: 16),
+    decoration: BoxDecoration(
+      color: Colors.red[50],
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: Colors.red[300]!),
+    ),
+    child: Text(
+      message,
+      style: GoogleFonts.prata(color: Colors.red[900], fontSize: 14),
+    ),
+  );
+
+  InputDecoration _inputDecoration(String label) => InputDecoration(
+    labelText: label,
+    labelStyle: GoogleFonts.prata(color: Colors.grey[700]),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Colors.black, width: 2),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: Colors.grey[300]!, width: 2),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Colors.black, width: 2),
+    ),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+  );
 }

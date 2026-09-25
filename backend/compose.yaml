@@ -15,5 +15,59 @@ services:
       timeout: 5s
       retries: 5
 
+  # Catches every email the backend sends; read them at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  authentik-postgresql:
+    profiles: ["auth"]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: authentik
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: authentik
+    volumes:
+      - authentik-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -d authentik -U authentik"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  authentik-server:
+    profiles: ["auth"]
+    image: ghcr.io/goauthentik/server:2026.2.2
+    command: server
+    environment: &authentik-environment
+      AUTHENTIK_POSTGRESQL__HOST: authentik-postgresql
+      AUTHENTIK_POSTGRESQL__NAME: authentik
+      AUTHENTIK_POSTGRESQL__USER: authentik
+      AUTHENTIK_POSTGRESQL__PASSWORD: authentik
+      AUTHENTIK_SECRET_KEY: dev-secret-key-do-not-use-in-production
+      AUTHENTIK_BOOTSTRAP_PASSWORD: akadmin
+      AUTHENTIK_BOOTSTRAP_EMAIL: admin@shopping.local
+    ports:
+      - "9000:9000"
+    depends_on:
+      authentik-postgresql:
+        condition: service_healthy
+    volumes:
+      - ./authentik/blueprints:/blueprints/custom
+
+  authentik-worker:
+    profiles: ["auth"]
+    image: ghcr.io/goauthentik/server:2026.2.2
+    command: worker
+    environment: *authentik-environment
+    depends_on:
+      authentik-postgresql:
+        condition: service_healthy
+    volumes:
+      - ./authentik/blueprints:/blueprints/custom
+
 volumes:
   postgres-data:
+  authentik-db:

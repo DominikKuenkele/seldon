@@ -10,5 +10,21 @@ tracing:
   target: false
   format: "json"
 
-session:
-  ttl_seconds: 86400
+auth:
+  # `head -c 32 /dev/urandom | base64`
+  refresh_token_key: "CHANGE_ME"
+  requests_per_minute: 30
+  oidc_providers:
+    - id: authentik
+      display_name: Authentik
+      issuer: "https://CHANGE_ME/application/o/shopping/"
+      client_id: "CHANGE_ME"
+      trust_email: true
+
+smtp:
+  host: "CHANGE_ME"
+  port: 587
+  security: start_tls
+  username: "CHANGE_ME"
+  password: "CHANGE_ME"
+  from: "Shopping <CHANGE_ME>"

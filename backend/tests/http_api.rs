@@ -15,9 +15,9 @@ use shopping::api::protocol::sync::{
 use tower::ServiceExt;
 use uuid::Uuid;
 
-async fn app() -> Router {
+async fn app() -> (Router, sqlx::PgPool) {
     let (pool, _) = common::setup().await;
-    common::router(pool)
+    (common::router(pool.clone()), pool)
 }
 
 async fn send(app: &Router, request: Request<Body>) -> (StatusCode, Vec<u8>) {
@@ -33,7 +33,7 @@ fn json_request(method: &str, uri: &str, session: Option<&str>, body: Value) -> 
         .uri(uri)
         .header(header::CONTENT_TYPE, "application/json");
     if let Some(session) = session {
-        request = request.header("x-session-id", session);
+        request = request.header("authorization", format!("Bearer {session}"));
     }
     request.body(Body::from(body.to_string())).unwrap()
 }
@@ -41,7 +41,7 @@ fn json_request(method: &str, uri: &str, session: Option<&str>, body: Value) -> 
 fn get(uri: &str, session: Option<&str>) -> Request<Body> {
     let mut request = Request::builder().uri(uri);
     if let Some(session) = session {
-        request = request.header("x-session-id", session);
+        request = request.header("authorization", format!("Bearer {session}"));
     }
     request.body(Body::empty()).unwrap()
 }
@@ -51,13 +51,13 @@ fn protobuf(uri: &str, session: &str, message: impl Message) -> Request<Body> {
         .method("POST")
         .uri(uri)
         .header(header::CONTENT_TYPE, "application/x-protobuf")
-        .header("x-session-id", session)
+        .header("authorization", format!("Bearer {session}"))
         .body(Body::from(message.encode_to_vec()))
         .unwrap()
 }
 
-/// Registers a fresh account and returns (email, session id).
-async fn register(app: &Router) -> (String, String) {
+/// Registers a fresh account with a verified email and returns (email, session token).
+async fn register(app: &Router, pool: &sqlx::PgPool) -> (String, String) {
     let email = format!("{}@http.test", Uuid::new_v4());
     let (status, body) = send(
         app,
@@ -65,16 +65,30 @@ async fn register(app: &Router) -> (String, String) {
             "POST",
             "/auth/register",
             None,
-            json!({"email": email, "password": "secret1"}),
+            json!({"email": email, "password": common::PASSWORD}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let setup: Value = serde_json::from_slice(&body).unwrap();
+    let (status, body) = send(
+        app,
+        json_request(
+            "POST",
+            "/auth/register/confirm",
+            None,
+            json!({
+                "registration_id": setup["registration_id"],
+                "code": common::totp_code(setup["secret"].as_str().unwrap(), 0),
+            }),
         ),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
-    let session = serde_json::from_slice::<Value>(&body).unwrap()["session_id"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    (email, session)
+    let registered: Value = serde_json::from_slice(&body).unwrap();
+    let user_id: Uuid = registered["user_id"].as_str().unwrap().parse().unwrap();
+    common::mark_email_verified(pool, user_id).await;
+    (email, registered["token"].as_str().unwrap().to_string())
 }
 
 fn envelope(command_id: &str, command: command_envelope::Command) -> CommandEnvelope {
@@ -104,7 +118,7 @@ async fn create_basket(app: &Router, session: &str) -> String {
 
 #[tokio::test]
 async fn protected_routes_reject_missing_and_unknown_sessions() {
-    let app = app().await;
+    let (app, _) = app().await;
     let basket = Uuid::new_v4();
     for uri in [
         "/auth/me".to_string(),
@@ -122,8 +136,8 @@ async fn protected_routes_reject_missing_and_unknown_sessions() {
 async fn debug_views_are_hidden_from_regular_users_and_other_peoples_shops() {
     let (pool, _) = common::setup().await;
     let app = common::router(pool.clone());
-    let (alice_email, alice) = register(&app).await;
-    let (_, bob) = register(&app).await;
+    let (alice_email, alice) = register(&app, &pool).await;
+    let (_, bob) = register(&app, &pool).await;
     let shop = Uuid::new_v4().to_string();
     let push = PushCommandsRequest {
         commands: vec![envelope(
@@ -170,9 +184,9 @@ async fn debug_views_are_hidden_from_regular_users_and_other_peoples_shops() {
 
 #[tokio::test]
 async fn only_members_can_manage_members() {
-    let app = app().await;
-    let (_, alice) = register(&app).await;
-    let (bob_email, bob) = register(&app).await;
+    let (app, pool) = app().await;
+    let (_, alice) = register(&app, &pool).await;
+    let (bob_email, bob) = register(&app, &pool).await;
     let basket = create_basket(&app, &alice).await;
     let members = format!("/baskets/{basket}/members");
 
@@ -205,8 +219,8 @@ async fn only_members_can_manage_members() {
 
 #[tokio::test]
 async fn a_push_batch_reports_each_command_and_keeps_going_after_rejections() {
-    let app = app().await;
-    let (_, session) = register(&app).await;
+    let (app, pool) = app().await;
+    let (_, session) = register(&app, &pool).await;
     let basket_id = Uuid::new_v4().to_string();
     let accepted_id = Uuid::new_v4().to_string();
     let push = PushCommandsRequest {
@@ -285,4 +299,55 @@ async fn a_push_batch_reports_each_command_and_keeps_going_after_rejections() {
     assert_eq!(snapshot.member_count, 1);
     let names: Vec<&str> = snapshot.items.iter().map(|i| i.name.as_str()).collect();
     assert_eq!(names, vec!["Bread"]);
+}
+
+#[tokio::test]
+async fn sign_in_attempts_are_rate_limited() {
+    let (pool, _) = common::setup().await;
+    let mut config = common::test_config();
+    config.auth.requests_per_minute = 3;
+    let di = common::di_with(
+        pool,
+        config,
+        std::sync::Arc::new(common::RecordingMailer::default()),
+    );
+    let app = shopping::webserver::router(&di);
+    let attempt = || {
+        json_request(
+            "POST",
+            "/auth/login",
+            None,
+            json!({"email": "nobody@http.test", "password": "wrong password"}),
+        )
+    };
+
+    for _ in 0..3 {
+        assert_eq!(send(&app, attempt()).await.0, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(send(&app, attempt()).await.0, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn browsers_may_send_the_session_header() {
+    let (app, _) = app().await;
+    let preflight = Request::builder()
+        .method("OPTIONS")
+        .uri("/auth/me")
+        .header(header::ORIGIN, "http://localhost:8080")
+        .header(header::ACCESS_CONTROL_REQUEST_METHOD, "GET")
+        .header(header::ACCESS_CONTROL_REQUEST_HEADERS, "authorization")
+        .body(Body::empty())
+        .unwrap();
+
+    let response = app.oneshot(preflight).await.unwrap();
+
+    let allowed = response.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS]
+        .to_str()
+        .unwrap()
+        .to_lowercase();
+    assert!(
+        allowed
+            .split(',')
+            .any(|name| name.trim() == "authorization")
+    );
 }

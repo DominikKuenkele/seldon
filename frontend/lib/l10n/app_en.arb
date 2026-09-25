@@ -23,8 +23,6 @@
   "authSwitchToRegister": "Don't have an account? Register",
   "authSwitchToLogin": "Already have an account? Login",
   "errorInvalidCredentials": "Invalid email or password",
-  "errorUserAlreadyExists": "An account with this email already exists",
-  "errorMissingCredentials": "Email and password are required",
   "errorOffline": "No connection to the server",
   "errorGeneric": "Something went wrong",
   "errorLoadFailed": "Could not load data",
@@ -132,5 +130,67 @@
     }
   },
   "sharingUserNotFound": "No account with that email",
-  "sharingNotFound": "Not found, or no longer shared with you"
+  "sharingNotFound": "Not found, or no longer shared with you",
+  "authSignInWith": "Sign in with {provider}",
+  "@authSignInWith": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "authOr": "or",
+  "authSecondFactorTitle": "Confirmation code",
+  "authSecondFactorHint": "Enter the 6-digit code from your authenticator app, or one of your recovery codes.",
+  "authCode": "Code",
+  "authConfirm": "Confirm",
+  "authSetupTitle": "Set up your authenticator",
+  "authSetupHint": "Scan the QR code with an authenticator app, then enter the code it shows.",
+  "authSetupManual": "Or enter this key manually:",
+  "authRecoveryTitle": "Your recovery codes",
+  "authRecoveryHint": "If you lose your authenticator, each of these codes works once instead. Store them somewhere safe, they are not shown again.",
+  "authRecoveryCopy": "Copy codes",
+  "authRecoveryCopied": "Copied",
+  "authRecoverySaved": "I've saved them",
+  "authVerifyEmailTitle": "Confirm your email",
+  "authVerifyEmailHint": "We sent a code to {email}. Others can only share lists with you once it is confirmed.",
+  "@authVerifyEmailHint": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "authResendCode": "Send a new code",
+  "authCodeSent": "New code sent",
+  "authLater": "Later",
+  "errorEmailTaken": "An account with this email already exists",
+  "errorPasswordTooLong": "This password is too long",
+  "errorInvalidCode": "Wrong code",
+  "errorExpired": "This took too long, please start again",
+  "errorNotAllowed": "Not possible for this account",
+  "errorOidcRejected": "Sign-in was refused",
+  "errorOidcUnavailable": "The sign-in service is unavailable",
+  "errorRateLimited": "Too many attempts, try again in a minute",
+  "sharingLoginRequired": "Create an account to share lists",
+  "account": "Account",
+  "accountGuest": "Guest on this device",
+  "accountCreate": "Create account or sign in",
+  "accountEmailUnconfirmed": "Email not confirmed yet",
+  "accountDevices": "Signed-in devices",
+  "accountThisDevice": "This device",
+  "accountLastUsed": "Last used {date}",
+  "@accountLastUsed": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSignOutDevice": "Sign out",
+  "accountChangePassword": "Change password",
+  "accountCurrentPassword": "Current password",
+  "accountNewPassword": "New password",
+  "accountReplaceAuthenticator": "Switch authenticator app",
+  "accountSaved": "Saved"
 }

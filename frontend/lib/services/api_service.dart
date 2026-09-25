@@ -35,15 +35,7 @@ class ApiService {
   Future<Map<String, String>> _getHeaders([
     Map<String, String>? additionalHeaders,
   ]) async {
-    final headers = <String, String>{
-      ...languageHeader(),
-      ...?additionalHeaders,
-    };
-    final sessionId = await _authService.getSessionId();
-    if (sessionId != null) {
-      headers['x-session-id'] = sessionId;
-    }
-    return headers;
+    return {...await _authService.authHeaders(), ...?additionalHeaders};
   }
 
   void _checkAuthError(http.Response response) {
@@ -130,6 +122,10 @@ class ApiService {
     _checkAuthError(response);
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return response;
+    }
+    if (response.statusCode == 403 &&
+        response.body.contains('login_required')) {
+      throw SharingException(SharingError.loginRequired);
     }
     if (response.statusCode == 404 &&
         response.body.contains('user_not_found')) {
@@ -244,7 +240,7 @@ class ApiService {
   }
 }
 
-enum SharingError { userNotFound, notFound, offline, unknown }
+enum SharingError { userNotFound, notFound, loginRequired, offline, unknown }
 
 class SharingException implements Exception {
   final SharingError error;

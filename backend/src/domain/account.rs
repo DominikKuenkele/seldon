@@ -1,0 +1,67 @@
+use std::{collections::HashSet, sync::Arc};
+
+use uuid::Uuid;
+
+use crate::domain::{
+    command::CommandRepository,
+    error::StorageError,
+    notification::{ChangeNotifier, UserEvent},
+    sharing::{self, SharingError, append_current_state},
+};
+
+pub struct Handler {
+    repository: Arc<dyn CommandRepository>,
+    sharing: Arc<sharing::Handler>,
+    notifier: Arc<dyn ChangeNotifier>,
+}
+
+impl Handler {
+    pub fn new(
+        repository: Arc<dyn CommandRepository>,
+        sharing: Arc<sharing::Handler>,
+        notifier: Arc<dyn ChangeNotifier>,
+    ) -> Self {
+        Self {
+            repository,
+            sharing,
+            notifier,
+        }
+    }
+
+    pub async fn merge_guest(&self, guest_id: Uuid, into: Uuid) -> Result<(), StorageError> {
+        let mut unit = self.repository.begin().await?;
+        let mut recipients = HashSet::from([into]);
+        for entity in unit.accounts().memberships(guest_id).await? {
+            unit.members().remove(entity, guest_id).await?;
+            unit.members().add(entity, into).await?;
+            append_current_state(unit.as_mut(), entity, &mut recipients).await?;
+        }
+        unit.accounts().transfer_history(guest_id, into).await?;
+        unit.accounts().delete_user(guest_id).await?;
+        unit.commit().await?;
+
+        for recipient in recipients {
+            self.notifier.publish(recipient, UserEvent::DataChanged);
+        }
+        Ok(())
+    }
+
+    pub async fn delete_guest(&self, guest_id: Uuid) -> Result<(), StorageError> {
+        let entities = {
+            let mut unit = self.repository.begin().await?;
+            let entities = unit.accounts().memberships(guest_id).await?;
+            unit.commit().await?;
+            entities
+        };
+        for entity in entities {
+            match self.sharing.remove(guest_id, entity, guest_id).await {
+                Ok(()) | Err(SharingError::NotFound) => {}
+                Err(SharingError::Storage(error)) => return Err(error),
+                Err(other) => unreachable!("leaving never fails with {other:?}"),
+            }
+        }
+        let mut unit = self.repository.begin().await?;
+        unit.accounts().delete_user(guest_id).await?;
+        unit.commit().await
+    }
+}

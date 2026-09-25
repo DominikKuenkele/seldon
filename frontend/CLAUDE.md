@@ -92,6 +92,28 @@ coalescing absorbs the echo of this device's own changes.
   50s), with backoff from 1s to 60s. It reconnects immediately when connectivity returns.
 - **Status:** `isConnected` feeds `SyncService.liveUpdatesConnected` and the debug sheet.
 
+## Accounts
+
+`AuthService` (`lib/services/auth_service.dart`) talks to the backend's `/auth/*` (see
+"Accounts and sessions" in `backend/CLAUDE.md`) and keeps the session token in the
+`KeyValueStore`; every request sends it as `Authorization: Bearer`.
+
+- **`AuthScreen`** is a small step flow: credentials → second factor (login), or
+  authenticator setup with a QR code → recovery codes → email code (sign-up). It also offers
+  each OIDC provider and "continue without account". A guest reaches it again from the
+  settings to sign up or in.
+- **OIDC:** `signInWithOidc` (`lib/services/oidc_login.dart`) runs the provider's page with
+  PKCE via `flutter_web_auth_2`, checks `state`, and hands the code to the backend. Redirects:
+  `shopping://auth` on Android (`CallbackActivity` in the manifest), `<origin>/auth.html` on
+  web (`web/auth.html` posts the result back).
+- **Switching accounts:** after a sign-in to a different user, local data is wiped, except
+  when a guest merged into the account: then only the replica and cursor are reset
+  (`DatabaseService.resetReplica`) and the outbox is kept, since its commands now belong to
+  the account.
+- **Settings:** `AccountSheet` shows email confirmation, signed-in devices (sign out
+  others), and for direct accounts password and authenticator changes. Signing out as a
+  guest warns that the lists are lost.
+
 ## Sharing
 
 Baskets and shops can be shared (see "Sharing" in `backend/CLAUDE.md`). Membership is managed
@@ -105,6 +127,7 @@ online-only through `ApiService.listMembers`/`addMember`/`removeMember`, from th
 - Entities shared with you arrive through normal pulls; leaving, or being removed,
   arrives as a delete.
 - Your own user id for the "(you)" label comes from `/auth/me`, cached by `AuthService`.
+- Guests can't share; the server answers `login_required`.
 
 ## Localization
 
@@ -169,9 +192,13 @@ views. Purely UI gating — the server enforces access on its own.
   - Each `Device` in `test/integration/harness.dart` is one app installation: its own
     in-memory database, outbox and `SyncService` (`SyncService.withDependencies`), and a
     controllable online flag.
+  - Users sign up through the real flow: TOTP codes from `test/support/totp.dart`, the
+    email code from a throwaway Mailpit the script starts (`MAIL_URL`). Further devices
+    sign in with the user's recovery codes, since a TOTP code works only once.
   - The scenarios cover offline edits on several devices and users, conflicts and
     rebasing, deletes and member removal racing offline edits, leaving and re-sharing,
-    the shared shop order, app restarts mid-push, and an unreliable network.
+    the shared shop order, app restarts mid-push, an unreliable network, and guests
+    signing up or merging into an existing account with queued offline edits.
   - Each device's HTTP goes through a `FaultyClient` (`test/support/faulty_client.dart`),
     so a scenario can make the next push or pull fail: unreachable, response lost after
     the server applied it, a server error, a garbled body, a 401, or held open while the

@@ -33,6 +33,7 @@ pub trait CommandRepository: Send + Sync {
 pub trait CommandUnitOfWork: Send {
     fn processed_commands(&mut self) -> &mut dyn ProcessedCommands;
     fn members(&mut self) -> &mut dyn MemberRepository;
+    fn accounts(&mut self) -> &mut dyn AccountRepository;
     fn baskets(&mut self) -> &mut dyn BasketRepository;
     fn basket_items(&mut self) -> &mut dyn BasketItemRepository;
     fn shops(&mut self) -> &mut dyn ShopRepository;
@@ -160,10 +161,21 @@ pub trait ChangeLog: Send {
 }
 
 #[async_trait]
+pub trait AccountRepository: Send {
+    async fn is_guest(&mut self, user_id: Uuid) -> Result<bool, StorageError>;
+    async fn memberships(&mut self, user_id: Uuid) -> Result<Vec<SharedEntity>, StorageError>;
+    async fn transfer_history(&mut self, from: Uuid, to: Uuid) -> Result<(), StorageError>;
+    async fn delete_user(&mut self, user_id: Uuid) -> Result<(), StorageError>;
+}
+
+#[async_trait]
 pub trait MemberRepository: Send {
     async fn ids(&mut self, entity: SharedEntity) -> Result<Vec<Uuid>, StorageError>;
     async fn list(&mut self, entity: SharedEntity) -> Result<Vec<Member>, StorageError>;
     async fn add(&mut self, entity: SharedEntity, user_id: Uuid) -> Result<bool, StorageError>;
     async fn remove(&mut self, entity: SharedEntity, user_id: Uuid) -> Result<bool, StorageError>;
-    async fn find_user_by_email(&mut self, email: &str) -> Result<Option<Uuid>, StorageError>;
+    async fn find_users_by_verified_email(
+        &mut self,
+        email: &str,
+    ) -> Result<Vec<Uuid>, StorageError>;
 }

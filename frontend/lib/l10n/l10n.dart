@@ -19,16 +19,26 @@ Locale resolveSupportedLocale(Locale? locale, Iterable<Locale> supported) =>
 extension LocalizedErrors on AppLocalizations {
   String authError(AuthError error) => switch (error) {
     AuthError.invalidCredentials => errorInvalidCredentials,
-    AuthError.userAlreadyExists => errorUserAlreadyExists,
-    AuthError.missingCredentials => errorMissingCredentials,
+    AuthError.invalidEmail => authInvalidEmail,
+    AuthError.emailTaken => errorEmailTaken,
     AuthError.passwordTooShort => authPasswordTooShort(minPasswordLength),
+    AuthError.passwordTooLong => errorPasswordTooLong,
+    AuthError.expired => errorExpired,
+    AuthError.invalidCode => errorInvalidCode,
+    AuthError.notAllowed => errorNotAllowed,
+    AuthError.oidcRejected => errorOidcRejected,
+    AuthError.oidcUnavailable => errorOidcUnavailable,
+    AuthError.rateLimited => errorRateLimited,
     AuthError.offline => errorOffline,
-    AuthError.invalidLanguage || AuthError.unknown => errorGeneric,
+    AuthError.cancelled ||
+    AuthError.invalidLanguage ||
+    AuthError.unknown => errorGeneric,
   };
 
   String sharingError(SharingError error) => switch (error) {
     SharingError.userNotFound => sharingUserNotFound,
     SharingError.notFound => sharingNotFound,
+    SharingError.loginRequired => sharingLoginRequired,
     SharingError.offline => errorOffline,
     SharingError.unknown => errorGeneric,
   };
@@ -45,4 +55,4 @@ extension LocalizedErrors on AppLocalizations {
   };
 }
 
-const minPasswordLength = 6;
+const minPasswordLength = 10;

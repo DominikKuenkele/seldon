@@ -11,5 +11,19 @@ tracing:
   target: true
   format: "yaml"
 
-session:
-  ttl_seconds: 86400
+auth:
+  # Dev only; production needs its own key.
+  refresh_token_key: "qgITJKyQaBkDzXZbm/vcdciR1vIrPhk16nMYJSHoFjU="
+  requests_per_minute: 120
+  oidc_providers:
+    - id: authentik
+      display_name: Authentik
+      issuer: "http://localhost:9000/application/o/shopping/"
+      client_id: "shopping-local-dev"
+      trust_email: true
+
+smtp:
+  host: localhost
+  port: 1025
+  security: none
+  from: "Shopping <shopping@localhost>"

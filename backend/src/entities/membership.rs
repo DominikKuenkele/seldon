@@ -9,5 +9,5 @@ pub enum SharedEntity {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     pub user_id: Uuid,
-    pub email: String,
+    pub email: Option<String>,
 }

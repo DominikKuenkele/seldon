@@ -129,6 +129,50 @@ void main() {
     );
   });
 
+  group('guests', () {
+    test('a guest who signs up keeps their lists', () async {
+      final phone = await Device.installed();
+      _devices.add(phone);
+      await phone.startAsGuest();
+      final basket = await phone.createBasket('Weekly');
+      await phone.addItem(basket, 'Milk');
+      await phone.settle();
+
+      final user = User.newUser('upgrade');
+      await phone.signUp(user);
+      final tablet = await secondDevice(user);
+      await settleAll([phone, tablet]);
+
+      expect(await phone.itemsOf(basket), ['Milk']);
+      expect(await tablet.itemsOf(basket), ['Milk']);
+    });
+
+    test(
+      'a guest logging into an existing account brings queued edits along',
+      () async {
+        final (alice, alicePhone) = await registered('alice');
+        final ownBasket = await alicePhone.createBasket('Weekly');
+        await alicePhone.settle();
+        final tablet = await Device.installed();
+        _devices.add(tablet);
+        await tablet.startAsGuest();
+        final guestBasket = await tablet.createBasket('Party');
+        await tablet.settle();
+
+        tablet.goOffline();
+        await tablet.addItem(guestBasket, 'Chips');
+        await tablet.signIn(alice);
+        tablet.goOnline();
+        await settleAll([alicePhone, tablet]);
+
+        for (final device in [alicePhone, tablet]) {
+          expect(await device.itemsOf(guestBasket), ['Chips']);
+          expect(await device.itemsOf(ownBasket), isEmpty);
+        }
+      },
+    );
+  });
+
   group('app restarts', () {
     test(
       'changes queued when the app died mid-push still reach the server',
@@ -155,8 +199,7 @@ void main() {
 
   group('several users', () {
     test('members of a shared basket see each other’s offline edits', () async {
-      final (_, alicePhone) = await registered('alice');
-      final alice = alicePhone.user;
+      final (alice, alicePhone) = await registered('alice');
       final aliceTablet = await secondDevice(alice);
       final (bob, bobPhone) = await registered('bob');
       final basket = await alicePhone.createBasket('Family');
@@ -354,7 +397,7 @@ void main() {
       expect(await tablet.itemsOf(basket), ['Milk', 'Bread']);
     });
 
-    test('a rejected session signs out but keeps the queued edits', () async {
+    test('a rejected session signs the device out', () async {
       final (_, phone) = await registered('expired');
       final basket = await phone.createBasket('Weekly');
       await phone.addItem(basket, 'Milk');
@@ -364,8 +407,7 @@ void main() {
       expect(await phone.sync.sync(force: true), isFalse);
 
       await signedOut.timeout(const Duration(seconds: 1));
-      expect(await phone.auth.getSessionId(), isNull);
-      expect(await phone.outboxStates(), everyElement('pending'));
+      expect(await phone.auth.sessionToken(), isNull);
     });
   });
 }

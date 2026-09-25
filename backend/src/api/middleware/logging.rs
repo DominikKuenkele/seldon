@@ -6,6 +6,7 @@ use axum::{
 };
 
 const REDACTED: &str = "***";
+const SECRET_KEYS: &[&str] = &["password", "token", "code", "secret", "otpauth_url"];
 
 /// Only for JSON endpoints; the protobuf routes log their decoded structs instead.
 pub async fn log_body(request: Request, next: Next) -> Response {
@@ -49,7 +50,8 @@ fn redact(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(map) => {
             for (key, v) in map.iter_mut() {
-                if key.to_lowercase().contains("password") {
+                let key = key.to_lowercase();
+                if SECRET_KEYS.iter().any(|secret| key.contains(secret)) {
                     *v = serde_json::Value::String(REDACTED.to_string());
                 } else {
                     redact(v);

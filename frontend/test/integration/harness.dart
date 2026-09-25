@@ -11,47 +11,54 @@ import 'package:shopping/services/sync_service.dart';
 
 import '../support/fakes.dart';
 import '../support/faulty_client.dart';
+import '../support/totp.dart';
 
 /// Set by `task test:e2e`; the integration tests skip without it.
 final String? backendUrl = Platform.environment['BACKEND_URL'];
 
-const password = 'secret-password';
+/// Set by `task test:e2e`: Mailpit's API, where the backend's emails land.
+final String? mailUrl = Platform.environment['MAIL_URL'];
+
+const password = 'secret password';
 
 class User {
   User._(this.email);
 
   final String email;
   final List<Device> devices = [];
+  final List<String> _recoveryCodes = [];
 
-  /// Registers a fresh account and returns it with its first device.
+  /// Registers a fresh account with a confirmed email and returns it with its
+  /// first device.
   static Future<(User, Device)> register(String name) async {
-    final suffix = Random().nextInt(1 << 32).toRadixString(16);
-    final user = User._('$name-$suffix@e2e.test');
-    final device = await Device._create(user);
-    await device.auth.register(user.email, password);
+    final (user, device) = (newUser(name), await Device._create());
+    await device.signUp(user);
     return (user, device);
   }
 
+  static User newUser(String name) {
+    final suffix = Random().nextInt(1 << 32).toRadixString(16);
+    return User._('$name-$suffix@e2e.test');
+  }
+
   Future<Device> addDevice() async {
-    final device = await Device._create(this);
-    await device.auth.login(email, password);
+    final device = await Device._create();
+    await device.signIn(this);
     return device;
   }
+
+  /// Every sign-in on another device spends one, as TOTP codes can't be
+  /// reused within their 30 seconds.
+  String _nextRecoveryCode() => _recoveryCodes.removeAt(0);
 }
 
 /// One installation of the app: its own local database, outbox and sync engine.
 class Device {
-  Device._(
-    this.user,
-    this.database,
-    this.auth,
-    this.online,
-    this.network,
-    this.sync,
-  ) : commands = LocalCommandRepository(database: database),
+  Device._(this.database, this.auth, this.online, this.network, this.sync)
+    : commands = LocalCommandRepository(database: database),
       replica = ReplicaRepository(database: database);
 
-  final User user;
+  User? user;
   final DatabaseService database;
   final AuthService auth;
   final FakeOnlineStatus online;
@@ -61,7 +68,10 @@ class Device {
   final ReplicaRepository replica;
   final String deviceId = 'e2e-${Random().nextInt(1 << 32)}';
 
-  static Future<Device> _create(User user) async {
+  /// A fresh installation that isn't signed in yet.
+  static Future<Device> installed() => _create();
+
+  static Future<Device> _create() async {
     final database = newInMemoryDatabase();
     final auth = AuthService(
       baseUrl: backendUrl!,
@@ -71,14 +81,12 @@ class Device {
     final online = FakeOnlineStatus();
     final network = FaultyClient();
     final device = Device._(
-      user,
       database,
       auth,
       online,
       network,
       _newSyncEngine(database, auth, online, network),
     );
-    user.devices.add(device);
     return device;
   }
 
@@ -94,6 +102,47 @@ class Device {
     baseUrl: backendUrl!,
     client: network,
   );
+
+  Future<void> startAsGuest() => auth.startGuest();
+
+  Future<void> signUp(User newUser) async {
+    final setup = await auth.register(newUser.email, password);
+    newUser._recoveryCodes.addAll(
+      await auth.confirmRegistration(
+        setup.registrationId,
+        totpCode(setup.secret),
+      ),
+    );
+    await auth.verifyEmail(await _emailedCode(newUser.email));
+    _belongsTo(newUser);
+  }
+
+  Future<void> signIn(User existing) async {
+    final challenge = await auth.login(existing.email, password);
+    await auth.confirmLogin(challenge, existing._nextRecoveryCode());
+    _belongsTo(existing);
+  }
+
+  void _belongsTo(User owner) {
+    user = owner;
+    owner.devices.add(this);
+  }
+
+  static Future<String> _emailedCode(String email) async {
+    for (var attempt = 0; attempt < 50; attempt++) {
+      final response = await http.get(
+        Uri.parse('$mailUrl/api/v1/search')
+            .replace(queryParameters: {'query': 'to:"$email"'}),
+      );
+      final messages = (jsonDecode(response.body)['messages'] as List?) ?? [];
+      if (messages.isNotEmpty) {
+        final subject = messages.first['Subject'] as String;
+        return RegExp(r'\d{6}').firstMatch(subject)!.group(0)!;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    throw StateError('no confirmation email for $email');
+  }
 
   void goOffline() => online.isOnline = false;
   void goOnline() => online.isOnline = true;
@@ -114,7 +163,7 @@ class Device {
       if (synced && await pendingCommands() == 0) return;
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
-    throw StateError('${user.email}/$deviceId did not settle');
+    throw StateError('${user?.email ?? 'guest'}/$deviceId did not settle');
   }
 
   Future<int> pendingCommands() async {
@@ -215,7 +264,7 @@ class Device {
 
   Future<Map<String, String>> _headers() async => {
     'Content-Type': 'application/json',
-    'x-session-id': (await auth.getSessionId())!,
+    ...await auth.authHeaders(),
   };
 
   void _expectSuccess(http.Response response) {

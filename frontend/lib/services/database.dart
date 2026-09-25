@@ -151,4 +151,16 @@ class DatabaseService {
       await transaction.delete('sync_state');
     });
   }
+
+  /// Keeps the outbox: a guest's queued changes still belong to the account
+  /// the guest merged into, but the replica and cursor were the guest's.
+  Future<void> resetReplica() async {
+    final db = await database;
+    await db.transaction((transaction) async {
+      await transaction.delete('basket_items');
+      await transaction.delete('baskets');
+      await transaction.delete('shops');
+      await transaction.delete('sync_state');
+    });
+  }
 }

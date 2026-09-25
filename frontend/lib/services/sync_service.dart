@@ -126,12 +126,12 @@ class SyncService {
         return false;
       }
 
-      final sessionId = await _authService.getSessionId();
-      if (sessionId == null) return false;
+      final sessionToken = await _authService.ensureSession();
+      if (sessionToken == null) return false;
 
       _notifySyncStatus();
-      final pushed = await _push(sessionId);
-      final succeeded = pushed && await _pull(sessionId);
+      final pushed = await _push(sessionToken);
+      final succeeded = pushed && await _pull(sessionToken);
       _recordAttemptResult(succeeded);
       return succeeded;
     } finally {
@@ -166,23 +166,23 @@ class SyncService {
     );
   }
 
-  Future<bool> _push(String sessionId) async {
+  Future<bool> _push(String sessionToken) async {
     final rejections = <SyncRejection>[];
     try {
-      return await _pushLoop(sessionId, rejections);
+      return await _pushLoop(sessionToken, rejections);
     } catch (error) {
       debugPrint('[SyncService] push failed: $error');
       await _revertInFlight(await _database.database);
       return false;
     } finally {
       if (rejections.isNotEmpty) {
-        await _reconcileRejections(sessionId, rejections);
+        await _reconcileRejections(sessionToken, rejections);
       }
     }
   }
 
   Future<bool> _pushLoop(
-    String sessionId,
+    String sessionToken,
     List<SyncRejection> rejections,
   ) async {
     final db = await _database.database;
@@ -216,7 +216,7 @@ class SyncService {
               Uri.parse('$baseUrl/sync'),
               headers: {
                 'Content-Type': 'application/x-protobuf',
-                'x-session-id': sessionId,
+                'Authorization': 'Bearer $sessionToken',
                 ...languageHeader(),
               },
               body: request.writeToBuffer(),
@@ -272,7 +272,7 @@ class SyncService {
   /// There's no per-entity refetch, so rebuild the replica from cursor 0. Commands
   /// queued behind a conflicting one only failed because of it, so they get rebased.
   Future<void> _reconcileRejections(
-    String sessionId,
+    String sessionToken,
     List<SyncRejection> rejections,
   ) async {
     for (final rejection in rejections) {
@@ -288,7 +288,7 @@ class SyncService {
         'value': 0,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
-    await _pull(sessionId);
+    await _pull(sessionToken);
     if (await _rebaseVersionConflicts(db)) {
       _syncAgainRequested = true;
     }
@@ -608,7 +608,7 @@ class SyncService {
     _authenticationFailureController.add(null);
   }
 
-  Future<bool> _pull(String sessionId) async {
+  Future<bool> _pull(String sessionToken) async {
     final db = await _database.database;
     var hasMore = true;
     while (hasMore) {
@@ -625,7 +625,7 @@ class SyncService {
               Uri.parse('$baseUrl/sync/changes'),
               headers: {
                 'Content-Type': 'application/x-protobuf',
-                'x-session-id': sessionId,
+                'Authorization': 'Bearer $sessionToken',
                 ...languageHeader(),
               },
               body: request.writeToBuffer(),

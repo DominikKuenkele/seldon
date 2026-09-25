@@ -6,6 +6,7 @@ pub mod auth;
 pub mod command;
 mod consumptions;
 pub mod debug;
+mod enums;
 pub mod item;
 
 pub use auth::PgAuthRepository;

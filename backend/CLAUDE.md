@@ -83,6 +83,63 @@ The backend never builds user-facing text; the app translates everything.
 - **Server-built text** (none yet, e.g. future emails) should use the account language,
   else the request's `Accept-Language` (sent on every request), else English.
 
+## Accounts and sessions
+
+Code: `domain/auth/` (flows), `domain/account.rs` (guest merge and cleanup),
+`infrastructure/postgres/auth.rs`, `infrastructure/oidc.rs`, `infrastructure/mail.rs`,
+`api/auth.rs`, `api/middleware/{auth,rate_limit}.rs`.
+
+- **Three kinds of user** (`users.kind`), each with exactly one way in, never linked:
+  - `anonymous`: a guest. `POST /auth/guest` creates the user and its session in one
+    transaction. Guests can't share (`403 login_required`).
+  - `direct`: email + password + **mandatory** TOTP (`password_credentials`,
+    `totp_credentials`, `recovery_codes`). The email is unique among direct users only.
+  - `oidc`: a login at a configured provider (`auth.oidc_providers`), keyed by
+    `oidc_identities (issuer, subject)`. Same email as a direct user still means a
+    different user.
+- **Direct sign-up** is two steps so an abandoned one never blocks an email:
+  `POST /auth/register` stores a `pending_registrations` row and returns the authenticator
+  secret + `otpauth://` URL. `POST /auth/register/confirm` with a valid code creates the user
+  and returns a session plus 10 recovery codes (shown once). It also emails a 6-digit
+  confirmation code (`POST /auth/me/email/verify`, resend via `…/verification`).
+- **Direct login** is always two steps: `POST /auth/login` (password) returns a
+  `challenge_id`, and `POST /auth/login/confirm` takes a TOTP or recovery code. A TOTP
+  time step and each recovery code work once. Unknown emails still spend a password hash,
+  so timing doesn't reveal accounts. Five wrong codes end a pending step.
+- **OIDC** (the app is a public client with PKCE, like citadel): the device runs the
+  provider's login page, then sends the code + verifier to `POST /auth/oidc/session`. The
+  backend redeems it, verifies the ID token against the provider's JWKS (issuer,
+  audience), and issues its own session. `GET /auth/oidc/providers` gives the client
+  what it needs to start. `trust_email` treats a self-run provider's emails as verified;
+  Authentik reports them all as unverified by default.
+- **Sessions:** a random token sent as `Authorization: Bearer`; only its SHA-256 is stored.
+  90-day idle timeout, extended on every use, no absolute end. Listed and revoked per
+  device via `GET/DELETE /auth/me/sessions`. Changing the password
+  (`POST /auth/me/password`) or the authenticator (`POST /auth/me/authenticator` +
+  `…/confirm`, both need password + current code) ends every other session.
+- **Guests upgrade** by signing up (the same user becomes `direct`, keeping id and data)
+  or by signing in while sending their guest token. A first-time OIDC login upgrades the
+  guest in place. Logging into an existing account merges: `account::Handler::merge_guest`
+  moves memberships, consumption history and processed commands in one command-lock
+  transaction, appends upserts so the account's devices see the moved entities, and deletes
+  the guest.
+- **Maintenance** (hourly, started in `webserver::start_webserver`): deletes idle sessions
+  and expired pending steps, deletes guests without sessions (leaving their entities, which
+  soft-deletes what only they had), and refreshes each OIDC identity's refresh token once a
+  day. A refused refresh (user disabled or deleted at the provider) ends all their
+  sessions; an unreachable provider changes nothing. Refresh tokens are stored AES-GCM
+  encrypted with `auth.refresh_token_key`.
+- **Rate limiting:** per client IP on the unauthenticated auth endpoints and the resend,
+  `auth.requests_per_minute`. `X-Forwarded-For` only counts from a loopback or private
+  peer, i.e. a reverse proxy.
+- **Emails** are the one place the backend builds user-facing text
+  (`infrastructure/mail.rs`, en/de), in the account's language or else the device's
+  `Accept-Language`.
+- **Local dev:** `docker compose up` also starts Mailpit (SMTP :1025, inbox at
+  http://localhost:8025). `task be:auth:up` starts a dev Authentik on :9000 (admin
+  `akadmin`/`akadmin`), provisioned by `authentik/blueprints/shopping.yaml` with the public
+  client `shopping-local-dev`.
+
 ## Sync notifications
 
 `GET /sync/events` (`api/sync_events.rs`) is a WebSocket that pokes a user's connected
@@ -90,14 +147,16 @@ clients so they pull right away instead of on their next poll. It only ever says
 changed". **Pulling stays the only data path**, so a lost poke, dropped socket or server
 restart loses nothing.
 
-- **Protocol:** JSON text frames. The client's first message is `{"type":"auth","session_id":…}`,
-  because browsers can't set the session header on a WebSocket handshake and a query
+- **Protocol:** JSON text frames. The client's first message is `{"type":"auth","token":…}`,
+  because browsers can't set the `Authorization` header on a WebSocket handshake and a query
   parameter would end up in logs. The server closes the socket without valid auth within 10s.
   It subscribes **before** answering `ready`, and the client pulls on `ready`, so nothing
   committed in between is missed. After that the server sends `changed` after data changes,
   `profile_changed` after a profile change such as the language, and a `heartbeat`
   every 50s, which stays below common 60s proxy idle timeouts and lets clients detect dead
-  sockets. The route sits outside `auth_middleware` for this reason.
+  sockets. The route sits outside `auth_middleware` for this reason. The session is
+  checked again on every heartbeat and whenever the user's sessions change, so logout,
+  revocation or idleness close the socket.
 - **Publishing:** `command::Handler::execute` publishes via the `ChangeNotifier` port
   (`domain/notification.rs`) **after commit**, and only for newly accepted commands. Replays
   and rejections change nothing, and a rolled-back command never pokes. Tested with a
@@ -121,9 +180,11 @@ query checks it.
   - `POST …/members` with `{email}`
   - `DELETE …/members/{user_id}`
 
-  People are added by account email, normalized like login. An unknown email answers
-  `404 {"error":"user_not_found"}`, which does confirm to an authenticated member
-  whether an email is registered.
+  People are added by email, and only **verified** emails match: direct users after
+  confirming theirs, OIDC users whose provider vouches for it. If several users match
+  (one person with a direct and an OIDC login), all of them become members. An unknown
+  or unverified email answers `404 {"error":"user_not_found"}`, which does confirm to an
+  authenticated member whether an email is registered.
 - **Fan-out:** every change to a basket or shop is appended to each current member's log
   (`append_for_members`), and every recipient gets a live-update poke after commit.
   - Snapshots carry `member_count`, so clients know whether something is shared, even
@@ -267,15 +328,24 @@ tests: `tests/debug_views.rs`.
 `task test` runs everything below against a disposable Postgres. Plain `cargo test` falls
 back to the dev database on :5433. Tests assert outcomes a user or client would notice,
 not internal call sequences.
-- **Unit (`#[cfg(test)]`):** solver properties, language-tag validation, and backward
-  compatibility of the stored JSON in `sync_changes`/`processed_commands`.
+- **Unit (`#[cfg(test)]`):** solver properties, language-tag validation, password/TOTP/
+  recovery-code helpers, and backward compatibility of the stored JSON in
+  `sync_changes`/`processed_commands`.
+- **Auth (`tests/auth_flows.rs`):** sign-up only completing with a confirmed authenticator,
+  no login without a second factor, codes working once, session idle/revocation, password
+  and authenticator changes, verified-email sharing, guest upgrade/merge/cleanup, and OIDC
+  users and the daily check against a fake provider. `tests/oidc_adapter.rs` runs the real
+  OIDC adapter against an in-process issuer (signatures, audience, key rotation, refused vs.
+  unreachable). `common::register` signs up through the real flow; TOTP codes come from
+  `common::totp_code`.
 - **Domain integration (`tests/*.rs`):** command pipeline, sharing, ordering, search and
   debug views, driven through the real handlers and Postgres.
 - **HTTP (`tests/http_api.rs`):** the real router in-process (`webserver::router`, via
-  `tower::ServiceExt::oneshot`). Covers auth, debug gating, sharing authorization and
-  protobuf push/pull.
+  `tower::ServiceExt::oneshot`). Covers auth, rate limiting, debug gating, sharing
+  authorization and protobuf push/pull.
 - **WebSocket (`tests/sync_events.rs`):** the router on a local port with real sockets.
-  Covers auth and which users get `changed`/`profile_changed`.
+  Covers auth, which users get `changed`/`profile_changed`, and that ending a session
+  closes its socket.
 - **Concurrency (`tests/concurrency.rs`):** racing members get exactly one accept, and
   incremental pullers never miss a change. Both fail without the global lock.
 - **Cross-stack:** the offline/online and multi-user merge scenarios run the real client
@@ -294,7 +364,8 @@ build needs.
 `config/*.yaml`. `yaml` (`libs/log_format.rs`) is a custom formatter that pretty-prints
 JSON-shaped field values as block scalars instead of one escaped line — used in
 `config/dev.yaml` (`level: debug`, needed to see request/response bodies). Auth endpoints
-log redacted request/response bodies via `api/middleware/logging.rs`; the protobuf sync
+log request/response bodies via `api/middleware/logging.rs`, with passwords, tokens, codes
+and secrets redacted; the protobuf sync
 endpoints log their decoded structs directly in the handler instead, since raw protobuf
 bytes aren't human-readable.
 

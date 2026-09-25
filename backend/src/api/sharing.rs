@@ -23,7 +23,7 @@ pub struct AddMemberRequest {
 #[derive(Debug, Serialize)]
 pub struct MemberResponse {
     pub user_id: Uuid,
-    pub email: String,
+    pub email: Option<String>,
 }
 
 impl From<Member> for MemberResponse {
@@ -138,6 +138,13 @@ fn error_response(error: SharingError) -> Response {
             StatusCode::NOT_FOUND,
             Json(ErrorResponse {
                 error: "user_not_found",
+            }),
+        )
+            .into_response(),
+        SharingError::LoginRequired => (
+            StatusCode::FORBIDDEN,
+            Json(ErrorResponse {
+                error: "login_required",
             }),
         )
             .into_response(),

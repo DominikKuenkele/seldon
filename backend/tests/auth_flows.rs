@@ -1,0 +1,615 @@
+mod common;
+
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use common::{
+    PASSWORD, RecordingMailer, auth_handler, auth_handler_with, command_handler, create_basket,
+    register, setup, sharing_handler, totp_code,
+};
+use shopping::{
+    domain::auth::{AuthError, OidcError, OidcLogin, OidcProvider, OidcTokens, RefreshedTokens},
+    entities::{
+        membership::SharedEntity,
+        user::{OidcClaims, OidcProviderInfo, UserKind},
+    },
+    infrastructure::notification::InProcessChangeNotifier,
+};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+async fn visible_baskets(pool: &PgPool, user_id: Uuid) -> Vec<Uuid> {
+    sqlx::query_scalar("SELECT basket_id FROM basket_members WHERE user_id = $1 ORDER BY basket_id")
+        .bind(user_id)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+async fn user_exists(pool: &PgPool, user_id: Uuid) -> bool {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)")
+        .bind(user_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn an_account_only_exists_once_its_authenticator_is_confirmed() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let email = format!("{}@example.test", Uuid::new_v4());
+
+    let abandoned = auth
+        .register(&email, PASSWORD, "phone", None)
+        .await
+        .unwrap();
+    assert!(matches!(
+        auth.confirm_registration(abandoned.id, "000000", None)
+            .await,
+        Err(AuthError::InvalidCode)
+    ));
+    let retried = auth
+        .register(&email, PASSWORD, "phone", None)
+        .await
+        .unwrap();
+    let registered = auth
+        .confirm_registration(retried.id, &totp_code(&retried.secret, 0), None)
+        .await
+        .unwrap();
+
+    assert!(user_exists(&pool, registered.session.user_id).await);
+    assert!(matches!(
+        auth.register(&email, PASSWORD, "phone", None).await,
+        Err(AuthError::EmailTaken)
+    ));
+    assert!(matches!(
+        auth.confirm_registration(abandoned.id, &totp_code(&abandoned.secret, 0), None)
+            .await,
+        Err(AuthError::EmailTaken)
+    ));
+}
+
+#[tokio::test]
+async fn guessing_the_confirmation_code_is_cut_off_after_a_few_tries() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let setup = auth
+        .register(
+            &format!("{}@example.test", Uuid::new_v4()),
+            PASSWORD,
+            "phone",
+            None,
+        )
+        .await
+        .unwrap();
+
+    for _ in 0..5 {
+        let _ = auth.confirm_registration(setup.id, "000000", None).await;
+    }
+
+    assert!(matches!(
+        auth.confirm_registration(setup.id, &totp_code(&setup.secret, 0), None)
+            .await,
+        Err(AuthError::ExpiredStep)
+    ));
+}
+
+#[tokio::test]
+async fn a_password_alone_never_logs_in() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let user = register(&auth, "two-factor").await;
+
+    for (email, password) in [
+        (user.email.as_str(), "wrong password!"),
+        ("nobody@example.test", PASSWORD),
+    ] {
+        assert!(matches!(
+            auth.login(email, password, "laptop", None).await,
+            Err(AuthError::InvalidCredentials)
+        ));
+    }
+
+    let challenge = auth
+        .login(&user.email, PASSWORD, "laptop", None)
+        .await
+        .unwrap();
+    assert!(matches!(
+        auth.complete_login(challenge, "123456").await,
+        Err(AuthError::InvalidCode)
+    ));
+    let session = auth
+        .complete_login(challenge, &totp_code(&user.secret, 1))
+        .await
+        .unwrap();
+    assert_eq!(session.user_id, user.user_id);
+}
+
+#[tokio::test]
+async fn every_second_factor_code_works_only_once() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let user = register(&auth, "replay").await;
+    let login = || auth.login(&user.email, PASSWORD, "laptop", None);
+
+    let code = totp_code(&user.secret, 1);
+    auth.complete_login(login().await.unwrap(), &code)
+        .await
+        .unwrap();
+    assert!(matches!(
+        auth.complete_login(login().await.unwrap(), &code).await,
+        Err(AuthError::InvalidCode)
+    ));
+
+    let recovery_code = user.recovery_codes[0].to_uppercase();
+    auth.complete_login(login().await.unwrap(), &recovery_code)
+        .await
+        .unwrap();
+    assert!(matches!(
+        auth.complete_login(login().await.unwrap(), &recovery_code)
+            .await,
+        Err(AuthError::InvalidCode)
+    ));
+}
+
+#[tokio::test]
+async fn a_revoked_or_long_idle_session_stops_working() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let user = register(&auth, "sessions").await;
+    let tablet = auth
+        .complete_login(
+            auth.login(&user.email, PASSWORD, "tablet", None)
+                .await
+                .unwrap(),
+            &user.recovery_codes[0],
+        )
+        .await
+        .unwrap();
+
+    let devices = auth.sessions(user.user_id).await.unwrap();
+    assert_eq!(devices.len(), 2);
+    let tablet_session = auth
+        .verify_session(&tablet.token)
+        .await
+        .unwrap()
+        .unwrap()
+        .session_id;
+    assert!(
+        auth.revoke_session(user.user_id, tablet_session)
+            .await
+            .unwrap()
+    );
+    assert!(auth.verify_session(&tablet.token).await.unwrap().is_none());
+
+    sqlx::query("UPDATE sessions SET last_used_at = NOW() - INTERVAL '91 days' WHERE user_id = $1")
+        .bind(user.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(auth.verify_session(&user.token).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn using_a_session_keeps_it_alive() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let user = register(&auth, "sliding").await;
+    sqlx::query("UPDATE sessions SET last_used_at = NOW() - INTERVAL '89 days' WHERE user_id = $1")
+        .bind(user.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert!(auth.verify_session(&user.token).await.unwrap().is_some());
+    sqlx::query(
+        "UPDATE sessions SET last_used_at = last_used_at - INTERVAL '2 days' WHERE user_id = $1",
+    )
+    .bind(user.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(auth.verify_session(&user.token).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn changing_the_password_signs_out_every_other_device() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let user = register(&auth, "password").await;
+    let other = auth
+        .complete_login(
+            auth.login(&user.email, PASSWORD, "tablet", None)
+                .await
+                .unwrap(),
+            &user.recovery_codes[0],
+        )
+        .await
+        .unwrap();
+    let current = auth.verify_session(&user.token).await.unwrap().unwrap();
+
+    auth.change_password(
+        current,
+        PASSWORD,
+        &user.recovery_codes[1],
+        "a brand new passphrase",
+    )
+    .await
+    .unwrap();
+
+    assert!(auth.verify_session(&user.token).await.unwrap().is_some());
+    assert!(auth.verify_session(&other.token).await.unwrap().is_none());
+    assert!(matches!(
+        auth.login(&user.email, PASSWORD, "laptop", None).await,
+        Err(AuthError::InvalidCredentials)
+    ));
+}
+
+#[tokio::test]
+async fn a_new_authenticator_replaces_the_old_one_only_once_confirmed() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let user = register(&auth, "authenticator").await;
+    let current = auth.verify_session(&user.token).await.unwrap().unwrap();
+
+    let replacement = auth
+        .start_authenticator_replacement(current, PASSWORD, &user.recovery_codes[0])
+        .await
+        .unwrap();
+    let challenge = auth
+        .login(&user.email, PASSWORD, "laptop", None)
+        .await
+        .unwrap();
+    assert!(
+        auth.complete_login(challenge, &totp_code(&user.secret, 1))
+            .await
+            .is_ok(),
+        "the old authenticator still works until the new one is confirmed"
+    );
+
+    let recovery_codes = auth
+        .confirm_authenticator_replacement(current, &totp_code(&replacement.secret, 0))
+        .await
+        .unwrap();
+    assert_ne!(recovery_codes, user.recovery_codes);
+    let challenge = auth
+        .login(&user.email, PASSWORD, "laptop", None)
+        .await
+        .unwrap();
+    assert!(matches!(
+        auth.complete_login(challenge, &user.recovery_codes[1])
+            .await,
+        Err(AuthError::InvalidCode)
+    ));
+}
+
+#[tokio::test]
+async fn only_a_verified_email_can_be_shared_with() {
+    let (pool, owner) = setup().await;
+    let mailer = Arc::new(RecordingMailer::default());
+    let auth = auth_handler_with(
+        &pool,
+        Arc::new(InProcessChangeNotifier::new()),
+        mailer.clone(),
+        Vec::new(),
+    );
+    let commands = command_handler(&pool);
+    let sharing = sharing_handler(&pool);
+    let basket = Uuid::new_v4();
+    create_basket(&commands, owner, basket).await;
+    let friend = register(&auth, "friend").await;
+
+    assert!(
+        sharing
+            .add(owner, SharedEntity::Basket(basket), &friend.email)
+            .await
+            .is_err()
+    );
+    assert!(matches!(
+        auth.verify_email(friend.user_id, "000000").await,
+        Err(AuthError::InvalidCode)
+    ));
+    let code = mailer.last_code_for(&friend.email).unwrap();
+    auth.verify_email(friend.user_id, &code).await.unwrap();
+
+    sharing
+        .add(owner, SharedEntity::Basket(basket), &friend.email)
+        .await
+        .unwrap();
+    assert_eq!(visible_baskets(&pool, friend.user_id).await, vec![basket]);
+}
+
+#[tokio::test]
+async fn a_guest_signing_up_keeps_their_data() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let commands = command_handler(&pool);
+    let guest = auth.start_guest("phone").await.unwrap();
+    let basket = Uuid::new_v4();
+    create_basket(&commands, guest.user_id, basket).await;
+    let guest_session = auth.verify_session(&guest.token).await.unwrap().unwrap();
+    assert_eq!(guest_session.kind, UserKind::Anonymous);
+
+    let email = format!("{}@example.test", Uuid::new_v4());
+    let setup = auth
+        .register(&email, PASSWORD, "phone", Some(guest_session))
+        .await
+        .unwrap();
+    let registered = auth
+        .confirm_registration(setup.id, &totp_code(&setup.secret, 0), None)
+        .await
+        .unwrap();
+
+    assert_eq!(registered.session.user_id, guest.user_id);
+    assert_eq!(visible_baskets(&pool, guest.user_id).await, vec![basket]);
+    let profile = auth.profile(guest.user_id).await.unwrap().unwrap();
+    assert_eq!(profile.kind, UserKind::Direct);
+    assert!(auth.verify_session(&guest.token).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_guest_logging_into_an_existing_account_brings_their_data_along() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let commands = command_handler(&pool);
+    let user = register(&auth, "merge").await;
+    let own_basket = Uuid::new_v4();
+    create_basket(&commands, user.user_id, own_basket).await;
+    let guest = auth.start_guest("new phone").await.unwrap();
+    let guest_basket = Uuid::new_v4();
+    create_basket(&commands, guest.user_id, guest_basket).await;
+    let guest_session = auth.verify_session(&guest.token).await.unwrap();
+
+    let challenge = auth
+        .login(&user.email, PASSWORD, "new phone", guest_session)
+        .await
+        .unwrap();
+    let session = auth
+        .complete_login(challenge, &user.recovery_codes[0])
+        .await
+        .unwrap();
+
+    assert_eq!(session.user_id, user.user_id);
+    let mut expected = vec![own_basket, guest_basket];
+    expected.sort();
+    assert_eq!(visible_baskets(&pool, user.user_id).await, expected);
+    assert!(!user_exists(&pool, guest.user_id).await);
+    let pulled = commands.pull_changes(user.user_id, 0, 100).await.unwrap();
+    assert!(
+        pulled.changes.iter().any(|change| matches!(
+            change.entity,
+            shopping::entities::sync::ChangedEntity::Basket { id, .. } if id == guest_basket
+        )),
+        "the account's other devices learn about the guest's basket"
+    );
+}
+
+#[tokio::test]
+async fn guests_cannot_share() {
+    let (pool, friend) = setup().await;
+    let auth = auth_handler(&pool);
+    let commands = command_handler(&pool);
+    let guest = auth.start_guest("phone").await.unwrap();
+    let basket = Uuid::new_v4();
+    create_basket(&commands, guest.user_id, basket).await;
+
+    let shared = sharing_handler(&pool)
+        .add(
+            guest.user_id,
+            SharedEntity::Basket(basket),
+            &common::email_of(friend),
+        )
+        .await;
+
+    assert!(matches!(
+        shared,
+        Err(shopping::domain::sharing::SharingError::LoginRequired)
+    ));
+}
+
+#[tokio::test]
+async fn a_forgotten_guest_is_cleaned_up_with_everything_only_they_had() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let commands = command_handler(&pool);
+    let guest = auth.start_guest("phone").await.unwrap();
+    let basket = Uuid::new_v4();
+    create_basket(&commands, guest.user_id, basket).await;
+    let active_guest = auth.start_guest("tablet").await.unwrap();
+    sqlx::query("UPDATE sessions SET last_used_at = NOW() - INTERVAL '91 days' WHERE user_id = $1")
+        .bind(guest.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    auth.run_maintenance().await.unwrap();
+
+    assert!(!user_exists(&pool, guest.user_id).await);
+    assert!(user_exists(&pool, active_guest.user_id).await);
+    let deleted: bool =
+        sqlx::query_scalar("SELECT deleted_at IS NOT NULL FROM baskets WHERE id = $1")
+            .bind(basket)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(deleted);
+}
+
+struct FakeProvider {
+    issuer: String,
+    subject: String,
+    email: String,
+    refresh: Mutex<Result<(), OidcError>>,
+}
+
+impl FakeProvider {
+    fn new(email: &str) -> Arc<Self> {
+        Arc::new(Self {
+            issuer: format!("https://{}.example.test/", Uuid::new_v4().simple()),
+            subject: Uuid::new_v4().to_string(),
+            email: email.to_string(),
+            refresh: Mutex::new(Ok(())),
+        })
+    }
+
+    fn claims(&self) -> OidcClaims {
+        OidcClaims {
+            issuer: self.issuer.clone(),
+            subject: self.subject.clone(),
+            email: Some(self.email.clone()),
+            email_verified: true,
+        }
+    }
+}
+
+#[async_trait]
+impl OidcProvider for FakeProvider {
+    fn id(&self) -> &str {
+        "fake"
+    }
+
+    fn issuer(&self) -> &str {
+        &self.issuer
+    }
+
+    async fn info(&self) -> Result<OidcProviderInfo, OidcError> {
+        unimplemented!("not needed by tests")
+    }
+
+    async fn redeem(&self, _: &str, _: &str, _: &str) -> Result<OidcTokens, OidcError> {
+        Ok(OidcTokens {
+            claims: self.claims(),
+            refresh_token: Some("refresh".to_string()),
+        })
+    }
+
+    async fn refresh(&self, _: &str) -> Result<RefreshedTokens, OidcError> {
+        match *self.refresh.lock().unwrap() {
+            Ok(()) => Ok(RefreshedTokens {
+                claims: Some(self.claims()),
+                refresh_token: Some("rotated".to_string()),
+            }),
+            Err(OidcError::Rejected) => Err(OidcError::Rejected),
+            Err(OidcError::Unavailable) => Err(OidcError::Unavailable),
+        }
+    }
+}
+
+fn oidc_login(device_name: &str) -> OidcLogin<'_> {
+    OidcLogin {
+        provider_id: "fake",
+        code: "code",
+        code_verifier: "verifier",
+        redirect_uri: "shopping://auth",
+        device_name,
+    }
+}
+
+fn oidc_handler(pool: &PgPool, provider: Arc<FakeProvider>) -> shopping::domain::auth::Handler {
+    auth_handler_with(
+        pool,
+        Arc::new(InProcessChangeNotifier::new()),
+        Arc::new(RecordingMailer::default()),
+        vec![provider],
+    )
+}
+
+#[tokio::test]
+async fn an_sso_login_is_its_own_user_even_with_a_known_email() {
+    let (pool, _) = setup().await;
+    let direct = register(&auth_handler(&pool), "sso").await;
+    let provider = FakeProvider::new(&direct.email);
+    let auth = oidc_handler(&pool, provider);
+
+    let first = auth.oidc_login(oidc_login("phone"), None).await.unwrap();
+    let second = auth.oidc_login(oidc_login("laptop"), None).await.unwrap();
+
+    assert_ne!(first.user_id, direct.user_id);
+    assert_eq!(first.user_id, second.user_id);
+    let profile = auth.profile(first.user_id).await.unwrap().unwrap();
+    assert_eq!(profile.kind, UserKind::Oidc);
+    assert!(profile.email_verified);
+}
+
+#[tokio::test]
+async fn a_guest_signing_in_with_sso_keeps_their_data() {
+    let (pool, _) = setup().await;
+    let provider = FakeProvider::new(&format!("{}@example.test", Uuid::new_v4()));
+    let auth = oidc_handler(&pool, provider);
+    let guest = auth.start_guest("phone").await.unwrap();
+    let guest_session = auth.verify_session(&guest.token).await.unwrap();
+
+    let session = auth
+        .oidc_login(oidc_login("phone"), guest_session)
+        .await
+        .unwrap();
+
+    assert_eq!(session.user_id, guest.user_id);
+}
+
+#[tokio::test]
+async fn a_user_removed_from_the_identity_provider_is_signed_out_by_the_daily_check() {
+    let (pool, _) = setup().await;
+    let provider = FakeProvider::new(&format!("{}@example.test", Uuid::new_v4()));
+    let auth = oidc_handler(&pool, provider.clone());
+    let session = auth.oidc_login(oidc_login("phone"), None).await.unwrap();
+    let make_due = || async {
+        sqlx::query(
+            "UPDATE oidc_identities SET checked_at = NOW() - INTERVAL '25 hours' WHERE user_id = $1",
+        )
+        .bind(session.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+
+    *provider.refresh.lock().unwrap() = Err(OidcError::Unavailable);
+    make_due().await;
+    auth.run_maintenance().await.unwrap();
+    assert!(
+        auth.verify_session(&session.token).await.unwrap().is_some(),
+        "an unreachable provider is no reason to sign anyone out"
+    );
+
+    *provider.refresh.lock().unwrap() = Err(OidcError::Rejected);
+    make_due().await;
+    auth.run_maintenance().await.unwrap();
+    assert!(auth.verify_session(&session.token).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn resending_the_email_code_does_not_grant_new_guesses() {
+    let (pool, _) = setup().await;
+    let mailer = Arc::new(RecordingMailer::default());
+    let auth = auth_handler_with(
+        &pool,
+        Arc::new(InProcessChangeNotifier::new()),
+        mailer.clone(),
+        Vec::new(),
+    );
+    let user = register(&auth, "guesser").await;
+    for _ in 0..5 {
+        let _ = auth.verify_email(user.user_id, "000000").await;
+    }
+
+    auth.send_email_verification(user.user_id, None)
+        .await
+        .unwrap();
+    let code = mailer.last_code_for(&user.email).unwrap();
+    assert!(matches!(
+        auth.verify_email(user.user_id, &code).await,
+        Err(AuthError::ExpiredStep)
+    ));
+
+    sqlx::query("UPDATE email_verifications SET expires_at = NOW() WHERE user_id = $1")
+        .bind(user.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    auth.send_email_verification(user.user_id, None)
+        .await
+        .unwrap();
+    let code = mailer.last_code_for(&user.email).unwrap();
+    auth.verify_email(user.user_id, &code).await.unwrap();
+}

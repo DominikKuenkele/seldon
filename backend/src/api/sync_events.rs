@@ -29,7 +29,7 @@ pub struct SyncEventsState {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum ClientMessage {
-    Auth { session_id: String },
+    Auth { token: String },
 }
 
 #[derive(Debug, Serialize)]
@@ -49,7 +49,7 @@ pub async fn events(
 }
 
 async fn run(mut socket: WebSocket, state: SyncEventsState) {
-    let Some(user_id) = authenticate(&mut socket, &state.auth).await else {
+    let Some((user_id, token)) = authenticate(&mut socket, &state.auth).await else {
         tracing::debug!("Sync events: authentication failed, closing");
         let _ = socket.send(Message::Close(None)).await;
         return;
@@ -72,14 +72,28 @@ async fn run(mut socket: WebSocket, state: SyncEventsState) {
                 Some(UserEvent::ProfileChanged) => {
                     send(&mut socket, ServerMessage::ProfileChanged).await
                 }
+                Some(UserEvent::SessionsChanged) => {
+                    if !still_valid(&state.auth, &token).await {
+                        break;
+                    }
+                    Ok(())
+                }
                 Some(UserEvent::Missed) => {
+                    if !still_valid(&state.auth, &token).await {
+                        break;
+                    }
                     match send(&mut socket, ServerMessage::Changed).await {
                         Ok(()) => send(&mut socket, ServerMessage::ProfileChanged).await,
                         failed => failed,
                     }
                 }
             },
-            _ = heartbeat.tick() => send(&mut socket, ServerMessage::Heartbeat).await,
+            _ = heartbeat.tick() => {
+                if !still_valid(&state.auth, &token).await {
+                    break;
+                }
+                send(&mut socket, ServerMessage::Heartbeat).await
+            }
             incoming = socket.recv() => match incoming {
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => break,
                 Some(Ok(_)) => Ok(()),
@@ -89,17 +103,23 @@ async fn run(mut socket: WebSocket, state: SyncEventsState) {
             break;
         }
     }
+    let _ = socket.send(Message::Close(None)).await;
     tracing::debug!(%user_id, "Sync events: disconnected");
 }
 
-async fn authenticate(socket: &mut WebSocket, auth: &auth::Handler) -> Option<Uuid> {
+async fn authenticate(socket: &mut WebSocket, auth: &auth::Handler) -> Option<(Uuid, String)> {
     let message = timeout(AUTH_TIMEOUT, socket.recv()).await.ok()??.ok()?;
     let Message::Text(text) = message else {
         return None;
     };
-    let ClientMessage::Auth { session_id } = serde_json::from_str(text.as_str()).ok()?;
-    let user = auth.verify_session(&session_id).await.ok()??;
-    Some(user.user_id)
+    let ClientMessage::Auth { token } = serde_json::from_str(text.as_str()).ok()?;
+    let user = auth.verify_session(&token).await.ok()??;
+    Some((user.user_id, token))
+}
+
+/// Logout, revocation or idleness end the session; its live updates end with it.
+async fn still_valid(auth: &auth::Handler, token: &str) -> bool {
+    matches!(auth.verify_session(token).await, Ok(Some(_)))
 }
 
 async fn send(socket: &mut WebSocket, message: ServerMessage) -> Result<(), axum::Error> {

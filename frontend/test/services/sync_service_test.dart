@@ -74,7 +74,7 @@ void main() {
       'each time under a new id', () async {
     final database = newInMemoryDatabase();
     final storage = InMemoryKeyValueStore();
-    await storage.write('session_id', 'session');
+    await storage.write('session_token', 'session');
     final commands = LocalCommandRepository(database: database);
     final basket = await commands.createBasket('Weekly', deviceId: device);
     await commands.addBasketItem(

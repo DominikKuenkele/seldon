@@ -13,6 +13,13 @@ tasks:
       - pkill -f "target/debug/shopping" || true
       - task: db:down
 
+  reset:
+    desc: Wipe the dev database (and Mailpit) and start everything again
+    cmds:
+      - pkill -f "target/debug/shopping" || true
+      - task: db:clean
+      - task: up
+
   test:
     desc: Run backend integration tests in a disposable Postgres container
     cmds:
@@ -28,10 +35,20 @@ tasks:
         until docker exec "$CONTAINER" pg_isready -h 127.0.0.1 -U shopping -d shopping >/dev/null 2>&1; do sleep 0.3; done
         TEST_DATABASE_URL=postgres://shopping:shopping@localhost:5434/shopping cargo test
 
+  auth:up:
+    desc: Start the dev Authentik on :9000 (admin akadmin/akadmin)
+    cmds:
+      - docker compose --profile auth up -d
+
+  auth:down:
+    desc: Stop the dev Authentik
+    cmds:
+      - docker compose --profile auth stop authentik-server authentik-worker authentik-postgresql
+
   db:up:
     desc: Start Postgres in Docker
     cmds:
-      - docker compose up -d
+      - docker compose up -d --wait
 
   db:down:
     desc: Stop Postgres

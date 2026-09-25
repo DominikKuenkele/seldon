@@ -10,13 +10,9 @@ use crate::{
         shop::ShopSnapshot,
         sync::ChangedEntity,
     },
+    infrastructure::postgres::enums::{ChangeOperation, EntityType},
 };
 use serde::{Deserialize, Serialize};
-
-pub(super) const ENTITY_BASKET: &str = "basket";
-pub(super) const ENTITY_SHOP: &str = "shop";
-const OPERATION_UPSERT: &str = "upsert";
-pub(super) const OPERATION_DELETE: &str = "delete";
 
 #[async_trait]
 impl ChangeLog for PgCommandUnitOfWork {
@@ -32,7 +28,7 @@ impl ChangeLog for PgCommandUnitOfWork {
                 version,
                 snapshot,
             } => (
-                ENTITY_BASKET,
+                EntityType::Basket,
                 *id,
                 *version,
                 snapshot.as_ref().map(SnapshotJson::from_basket),
@@ -42,16 +38,16 @@ impl ChangeLog for PgCommandUnitOfWork {
                 version,
                 snapshot,
             } => (
-                ENTITY_SHOP,
+                EntityType::Shop,
                 *id,
                 *version,
                 snapshot.as_ref().map(SnapshotJson::from_shop),
             ),
         };
         let operation = if snapshot.is_some() {
-            OPERATION_UPSERT
+            ChangeOperation::Upsert
         } else {
-            OPERATION_DELETE
+            ChangeOperation::Delete
         };
         // Deletes store JSON `null`, not SQL NULL.
         let snapshot = Json(match snapshot {

@@ -1,20 +1,92 @@
+CREATE TYPE user_kind AS ENUM ('anonymous', 'direct', 'oidc');
+CREATE TYPE entity_type AS ENUM ('basket', 'shop');
+CREATE TYPE change_operation AS ENUM ('upsert', 'delete');
+
 CREATE TABLE users (
     id UUID PRIMARY KEY,
-    email TEXT NOT NULL UNIQUE,
-    password_hash TEXT NOT NULL,
+    kind user_kind NOT NULL,
+    email TEXT,
+    email_verified BOOLEAN NOT NULL DEFAULT FALSE,
     is_debug BOOLEAN NOT NULL DEFAULT FALSE,
     -- NULL: follow the device's language.
     language TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE sessions (
-    id TEXT PRIMARY KEY,
+-- OIDC users may share an address with a direct user; they are separate people to us.
+CREATE UNIQUE INDEX users_direct_email_uidx ON users (email) WHERE kind = 'direct';
+
+CREATE INDEX users_verified_email_idx ON users (email) WHERE email_verified;
+
+CREATE TABLE password_credentials (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    password_hash TEXT NOT NULL
+);
+
+CREATE TABLE totp_credentials (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    secret BYTEA NOT NULL,
+    -- A replacement authenticator only takes over once a code from it was confirmed.
+    pending_secret BYTEA,
+    -- A code is valid for a whole time step; remembering the step blocks replays.
+    last_used_step BIGINT
+);
+
+CREATE TABLE recovery_codes (
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    PRIMARY KEY (user_id, code_hash)
+);
+
+CREATE TABLE oidc_identities (
+    issuer TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    refresh_token BYTEA,
+    checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (issuer, subject)
+);
+
+CREATE TABLE sessions (
+    id UUID PRIMARY KEY,
+    token_hash BYTEA NOT NULL UNIQUE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    device_name TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_used_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX sessions_user_id_idx ON sessions (user_id);
+CREATE INDEX sessions_last_used_at_idx ON sessions (last_used_at);
+
+CREATE TABLE login_challenges (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    guest_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    device_name TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
     expires_at TIMESTAMPTZ NOT NULL
 );
 
-CREATE INDEX sessions_expires_at_idx ON sessions (expires_at);
+CREATE TABLE email_verifications (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
+-- Accounts only exist once their authenticator is confirmed, so an abandoned sign-up
+-- never blocks an email address.
+CREATE TABLE pending_registrations (
+    id UUID PRIMARY KEY,
+    email TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    totp_secret BYTEA NOT NULL,
+    guest_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    device_name TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    expires_at TIMESTAMPTZ NOT NULL
+);
 
 CREATE TABLE items (
     id UUID PRIMARY KEY,
@@ -124,9 +196,9 @@ CREATE TABLE sync_changes (
     cursor BIGSERIAL PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     command_id UUID NOT NULL,
-    entity_type TEXT NOT NULL,
+    entity_type entity_type NOT NULL,
     entity_id UUID NOT NULL,
-    operation TEXT NOT NULL CHECK (operation IN ('upsert', 'delete')),
+    operation change_operation NOT NULL,
     version BIGINT NOT NULL,
     snapshot JSONB,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

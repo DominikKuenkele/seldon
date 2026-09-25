@@ -19,8 +19,42 @@ pub struct Tracing {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct Session {
-    pub ttl_seconds: i64,
+pub struct Auth {
+    /// Base64, 32 bytes. Encrypts the OIDC refresh tokens kept for the daily check.
+    pub refresh_token_key: String,
+    pub requests_per_minute: u32,
+    #[serde(default)]
+    pub oidc_providers: Vec<OidcProviderConfig>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct OidcProviderConfig {
+    pub id: String,
+    pub display_name: String,
+    pub issuer: String,
+    pub client_id: String,
+    /// For a provider you run yourself: Authentik, for one, reports every email
+    /// as unverified by default, which would keep its users from being shared with.
+    #[serde(default)]
+    pub trust_email: bool,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SmtpSecurity {
+    None,
+    StartTls,
+    Tls,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Smtp {
+    pub host: String,
+    pub port: u16,
+    pub security: SmtpSecurity,
+    pub username: Option<String>,
+    pub password: Option<String>,
+    pub from: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -28,7 +62,8 @@ pub struct Config {
     pub application: Application,
     pub postgres: Postgres,
     pub tracing: Tracing,
-    pub session: Session,
+    pub auth: Auth,
+    pub smtp: Smtp,
 }
 
 impl Config {

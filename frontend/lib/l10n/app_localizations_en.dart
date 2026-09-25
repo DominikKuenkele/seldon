@@ -60,13 +60,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get errorInvalidCredentials => 'Invalid email or password';
 
   @override
-  String get errorUserAlreadyExists =>
-      'An account with this email already exists';
-
-  @override
-  String get errorMissingCredentials => 'Email and password are required';
-
-  @override
   String get errorOffline => 'No connection to the server';
 
   @override
@@ -251,4 +244,136 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sharingNotFound => 'Not found, or no longer shared with you';
+
+  @override
+  String authSignInWith(String provider) {
+    return 'Sign in with $provider';
+  }
+
+  @override
+  String get authOr => 'or';
+
+  @override
+  String get authSecondFactorTitle => 'Confirmation code';
+
+  @override
+  String get authSecondFactorHint =>
+      'Enter the 6-digit code from your authenticator app, or one of your recovery codes.';
+
+  @override
+  String get authCode => 'Code';
+
+  @override
+  String get authConfirm => 'Confirm';
+
+  @override
+  String get authSetupTitle => 'Set up your authenticator';
+
+  @override
+  String get authSetupHint =>
+      'Scan the QR code with an authenticator app, then enter the code it shows.';
+
+  @override
+  String get authSetupManual => 'Or enter this key manually:';
+
+  @override
+  String get authRecoveryTitle => 'Your recovery codes';
+
+  @override
+  String get authRecoveryHint =>
+      'If you lose your authenticator, each of these codes works once instead. Store them somewhere safe, they are not shown again.';
+
+  @override
+  String get authRecoveryCopy => 'Copy codes';
+
+  @override
+  String get authRecoveryCopied => 'Copied';
+
+  @override
+  String get authRecoverySaved => 'I\'ve saved them';
+
+  @override
+  String get authVerifyEmailTitle => 'Confirm your email';
+
+  @override
+  String authVerifyEmailHint(String email) {
+    return 'We sent a code to $email. Others can only share lists with you once it is confirmed.';
+  }
+
+  @override
+  String get authResendCode => 'Send a new code';
+
+  @override
+  String get authCodeSent => 'New code sent';
+
+  @override
+  String get authLater => 'Later';
+
+  @override
+  String get errorEmailTaken => 'An account with this email already exists';
+
+  @override
+  String get errorPasswordTooLong => 'This password is too long';
+
+  @override
+  String get errorInvalidCode => 'Wrong code';
+
+  @override
+  String get errorExpired => 'This took too long, please start again';
+
+  @override
+  String get errorNotAllowed => 'Not possible for this account';
+
+  @override
+  String get errorOidcRejected => 'Sign-in was refused';
+
+  @override
+  String get errorOidcUnavailable => 'The sign-in service is unavailable';
+
+  @override
+  String get errorRateLimited => 'Too many attempts, try again in a minute';
+
+  @override
+  String get sharingLoginRequired => 'Create an account to share lists';
+
+  @override
+  String get account => 'Account';
+
+  @override
+  String get accountGuest => 'Guest on this device';
+
+  @override
+  String get accountCreate => 'Create account or sign in';
+
+  @override
+  String get accountEmailUnconfirmed => 'Email not confirmed yet';
+
+  @override
+  String get accountDevices => 'Signed-in devices';
+
+  @override
+  String get accountThisDevice => 'This device';
+
+  @override
+  String accountLastUsed(String date) {
+    return 'Last used $date';
+  }
+
+  @override
+  String get accountSignOutDevice => 'Sign out';
+
+  @override
+  String get accountChangePassword => 'Change password';
+
+  @override
+  String get accountCurrentPassword => 'Current password';
+
+  @override
+  String get accountNewPassword => 'New password';
+
+  @override
+  String get accountReplaceAuthenticator => 'Switch authenticator app';
+
+  @override
+  String get accountSaved => 'Saved';
 }

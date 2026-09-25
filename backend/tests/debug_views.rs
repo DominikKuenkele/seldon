@@ -2,41 +2,35 @@ mod common;
 
 use common::{
     add_item, auth_handler, command_handler, consume, create_basket, create_shop, debug_handler,
-    item_id_for, setup,
+    item_id_for, register, setup,
 };
 use uuid::Uuid;
 
 #[tokio::test]
 async fn verify_session_reports_the_users_debug_flag() {
-    let (pool, user_id) = setup().await;
-    let auth = auth_handler(&pool, 3600);
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let user = register(&auth, "debug").await;
 
-    let session_id = Uuid::new_v4().to_string();
-    sqlx::query(
-        "INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, NOW() + INTERVAL '1 hour')",
-    )
-    .bind(&session_id)
-    .bind(user_id)
-    .execute(&pool)
-    .await
-    .unwrap();
-
-    let user = auth.verify_session(&session_id).await.unwrap().unwrap();
-    assert_eq!(user.user_id, user_id);
-    assert!(!user.is_debug, "users must not be debug users by default");
+    let session = auth.verify_session(&user.token).await.unwrap().unwrap();
+    assert_eq!(session.user_id, user.user_id);
+    assert!(
+        !session.is_debug,
+        "users must not be debug users by default"
+    );
 
     sqlx::query("UPDATE users SET is_debug = TRUE WHERE id = $1")
-        .bind(user_id)
+        .bind(user.user_id)
         .execute(&pool)
         .await
         .unwrap();
 
-    let user = auth.verify_session(&session_id).await.unwrap().unwrap();
+    let session = auth.verify_session(&user.token).await.unwrap().unwrap();
     assert!(
-        user.is_debug,
+        session.is_debug,
         "the flag must be read per request, not only at login"
     );
-    assert!(auth.profile(user_id).await.unwrap().unwrap().is_debug);
+    assert!(auth.profile(user.user_id).await.unwrap().unwrap().is_debug);
 }
 
 #[tokio::test]

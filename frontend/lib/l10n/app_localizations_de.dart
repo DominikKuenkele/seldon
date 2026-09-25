@@ -60,13 +60,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get errorInvalidCredentials => 'E-Mail oder Passwort ist falsch';
 
   @override
-  String get errorUserAlreadyExists =>
-      'Es gibt bereits ein Konto mit dieser E-Mail-Adresse';
-
-  @override
-  String get errorMissingCredentials => 'E-Mail und Passwort sind erforderlich';
-
-  @override
   String get errorOffline => 'Keine Verbindung zum Server';
 
   @override
@@ -252,4 +245,138 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get sharingNotFound =>
       'Nicht gefunden oder nicht mehr mit dir geteilt';
+
+  @override
+  String authSignInWith(String provider) {
+    return 'Mit $provider anmelden';
+  }
+
+  @override
+  String get authOr => 'oder';
+
+  @override
+  String get authSecondFactorTitle => 'Bestätigungscode';
+
+  @override
+  String get authSecondFactorHint =>
+      'Gib den 6-stelligen Code aus deiner Authenticator-App oder einen deiner Wiederherstellungscodes ein.';
+
+  @override
+  String get authCode => 'Code';
+
+  @override
+  String get authConfirm => 'Bestätigen';
+
+  @override
+  String get authSetupTitle => 'Authenticator einrichten';
+
+  @override
+  String get authSetupHint =>
+      'Scanne den QR-Code mit einer Authenticator-App und gib den angezeigten Code ein.';
+
+  @override
+  String get authSetupManual => 'Oder gib diesen Schlüssel manuell ein:';
+
+  @override
+  String get authRecoveryTitle => 'Deine Wiederherstellungscodes';
+
+  @override
+  String get authRecoveryHint =>
+      'Falls du deinen Authenticator verlierst, funktioniert jeder dieser Codes einmal stattdessen. Bewahre sie sicher auf, sie werden nicht noch einmal angezeigt.';
+
+  @override
+  String get authRecoveryCopy => 'Codes kopieren';
+
+  @override
+  String get authRecoveryCopied => 'Kopiert';
+
+  @override
+  String get authRecoverySaved => 'Gespeichert';
+
+  @override
+  String get authVerifyEmailTitle => 'E-Mail bestätigen';
+
+  @override
+  String authVerifyEmailHint(String email) {
+    return 'Wir haben einen Code an $email geschickt. Andere können erst Listen mit dir teilen, wenn sie bestätigt ist.';
+  }
+
+  @override
+  String get authResendCode => 'Neuen Code senden';
+
+  @override
+  String get authCodeSent => 'Neuer Code gesendet';
+
+  @override
+  String get authLater => 'Später';
+
+  @override
+  String get errorEmailTaken =>
+      'Es gibt bereits ein Konto mit dieser E-Mail-Adresse';
+
+  @override
+  String get errorPasswordTooLong => 'Dieses Passwort ist zu lang';
+
+  @override
+  String get errorInvalidCode => 'Falscher Code';
+
+  @override
+  String get errorExpired => 'Das hat zu lange gedauert, bitte beginne neu';
+
+  @override
+  String get errorNotAllowed => 'Für dieses Konto nicht möglich';
+
+  @override
+  String get errorOidcRejected => 'Die Anmeldung wurde abgelehnt';
+
+  @override
+  String get errorOidcUnavailable => 'Der Anmeldedienst ist nicht erreichbar';
+
+  @override
+  String get errorRateLimited =>
+      'Zu viele Versuche, bitte in einer Minute erneut';
+
+  @override
+  String get sharingLoginRequired => 'Zum Teilen brauchst du ein Konto';
+
+  @override
+  String get account => 'Konto';
+
+  @override
+  String get accountGuest => 'Gast auf diesem Gerät';
+
+  @override
+  String get accountCreate => 'Konto erstellen oder anmelden';
+
+  @override
+  String get accountEmailUnconfirmed => 'E-Mail noch nicht bestätigt';
+
+  @override
+  String get accountDevices => 'Angemeldete Geräte';
+
+  @override
+  String get accountThisDevice => 'Dieses Gerät';
+
+  @override
+  String accountLastUsed(String date) {
+    return 'Zuletzt genutzt $date';
+  }
+
+  @override
+  String get accountSignOutDevice => 'Abmelden';
+
+  @override
+  String get accountChangePassword => 'Passwort ändern';
+
+  @override
+  String get accountCurrentPassword => 'Aktuelles Passwort';
+
+  @override
+  String get accountNewPassword => 'Neues Passwort';
+
+  @override
+  String get accountReplaceAuthenticator => 'Authenticator-App wechseln';
+
+  @override
+  String get accountSaved => 'Gespeichert';
 }

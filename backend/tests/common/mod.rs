@@ -3,8 +3,9 @@
 
 use std::sync::{Arc, Mutex};
 
+use shopping::domain::auth::{MailError, Mailer, OidcProvider};
 use shopping::domain::notification::{ChangeNotifier, ChangeSubscription, UserEvent};
-use shopping::domain::{auth, command, debug, item, sharing};
+use shopping::domain::{account, auth, command, debug, item, sharing};
 use shopping::entities::command::{Command, CommandOutcome};
 use shopping::entities::membership::SharedEntity;
 use shopping::infrastructure::notification::InProcessChangeNotifier;
@@ -29,12 +30,14 @@ pub async fn setup() -> (PgPool, Uuid) {
     .expect("failed to connect to test database");
 
     let user_id = Uuid::new_v4();
-    sqlx::query("INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'test-hash')")
-        .bind(user_id)
-        .bind(format!("{user_id}@example.test"))
-        .execute(&pool)
-        .await
-        .expect("failed to insert test user");
+    sqlx::query(
+        "INSERT INTO users (id, kind, email, email_verified) VALUES ($1, 'direct', $2, TRUE)",
+    )
+    .bind(user_id)
+    .bind(email_of(user_id))
+    .execute(&pool)
+    .await
+    .expect("failed to insert test user");
 
     (pool, user_id)
 }
@@ -133,24 +136,118 @@ pub async fn precedences(pool: &PgPool, user_id: Uuid, shop_id: Uuid) -> Vec<(Uu
     precedences
 }
 
-pub fn auth_handler(pool: &PgPool, session_ttl_seconds: i64) -> auth::Handler {
+#[derive(Default)]
+pub struct RecordingMailer {
+    sent: Mutex<Vec<(String, String)>>,
+}
+
+impl RecordingMailer {
+    pub fn last_code_for(&self, email: &str) -> Option<String> {
+        self.sent
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|(to, _)| to == email)
+            .map(|(_, code)| code.clone())
+    }
+}
+
+#[async_trait::async_trait]
+impl Mailer for RecordingMailer {
+    async fn send_verification_code(
+        &self,
+        to: &str,
+        code: &str,
+        _language: Option<&str>,
+    ) -> Result<(), MailError> {
+        self.sent
+            .lock()
+            .unwrap()
+            .push((to.to_string(), code.to_string()));
+        Ok(())
+    }
+}
+
+pub const TEST_REFRESH_TOKEN_KEY: [u8; 32] = [7; 32];
+
+pub fn auth_handler(pool: &PgPool) -> auth::Handler {
     auth_handler_with(
         pool,
         Arc::new(InProcessChangeNotifier::new()),
-        session_ttl_seconds,
+        Arc::new(RecordingMailer::default()),
+        Vec::new(),
     )
 }
 
 pub fn auth_handler_with(
     pool: &PgPool,
     notifier: Arc<dyn ChangeNotifier>,
-    session_ttl_seconds: i64,
+    mailer: Arc<dyn Mailer>,
+    oidc_providers: Vec<Arc<dyn OidcProvider>>,
 ) -> auth::Handler {
+    let commands = Arc::new(PgCommandRepository::new(pool.clone()));
+    let sharing = Arc::new(sharing::Handler::new(commands.clone(), notifier.clone()));
+    let accounts = Arc::new(account::Handler::new(commands, sharing, notifier.clone()));
     auth::Handler::new(
-        Arc::new(PgAuthRepository::new(pool.clone())),
+        Arc::new(PgAuthRepository::new(pool.clone(), &TEST_REFRESH_TOKEN_KEY).unwrap()),
+        mailer,
+        oidc_providers,
+        accounts,
         notifier,
-        session_ttl_seconds,
     )
+}
+
+pub fn totp_code(secret: &str, steps_ahead: u64) -> String {
+    let secret = base32::decode(base32::Alphabet::Rfc4648 { padding: false }, secret).unwrap();
+    let totp = totp_rs::Builder::new()
+        .with_secret(secret.as_slice())
+        .build()
+        .unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    totp.generate(now + steps_ahead * 30).to_string()
+}
+
+pub struct RegisteredUser {
+    pub user_id: Uuid,
+    pub email: String,
+    pub password: String,
+    pub token: String,
+    pub secret: String,
+    pub recovery_codes: Vec<String>,
+}
+
+pub async fn mark_email_verified(pool: &PgPool, user_id: Uuid) {
+    sqlx::query("UPDATE users SET email_verified = TRUE WHERE id = $1")
+        .bind(user_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+pub const PASSWORD: &str = "correct horse battery";
+
+pub async fn register(auth: &auth::Handler, name: &str) -> RegisteredUser {
+    let email = format!("{name}-{}@example.test", Uuid::new_v4().simple());
+    let setup = auth
+        .register(&email, PASSWORD, "test device", None)
+        .await
+        .expect("registration must start");
+    let registered = auth
+        .confirm_registration(setup.id, &totp_code(&setup.secret, 0), None)
+        .await
+        .expect("registration must complete");
+    RegisteredUser {
+        user_id: registered.session.user_id,
+        email,
+        password: PASSWORD.to_string(),
+        token: registered.session.token,
+        secret: setup.secret,
+        recovery_codes: registered.recovery_codes,
+    }
 }
 
 pub async fn execute(
@@ -299,8 +396,9 @@ pub async fn shop_order(pool: &PgPool, shop_id: Uuid) -> Vec<(Uuid, i32)> {
         .collect()
 }
 
-pub fn di(pool: PgPool) -> shopping::di::DIContainer {
-    let config = shopping::config::Config {
+pub fn test_config() -> shopping::config::Config {
+    use base64::Engine;
+    shopping::config::Config {
         application: shopping::config::Application { port: 0 },
         postgres: shopping::config::Postgres {
             database_url: String::new(),
@@ -311,9 +409,33 @@ pub fn di(pool: PgPool) -> shopping::di::DIContainer {
             format: "compact".to_string(),
             target: false,
         },
-        session: shopping::config::Session { ttl_seconds: 3600 },
-    };
-    shopping::di::DIContainer::with_pool(config, pool)
+        auth: shopping::config::Auth {
+            refresh_token_key: base64::engine::general_purpose::STANDARD
+                .encode(TEST_REFRESH_TOKEN_KEY),
+            requests_per_minute: 1000,
+            oidc_providers: Vec::new(),
+        },
+        smtp: shopping::config::Smtp {
+            host: "localhost".to_string(),
+            port: 1,
+            security: shopping::config::SmtpSecurity::None,
+            username: None,
+            password: None,
+            from: "Shopping <shopping@example.test>".to_string(),
+        },
+    }
+}
+
+pub fn di(pool: PgPool) -> shopping::di::DIContainer {
+    di_with(pool, test_config(), Arc::new(RecordingMailer::default()))
+}
+
+pub fn di_with(
+    pool: PgPool,
+    config: shopping::config::Config,
+    mailer: Arc<dyn Mailer>,
+) -> shopping::di::DIContainer {
+    shopping::di::DIContainer::with_parts(config, pool, mailer, Vec::new()).unwrap()
 }
 
 pub fn router(pool: PgPool) -> axum::Router {

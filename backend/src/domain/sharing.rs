@@ -22,6 +22,7 @@ pub enum SharingError {
     /// Also when the requester isn't a member: indistinguishable on purpose.
     NotFound,
     UserNotFound,
+    LoginRequired,
     Storage(StorageError),
 }
 
@@ -65,18 +66,25 @@ impl Handler {
     ) -> Result<(), SharingError> {
         let mut unit = self.repository.begin().await?;
         version_as_member(unit.as_mut(), entity, user_id).await?;
-        let new_member = unit
+        if unit.accounts().is_guest(user_id).await? {
+            return Err(SharingError::LoginRequired);
+        }
+        let new_members = unit
             .members()
-            .find_user_by_email(&normalize_email(email))
-            .await?
-            .ok_or(SharingError::UserNotFound)?;
+            .find_users_by_verified_email(&normalize_email(email))
+            .await?;
+        if new_members.is_empty() {
+            return Err(SharingError::UserNotFound);
+        }
 
-        if !unit.members().add(entity, new_member).await? {
-            unit.commit().await?;
-            return Ok(());
+        let mut added_any = false;
+        for new_member in new_members {
+            added_any |= unit.members().add(entity, new_member).await?;
         }
         let mut recipients = HashSet::new();
-        append_current_state(unit.as_mut(), entity, &mut recipients).await?;
+        if added_any {
+            append_current_state(unit.as_mut(), entity, &mut recipients).await?;
+        }
         unit.commit().await?;
 
         for recipient in recipients {
@@ -138,7 +146,7 @@ impl Handler {
 }
 
 /// No version bump: only the member count changed, which no command depends on.
-async fn append_current_state(
+pub(crate) async fn append_current_state(
     unit: &mut dyn CommandUnitOfWork,
     entity: SharedEntity,
     recipients: &mut HashSet<Uuid>,
