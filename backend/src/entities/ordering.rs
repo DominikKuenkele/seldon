@@ -1,9 +1,9 @@
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TransitionEdge {
-    pub from_item_id: Uuid,
-    pub to_item_id: Uuid,
+pub struct PrecedenceEdge {
+    pub before_item_id: Uuid,
+    pub after_item_id: Uuid,
     pub weight: i32,
 }
 
@@ -11,8 +11,8 @@ pub struct TransitionEdge {
 pub struct ShopGraph {
     pub shop_id: Uuid,
     pub nodes: Vec<GraphNode>,
-    pub edges: Vec<TransitionEdge>,
-    pub score: i32,
+    pub edges: Vec<PrecedenceEdge>,
+    pub conflicts: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +33,9 @@ pub struct Consumption {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LastConsumption {
+pub struct ShopConsumption {
+    pub user_id: Uuid,
+    pub basket_id: Uuid,
     pub item_id: Uuid,
     pub consumed_at_ms: i64,
 }

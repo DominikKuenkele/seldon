@@ -1,3 +1,5 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/widgets.dart';
 
 import '../l10n/app_localizations.dart';
@@ -18,7 +20,7 @@ class LocaleService extends ChangeNotifier {
 
   /// The language the app displays, for `Accept-Language`.
   String get displayedLanguageTag {
-    final device = WidgetsBinding.instance.platformDispatcher.locale;
+    final device = PlatformDispatcher.instance.locale;
     final supported = AppLocalizations.supportedLocales.any(
       (locale) => locale.languageCode == device.languageCode,
     );

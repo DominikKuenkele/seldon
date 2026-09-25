@@ -119,8 +119,8 @@ class _DebugSheetState extends State<DebugSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'score ${graph.score} · ${graph.nodes.length} items · '
-              '${graph.edges.length} edges',
+              'conflicts ${graph.conflicts} · ${graph.nodes.length} items · '
+              '${graph.edges.length} pairs',
               style: _mono,
             ),
             const SizedBox(height: 8),
@@ -136,8 +136,8 @@ class _DebugSheetState extends State<DebugSheet> {
                       style: const TextStyle(fontSize: 15),
                     ),
                     Text(
-                      '← ${describe(graph.edges.where((e) => e.toItemId == node.itemId), (e) => e.fromItemId)}\n'
-                      '→ ${describe(graph.edges.where((e) => e.fromItemId == node.itemId), (e) => e.toItemId)}',
+                      '← ${describe(graph.edges.where((e) => e.afterItemId == node.itemId), (e) => e.beforeItemId)}\n'
+                      '→ ${describe(graph.edges.where((e) => e.beforeItemId == node.itemId), (e) => e.afterItemId)}',
                       style: _mono.copyWith(color: Colors.grey[700]),
                     ),
                   ],

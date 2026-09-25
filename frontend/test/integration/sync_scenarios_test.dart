@@ -1,0 +1,371 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/faulty_client.dart';
+import 'harness.dart';
+
+final _devices = <Device>[];
+
+Future<(User, Device)> registered(String name) async {
+  final (user, device) = await User.register(name);
+  _devices.add(device);
+  return (user, device);
+}
+
+Future<Device> secondDevice(User user) async {
+  final device = await user.addDevice();
+  _devices.add(device);
+  return device;
+}
+
+Future<void> settleAll(List<Device> devices) async {
+  // Twice: a device can only pull what others pushed before its own sync.
+  for (var round = 0; round < 2; round++) {
+    for (final device in devices) {
+      await device.settle();
+    }
+  }
+}
+
+void main() {
+  if (backendUrl == null) {
+    test('sync scenarios', () {}, skip: 'needs BACKEND_URL; run task test:e2e');
+    return;
+  }
+
+  tearDown(() {
+    for (final device in _devices) {
+      device.sync.dispose();
+    }
+    _devices.clear();
+  });
+
+  group('same user, several devices', () {
+    test('offline edits to one basket on two devices are both kept', () async {
+      final (user, phone) = await registered('merge');
+      final tablet = await secondDevice(user);
+      final basket = await phone.createBasket('Weekly');
+      await phone.addItem(basket, 'Milk');
+      await settleAll([phone, tablet]);
+
+      phone.goOffline();
+      tablet.goOffline();
+      await phone.addItem(basket, 'Bread');
+      await tablet.addItem(basket, 'Eggs');
+      await tablet.removeItem(basket, 'Milk');
+      phone.goOnline();
+      tablet.goOnline();
+      await settleAll([phone, tablet]);
+
+      for (final device in [phone, tablet]) {
+        expect(
+          await device.itemsOf(basket),
+          unorderedEquals(['Bread', 'Eggs']),
+        );
+        expect(await device.pendingCommands(), 0);
+      }
+    });
+
+    test('the same item added offline on two devices ends up once, without a retry loop', () async {
+      final (user, phone) = await registered('duplicate');
+      final tablet = await secondDevice(user);
+      final basket = await phone.createBasket('Weekly');
+      await settleAll([phone, tablet]);
+
+      phone.goOffline();
+      tablet.goOffline();
+      await phone.addItem(basket, 'Milk');
+      await tablet.addItem(basket, 'milk');
+      phone.goOnline();
+      tablet.goOnline();
+      await settleAll([phone, tablet]);
+
+      for (final device in [phone, tablet]) {
+        expect(await device.itemsOf(basket), hasLength(1));
+        expect(await device.pendingCommands(), 0);
+      }
+    });
+
+    test('offline edits to a basket deleted meanwhile are dropped', () async {
+      final (user, phone) = await registered('deleted');
+      final tablet = await secondDevice(user);
+      final basket = await phone.createBasket('Party');
+      await settleAll([phone, tablet]);
+
+      tablet.goOffline();
+      await tablet.addItem(basket, 'Chips');
+      await phone.deleteBasket(basket);
+      await phone.settle();
+      tablet.goOnline();
+      await settleAll([phone, tablet]);
+
+      expect(await phone.itemsOf(basket), isNull);
+      expect(await tablet.itemsOf(basket), isNull);
+      expect(await tablet.pendingCommands(), 0);
+    });
+
+    test(
+      'consuming offline an item that another device removed keeps it gone',
+      () async {
+        final (user, phone) = await registered('consume');
+        final tablet = await secondDevice(user);
+        final basket = await phone.createBasket('Weekly');
+        final shop = await phone.createShop('Corner');
+        await phone.addItem(basket, 'Milk');
+        await phone.addItem(basket, 'Bread');
+        await settleAll([phone, tablet]);
+
+        phone.goOffline();
+        await phone.consume(basket, 'Milk', shop);
+        await tablet.removeItem(basket, 'Milk');
+        await tablet.settle();
+        phone.goOnline();
+        await settleAll([phone, tablet]);
+
+        for (final device in [phone, tablet]) {
+          expect(await device.itemsOf(basket), ['Bread']);
+          expect(await device.pendingCommands(), 0);
+        }
+      },
+    );
+  });
+
+  group('app restarts', () {
+    test(
+      'changes queued when the app died mid-push still reach the server',
+      () async {
+        final (user, phone) = await registered('killed');
+        final tablet = await secondDevice(user);
+        final basket = await phone.createBasket('Weekly');
+        await settleAll([phone, tablet]);
+
+        phone.goOffline();
+        await phone.addItem(basket, 'Milk');
+        final db = await phone.database.database;
+        await db.update('outbox_commands', {
+          'state': 'in_flight',
+        }, where: "state = 'pending'");
+        phone.goOnline();
+        await phone.restartApp();
+        await settleAll([phone, tablet]);
+
+        expect(await tablet.itemsOf(basket), ['Milk']);
+      },
+    );
+  });
+
+  group('several users', () {
+    test('members of a shared basket see each other’s offline edits', () async {
+      final (_, alicePhone) = await registered('alice');
+      final alice = alicePhone.user;
+      final aliceTablet = await secondDevice(alice);
+      final (bob, bobPhone) = await registered('bob');
+      final basket = await alicePhone.createBasket('Family');
+      await alicePhone.addItem(basket, 'Milk');
+      await alicePhone.settle();
+      await alicePhone.share('baskets', basket, bob);
+      await settleAll([alicePhone, aliceTablet, bobPhone]);
+
+      alicePhone.goOffline();
+      bobPhone.goOffline();
+      await alicePhone.addItem(basket, 'Bread');
+      await bobPhone.addItem(basket, 'Coffee');
+      await bobPhone.removeItem(basket, 'Milk');
+      alicePhone.goOnline();
+      bobPhone.goOnline();
+      await settleAll([alicePhone, aliceTablet, bobPhone]);
+
+      for (final device in [alicePhone, aliceTablet, bobPhone]) {
+        expect(
+          await device.itemsOf(basket),
+          unorderedEquals(['Bread', 'Coffee']),
+        );
+      }
+    });
+
+    test(
+      'a member removed while offline loses the basket and their queued edits',
+      () async {
+        final (_, alicePhone) = await registered('alice');
+        final (bob, bobPhone) = await registered('bob');
+        final basket = await alicePhone.createBasket('Family');
+        await alicePhone.addItem(basket, 'Milk');
+        await alicePhone.settle();
+        await alicePhone.share('baskets', basket, bob);
+        await bobPhone.settle();
+
+        bobPhone.goOffline();
+        await bobPhone.addItem(basket, 'Candy');
+        await alicePhone.removeMember('baskets', basket, bob);
+        bobPhone.goOnline();
+        await settleAll([alicePhone, bobPhone]);
+
+        expect(await bobPhone.itemsOf(basket), isNull);
+        expect(await bobPhone.pendingCommands(), 0);
+        expect(await alicePhone.itemsOf(basket), ['Milk']);
+      },
+    );
+
+    test('leaving and being re-invited restores the basket with its current contents', () async {
+      final (_, alicePhone) = await registered('alice');
+      final (bob, bobPhone) = await registered('bob');
+      final basket = await alicePhone.createBasket('Family');
+      await alicePhone.settle();
+      await alicePhone.share('baskets', basket, bob);
+      await bobPhone.settle();
+
+      await bobPhone.removeMember('baskets', basket, bob);
+      await bobPhone.settle();
+      expect(await bobPhone.itemsOf(basket), isNull);
+
+      await alicePhone.addItem(basket, 'Milk');
+      await alicePhone.settle();
+      await alicePhone.share('baskets', basket, bob);
+      await bobPhone.settle();
+
+      expect(await bobPhone.itemsOf(basket), ['Milk']);
+    });
+
+    test(
+      'a shared shop learns one order from both members shopping in parallel',
+      () async {
+        final (_, alicePhone) = await registered('alice');
+        final (bob, bobPhone) = await registered('bob');
+        final shop = await alicePhone.createShop('Market');
+        final solo = await alicePhone.createBasket('Solo');
+        final basket = await alicePhone.createBasket('Family');
+        for (final item in ['Bread', 'Cheese']) {
+          await alicePhone.addItem(solo, item);
+        }
+        for (final item in ['Apples', 'Bread', 'Cheese', 'Dates']) {
+          await alicePhone.addItem(basket, item);
+        }
+        await alicePhone.settle();
+        await alicePhone.consume(solo, 'Bread', shop);
+        await alicePhone.consume(solo, 'Cheese', shop);
+        await alicePhone.settle();
+        await alicePhone.share('shops', shop, bob);
+        await alicePhone.share('baskets', basket, bob);
+        await settleAll([alicePhone, bobPhone]);
+
+        final ids = {
+          for (final item in (await alicePhone.replica.getBasket(
+            basket,
+          ))!.items)
+            item.name: item.canonicalItemId,
+        };
+        // Alice takes one half of the store, Bob the other, interleaved.
+        for (final (device, item) in [
+          (bobPhone, 'Cheese'),
+          (alicePhone, 'Apples'),
+          (bobPhone, 'Dates'),
+          (alicePhone, 'Bread'),
+        ]) {
+          await device.settle();
+          await device.consume(basket, item, shop);
+          await device.settle();
+        }
+        await settleAll([alicePhone, bobPhone]);
+
+        final order = await alicePhone.shopOrder(shop);
+        expect(await bobPhone.shopOrder(shop), order);
+        expect(
+          order,
+          ['Apples', 'Bread', 'Cheese', 'Dates'].map((item) => ids[item]),
+        );
+      },
+    );
+  });
+
+  group('unreliable network', () {
+    final pushFaults = {
+      'never reaches the server': () => Unreachable(),
+      'loses its response': () => ResponseLost(),
+      'gets a server error': () => ServerAnswers(500),
+      'gets a garbled response': () => GarbledResponse(),
+    };
+    for (final MapEntry(key: failure, value: fault) in pushFaults.entries) {
+      test('a push that $failure is delivered later, exactly once', () async {
+        final (user, phone) = await registered('push-fault');
+        final tablet = await secondDevice(user);
+        final basket = await phone.createBasket('Weekly');
+        await phone.addItem(basket, 'Milk');
+        await phone.addItem(basket, 'Bread');
+
+        phone.network.failNext('/sync', fault());
+        expect(await phone.sync.sync(force: true), isFalse);
+        expect(await phone.outboxStates(), everyElement('pending'));
+
+        await settleAll([phone, tablet]);
+        expect(await tablet.itemsOf(basket), ['Milk', 'Bread']);
+        expect(await phone.outboxStates(), everyElement('acknowledged'));
+      });
+    }
+
+    final pullFaults = {
+      'never reaches the server': () => Unreachable(),
+      'gets a server error': () => ServerAnswers(500),
+      'gets a garbled response': () => GarbledResponse(),
+    };
+    for (final MapEntry(key: failure, value: fault) in pullFaults.entries) {
+      test('a pull that $failure changes nothing and is retried', () async {
+        final (user, phone) = await registered('pull-fault');
+        final tablet = await secondDevice(user);
+        await tablet.settle();
+        final cursor = await tablet.serverCursor();
+        final basket = await phone.createBasket('Weekly');
+        await phone.addItem(basket, 'Milk');
+        await phone.settle();
+
+        tablet.network.failNext('/sync/changes', fault());
+        expect(await tablet.sync.sync(force: true), isFalse);
+        expect(await tablet.serverCursor(), cursor);
+        expect(await tablet.itemsOf(basket), isNull);
+
+        await tablet.settle();
+        expect(await tablet.itemsOf(basket), ['Milk']);
+      });
+    }
+
+    test('an edit made during a sync is pushed right after it', () async {
+      final (user, phone) = await registered('coalesce');
+      final tablet = await secondDevice(user);
+      final basket = await phone.createBasket('Weekly');
+      await phone.addItem(basket, 'Milk');
+      final held = Held();
+      phone.network.failNext('/sync', held);
+
+      final running = phone.sync.sync(force: true);
+      await held.reached;
+      await phone.addItem(basket, 'Bread');
+      expect(await phone.sync.sync(force: true), isFalse);
+      expect(await phone.sync.sync(force: true), isFalse);
+      held.release();
+      await running;
+      Future<bool> busy() async =>
+          await phone.pendingCommands() > 0 ||
+          (await phone.sync.getSyncStatus()).isSyncing;
+      for (var wait = 0; wait < 40 && await busy(); wait++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+
+      expect(await phone.pendingCommands(), 0);
+      expect(phone.network.maxConcurrentRequests, 1);
+      await tablet.settle();
+      expect(await tablet.itemsOf(basket), ['Milk', 'Bread']);
+    });
+
+    test('a rejected session signs out but keeps the queued edits', () async {
+      final (_, phone) = await registered('expired');
+      final basket = await phone.createBasket('Weekly');
+      await phone.addItem(basket, 'Milk');
+      final signedOut = phone.sync.authenticationFailureStream.first;
+
+      phone.network.failNext('/sync', ServerAnswers(401));
+      expect(await phone.sync.sync(force: true), isFalse);
+
+      await signedOut.timeout(const Duration(seconds: 1));
+      expect(await phone.auth.getSessionId(), isNull);
+      expect(await phone.outboxStates(), everyElement('pending'));
+    });
+  });
+}

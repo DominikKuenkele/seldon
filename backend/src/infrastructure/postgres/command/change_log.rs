@@ -163,3 +163,60 @@ impl SnapshotJson {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use uuid::Uuid;
+
+    use super::SnapshotJson;
+
+    #[test]
+    fn decodes_basket_rows_written_before_member_counts() {
+        let id = Uuid::new_v4();
+        let item = Uuid::new_v4();
+        let stored = json!({
+            "id": id, "name": "Weekly", "version": 3,
+            "items": [{"id": item, "canonical_item_id": item, "name": "Milk"}],
+        });
+
+        let basket = serde_json::from_value::<SnapshotJson>(stored)
+            .unwrap()
+            .into_basket(id);
+
+        assert_eq!(basket.version, 3);
+        assert_eq!(basket.items.len(), 1);
+        assert_eq!(basket.member_count, 0);
+    }
+
+    #[test]
+    fn decodes_shop_rows_without_an_order_yet() {
+        let id = Uuid::new_v4();
+        let stored = json!({"id": id, "name": "Aldi", "version": 1});
+
+        let shop = serde_json::from_value::<SnapshotJson>(stored)
+            .unwrap()
+            .into_shop(id);
+
+        assert!(shop.ordered_item_ids.is_empty());
+    }
+
+    #[test]
+    fn stored_snapshot_survives_a_round_trip() {
+        let id = Uuid::new_v4();
+        let shop = crate::entities::shop::ShopSnapshot {
+            id,
+            name: "Aldi".to_string(),
+            version: 4,
+            ordered_item_ids: vec![Uuid::new_v4(), Uuid::new_v4()],
+            member_count: 2,
+        };
+
+        let stored = serde_json::to_value(SnapshotJson::from_shop(&shop)).unwrap();
+        let decoded = serde_json::from_value::<SnapshotJson>(stored)
+            .unwrap()
+            .into_shop(id);
+
+        assert_eq!(decoded, shop);
+    }
+}

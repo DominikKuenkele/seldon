@@ -157,6 +157,31 @@ synced shop order, and a second button opens `DebugSheet` (`lib/widgets/debug_sh
 local sync cursor/outbox counts, plus the online-only `/debug/*` graph and consumption
 views. Purely UI gating — the server enforces access on its own.
 
+## Testing
+
+- **`flutter test`** runs the unit tests: l10n, shop ordering, the local command
+  repository's version chaining and optimistic state, and the cap on rebasing a command
+  that keeps conflicting (against a canned `MockClient` server). They use in-memory
+  SQLite (`test/support/fakes.dart`).
+- **`task test:e2e`** (root Taskfile, `scripts/test_e2e.sh`) starts a disposable Postgres
+  and the real backend on spare ports and runs `test/integration`. Without `BACKEND_URL`
+  those tests are skipped.
+  - Each `Device` in `test/integration/harness.dart` is one app installation: its own
+    in-memory database, outbox and `SyncService` (`SyncService.withDependencies`), and a
+    controllable online flag.
+  - The scenarios cover offline edits on several devices and users, conflicts and
+    rebasing, deletes and member removal racing offline edits, leaving and re-sharing,
+    the shared shop order, app restarts mid-push, and an unreliable network.
+  - Each device's HTTP goes through a `FaultyClient` (`test/support/faulty_client.dart`),
+    so a scenario can make the next push or pull fail: unreachable, response lost after
+    the server applied it, a server error, a garbled body, a 401, or held open while the
+    device keeps editing.
+  - They were checked to fail when rebasing, startup recovery, per-shopper trips,
+    command deduplication, reverting a failed push or the follow-up sync are broken.
+- **Dependencies are injected** only for testability: `DatabaseService.using`,
+  `KeyValueStore` (`SecureKeyValueStore` in the app), `OnlineStatus`, and `SyncService`'s
+  `http.Client`. The app keeps using the default singletons.
+
 ## Known gaps
 
 - An item added while offline has an empty local `canonical_item_id` until the next

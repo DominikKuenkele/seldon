@@ -11,6 +11,16 @@ use tracing::Level;
 use crate::{api, di::DIContainer};
 
 pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn std::error::Error>> {
+    let addr = SocketAddr::from(([0, 0, 0, 0], di_container.config.application.port));
+    tracing::info!("Server running on http://{}", addr);
+
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+
+    axum::serve(listener, router(&di_container)).await?;
+    Ok(())
+}
+
+pub fn router(di_container: &DIContainer) -> Router {
     let auth_router = Router::new()
         .route("/register", post(api::auth::register))
         .route("/login", post(api::auth::login))
@@ -52,7 +62,7 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
             di_container.auth_handler.clone(),
             crate::api::middleware::auth::auth_middleware,
         ))
-        .with_state(di_container.item_handler);
+        .with_state(di_container.item_handler.clone());
 
     // Layers run outermost-last-added: auth_middleware must set AuthState before
     // require_debug reads it.
@@ -69,7 +79,7 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
             di_container.auth_handler.clone(),
             crate::api::middleware::auth::auth_middleware,
         ))
-        .with_state(di_container.debug_handler);
+        .with_state(di_container.debug_handler.clone());
 
     let sharing_router = Router::new()
         .route(
@@ -92,14 +102,14 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
             di_container.auth_handler.clone(),
             crate::api::middleware::auth::auth_middleware,
         ))
-        .with_state(di_container.sharing_handler);
+        .with_state(di_container.sharing_handler.clone());
 
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
         .allow_headers(Any);
 
-    let router = Router::new()
+    Router::new()
         .nest("/auth", auth_router.merge(me_router))
         .nest("/sync", sync_router.merge(sync_events_router))
         .nest("/items", items_router)
@@ -111,13 +121,5 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
                 .on_request(DefaultOnRequest::new().level(Level::DEBUG))
                 .on_response(DefaultOnResponse::new().level(Level::DEBUG)),
         )
-        .layer(cors);
-
-    let addr = SocketAddr::from(([0, 0, 0, 0], di_container.config.application.port));
-    tracing::info!("Server running on http://{}", addr);
-
-    let listener = tokio::net::TcpListener::bind(addr).await?;
-
-    axum::serve(listener, router).await?;
-    Ok(())
+        .layer(cors)
 }

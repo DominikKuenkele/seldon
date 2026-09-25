@@ -101,3 +101,48 @@ impl From<OutcomeJson> for CommandOutcome {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::OutcomeJson;
+    use crate::entities::command::{CommandOutcome, RejectionCode};
+
+    fn decode(stored: serde_json::Value) -> CommandOutcome {
+        serde_json::from_value::<OutcomeJson>(stored)
+            .unwrap()
+            .into()
+    }
+
+    #[test]
+    fn replays_stored_rejections_with_their_code() {
+        let outcome = decode(json!({
+            "status": 2, "rejection_code": "version_conflict", "rejection_message": "stale"
+        }));
+        assert_eq!(
+            outcome,
+            CommandOutcome::Rejected {
+                code: RejectionCode::VersionConflict,
+                message: "stale".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn a_rejection_code_this_build_does_not_know_still_replays_as_rejected() {
+        let outcome = decode(json!({"status": 2, "rejection_code": "from_the_future"}));
+        assert!(matches!(
+            outcome,
+            CommandOutcome::Rejected {
+                code: RejectionCode::Unknown,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn accepted_outcomes_replay_as_accepted() {
+        assert_eq!(decode(json!({"status": 1})), CommandOutcome::Accepted);
+    }
+}

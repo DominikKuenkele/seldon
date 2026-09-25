@@ -4,6 +4,7 @@ use crate::config::Postgres;
 
 pub mod auth;
 pub mod command;
+mod consumptions;
 pub mod debug;
 pub mod item;
 

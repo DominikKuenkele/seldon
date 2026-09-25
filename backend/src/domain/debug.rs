@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::{
     domain::{error::StorageError, graph},
-    entities::ordering::{Consumption, GraphNode, ShopGraph, TransitionEdge},
+    entities::ordering::{Consumption, GraphNode, ShopConsumption, ShopGraph},
 };
 
 const CONSUMPTION_LIMIT: i64 = 200;
@@ -18,7 +18,7 @@ pub trait OrderingInsightsRepository: Send + Sync {
     async fn owns_shop(&self, user_id: Uuid, shop_id: Uuid) -> Result<bool, StorageError>;
     async fn owns_basket(&self, user_id: Uuid, basket_id: Uuid) -> Result<bool, StorageError>;
     async fn current_order(&self, user_id: Uuid, shop_id: Uuid) -> Result<Vec<Uuid>, StorageError>;
-    async fn transitions(&self, shop_id: Uuid) -> Result<Vec<TransitionEdge>, StorageError>;
+    async fn shop_consumptions(&self, shop_id: Uuid) -> Result<Vec<ShopConsumption>, StorageError>;
     async fn display_names(
         &self,
         user_id: Uuid,
@@ -51,14 +51,11 @@ impl Handler {
         }
 
         let ordered_ids = self.repository.current_order(user_id, shop_id).await?;
-        let edges = self.repository.transitions(shop_id).await?;
+        let consumptions = self.repository.shop_consumptions(shop_id).await?;
+        let weights = graph::weights(&graph::trips(&consumptions));
+        let conflicts = graph::conflicts(&weights, &ordered_ids);
 
-        let score = graph::total_score(&graph::adjacency(&edges), &ordered_ids);
-
-        let mut unordered: BTreeSet<Uuid> = edges
-            .iter()
-            .flat_map(|edge| [edge.from_item_id, edge.to_item_id])
-            .collect();
+        let mut unordered: BTreeSet<Uuid> = consumptions.iter().map(|c| c.item_id).collect();
         for item_id in &ordered_ids {
             unordered.remove(item_id);
         }
@@ -81,8 +78,8 @@ impl Handler {
         Ok(Some(ShopGraph {
             shop_id,
             nodes,
-            edges,
-            score,
+            edges: graph::edges(&weights),
+            conflicts,
         }))
     }
 

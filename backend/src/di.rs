@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use sqlx::PgPool;
+
 use crate::{
     config::Config,
     domain,
@@ -21,6 +23,10 @@ pub struct DIContainer {
 impl DIContainer {
     pub async fn build(config: Config) -> Result<Self, Box<dyn std::error::Error>> {
         let pool = postgres::connect(&config.postgres).await?;
+        Ok(Self::with_pool(config, pool))
+    }
+
+    pub fn with_pool(config: Config, pool: PgPool) -> Self {
         let notifier = Arc::new(InProcessChangeNotifier::new());
         let auth_handler = Arc::new(domain::auth::Handler::new(
             Arc::new(PgAuthRepository::new(pool.clone())),
@@ -40,13 +46,13 @@ impl DIContainer {
             PgOrderingInsightsRepository::new(pool),
         )));
 
-        Ok(Self {
+        Self {
             config: Arc::new(config),
             auth_handler,
             command_sync_handler,
             item_handler,
             debug_handler,
             sharing_handler,
-        })
+        }
     }
 }

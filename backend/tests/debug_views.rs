@@ -40,35 +40,42 @@ async fn verify_session_reports_the_users_debug_flag() {
 }
 
 #[tokio::test]
-async fn shop_graph_exposes_order_edges_and_score() {
+async fn shop_graph_exposes_order_precedences_and_conflicts() {
     let (pool, user_id) = setup().await;
     let commands = command_handler(&pool);
     let debug = debug_handler(&pool);
 
     let shop_id = Uuid::new_v4();
     create_shop(&commands, user_id, shop_id).await;
-    let basket_id = Uuid::new_v4();
-    create_basket(&commands, user_id, basket_id).await;
-    let apples = Uuid::new_v4();
-    add_item(&commands, user_id, basket_id, apples, "Apples", 1).await;
-    let bread = Uuid::new_v4();
-    add_item(&commands, user_id, basket_id, bread, "Bread", 2).await;
-    consume(&commands, user_id, basket_id, apples, shop_id, 3).await;
-    consume(&commands, user_id, basket_id, bread, shop_id, 4).await;
+    let mut basket_id = Uuid::new_v4();
+    for apples_first in [true, false, true] {
+        basket_id = Uuid::new_v4();
+        create_basket(&commands, user_id, basket_id).await;
+        let (apples, bread) = (Uuid::new_v4(), Uuid::new_v4());
+        add_item(&commands, user_id, basket_id, apples, "Apples", 1).await;
+        add_item(&commands, user_id, basket_id, bread, "Bread", 2).await;
+        let trip = if apples_first {
+            [apples, bread]
+        } else {
+            [bread, apples]
+        };
+        consume(&commands, user_id, basket_id, trip[0], shop_id, 3).await;
+        consume(&commands, user_id, basket_id, trip[1], shop_id, 4).await;
+    }
 
     let apples_id = item_id_for(&pool, "Apples").await;
     let bread_id = item_id_for(&pool, "Bread").await;
 
     let graph = debug.shop_graph(user_id, shop_id).await.unwrap().unwrap();
 
-    assert_eq!(graph.edges.len(), 1);
+    let edges: Vec<(Uuid, Uuid, i32)> = graph
+        .edges
+        .iter()
+        .map(|edge| (edge.before_item_id, edge.after_item_id, edge.weight))
+        .collect();
     assert_eq!(
-        (
-            graph.edges[0].from_item_id,
-            graph.edges[0].to_item_id,
-            graph.edges[0].weight
-        ),
-        (apples_id, bread_id, 1)
+        edges,
+        vec![(apples_id, bread_id, 2), (bread_id, apples_id, 1)]
     );
 
     let nodes: Vec<(Uuid, Option<i32>, Option<&str>)> = graph
@@ -83,7 +90,7 @@ async fn shop_graph_exposes_order_edges_and_score() {
             (bread_id, Some(1), Some("Bread"))
         ]
     );
-    assert_eq!(graph.score, 1, "score must reflect the stored order");
+    assert_eq!(graph.conflicts, 1, "the one bread-first trip is violated");
 
     let consumptions = debug
         .basket_consumptions(user_id, basket_id)

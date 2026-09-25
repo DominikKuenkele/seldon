@@ -7,3 +7,16 @@ includes:
   fe:
     taskfile: ./frontend/Taskfile.yml
     dir: ./frontend
+
+tasks:
+  test:e2e:
+    desc: Run the Flutter integration tests against a real backend and a disposable Postgres
+    cmds:
+      - ./scripts/test_e2e.sh {{.CLI_ARGS}}
+
+  test:
+    desc: Run all tests - backend, Flutter unit and cross-stack e2e
+    cmds:
+      - task: be:test
+      - task: fe:test
+      - task: test:e2e

@@ -1,29 +1,28 @@
 import 'dart:math';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'key_value_store.dart';
 
 class DeviceIdService {
-  DeviceIdService({FlutterSecureStorage? storage})
-    : _storage =
-          storage ?? const FlutterSecureStorage(aOptions: AndroidOptions());
+  DeviceIdService({KeyValueStore? storage})
+    : _storage = storage ?? const SecureKeyValueStore();
 
   static const _deviceIdKey = 'device_id';
 
-  final FlutterSecureStorage _storage;
+  final KeyValueStore _storage;
   String? _cached;
 
   Future<String> getDeviceId() async {
     final cached = _cached;
     if (cached != null) return cached;
 
-    final stored = await _storage.read(key: _deviceIdKey);
+    final stored = await _storage.read(_deviceIdKey);
     if (stored != null && stored.isNotEmpty) {
       _cached = stored;
       return stored;
     }
 
     final generated = _uuid();
-    await _storage.write(key: _deviceIdKey, value: generated);
+    await _storage.write(_deviceIdKey, generated);
     _cached = generated;
     return generated;
   }

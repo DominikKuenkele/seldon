@@ -3,6 +3,8 @@ CREATE TABLE users (
     email TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     is_debug BOOLEAN NOT NULL DEFAULT FALSE,
+    -- NULL: follow the device's language.
+    language TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -85,15 +87,7 @@ CREATE TABLE shop_members (
 
 CREATE INDEX shop_members_user_id_idx ON shop_members (user_id);
 
--- The solved order has no table: it lives only in the shops' snapshots.
-CREATE TABLE shop_item_transitions (
-    shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-    from_item_id UUID NOT NULL REFERENCES items(id),
-    to_item_id UUID NOT NULL REFERENCES items(id),
-    weight INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (shop_id, from_item_id, to_item_id)
-);
-
+-- Shop orders have no table: they're derived from this history and live only in snapshots.
 CREATE TABLE consumption_history (
     id UUID PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -108,8 +102,11 @@ CREATE TABLE consumption_history (
     sequence BIGSERIAL
 );
 
-CREATE INDEX consumption_history_chain_idx
-    ON consumption_history (basket_id, shop_id, user_id, sequence DESC);
+CREATE INDEX consumption_history_shop_trips_idx
+    ON consumption_history (shop_id, user_id, basket_id, sequence);
+
+CREATE INDEX consumption_history_basket_idx
+    ON consumption_history (basket_id, sequence DESC);
 
 -- Backs the ON DELETE CASCADE from basket_items.
 CREATE INDEX consumption_history_basket_item_id_idx

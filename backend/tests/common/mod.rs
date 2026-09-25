@@ -118,15 +118,19 @@ pub async fn basket_version(pool: &PgPool, basket_id: Uuid) -> i64 {
         .unwrap()
 }
 
-pub async fn transitions(pool: &PgPool, shop_id: Uuid) -> Vec<(Uuid, Uuid, i32)> {
-    sqlx::query_as(
-        "SELECT from_item_id, to_item_id, weight FROM shop_item_transitions \
-         WHERE shop_id = $1 ORDER BY from_item_id, to_item_id",
-    )
-    .bind(shop_id)
-    .fetch_all(pool)
-    .await
-    .unwrap()
+pub async fn precedences(pool: &PgPool, user_id: Uuid, shop_id: Uuid) -> Vec<(Uuid, Uuid, i32)> {
+    let graph = debug_handler(pool)
+        .shop_graph(user_id, shop_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let mut precedences: Vec<_> = graph
+        .edges
+        .iter()
+        .map(|edge| (edge.before_item_id, edge.after_item_id, edge.weight))
+        .collect();
+    precedences.sort();
+    precedences
 }
 
 pub fn auth_handler(pool: &PgPool, session_ttl_seconds: i64) -> auth::Handler {
@@ -293,4 +297,25 @@ pub async fn shop_order(pool: &PgPool, shop_id: Uuid) -> Vec<(Uuid, i32)> {
         .enumerate()
         .map(|(position, item_id)| (item_id, position as i32))
         .collect()
+}
+
+pub fn di(pool: PgPool) -> shopping::di::DIContainer {
+    let config = shopping::config::Config {
+        application: shopping::config::Application { port: 0 },
+        postgres: shopping::config::Postgres {
+            database_url: String::new(),
+            max_connections: 5,
+        },
+        tracing: shopping::config::Tracing {
+            level: "info".to_string(),
+            format: "compact".to_string(),
+            target: false,
+        },
+        session: shopping::config::Session { ttl_seconds: 3600 },
+    };
+    shopping::di::DIContainer::with_pool(config, pool)
+}
+
+pub fn router(pool: PgPool) -> axum::Router {
+    shopping::webserver::router(&di(pool))
 }

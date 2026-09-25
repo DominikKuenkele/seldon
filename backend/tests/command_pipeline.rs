@@ -29,13 +29,14 @@ async fn create_basket_is_idempotent_on_replayed_command_id() {
     assert_eq!(first, CommandOutcome::Accepted);
     assert_eq!(first, second, "a replay must return the stored outcome");
 
-    let basket_count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM basket_members WHERE basket_id = $1 AND user_id = $2")
-            .bind(basket_id)
-            .bind(user_id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let basket_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM basket_members WHERE basket_id = $1 AND user_id = $2",
+    )
+    .bind(basket_id)
+    .bind(user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(
         basket_count, 1,
         "replaying the command must not duplicate the basket"

@@ -1,12 +1,12 @@
 import 'dart:convert';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import '../constants/app_constants.dart';
 import '../models/auth_response.dart';
 import '../models/profile.dart';
 import 'database.dart';
+import 'key_value_store.dart';
 import 'locale_service.dart';
 
 enum AuthError {
@@ -41,7 +41,8 @@ Map<String, String> languageHeader() => {
 
 class AuthService {
   final String baseUrl;
-  final FlutterSecureStorage _storage;
+  final KeyValueStore _storage;
+  final DatabaseService _database;
 
   static const String _sessionKey = 'session_id';
   static const String _accountKey = 'account_email';
@@ -53,9 +54,10 @@ class AuthService {
 
   AuthService({
     this.baseUrl = AppConstants.apiBaseUrl,
-    FlutterSecureStorage? storage,
-  }) : _storage =
-           storage ?? const FlutterSecureStorage(aOptions: AndroidOptions());
+    KeyValueStore? storage,
+    DatabaseService? database,
+  }) : _storage = storage ?? const SecureKeyValueStore(),
+       _database = database ?? DatabaseService();
 
   Future<String> register(String email, String password) =>
       _authenticate('register', email, password);
@@ -77,7 +79,7 @@ class AuthService {
     );
     final authResponse = AuthResponse.fromJson(json.decode(response.body));
     await _activateAccount(email);
-    await _storage.write(key: _sessionKey, value: authResponse.sessionId);
+    await _storage.write(_sessionKey, authResponse.sessionId);
     return authResponse.sessionId;
   }
 
@@ -116,7 +118,7 @@ class AuthService {
   }
 
   Future<String?> getSessionId() async {
-    return await _storage.read(key: _sessionKey);
+    return await _storage.read(_sessionKey);
   }
 
   Future<bool> isLoggedIn() async {
@@ -125,7 +127,7 @@ class AuthService {
   }
 
   Future<void> clearSession() async {
-    await _storage.delete(key: _sessionKey);
+    await _storage.delete(_sessionKey);
   }
 
   /// Only when the server rejects the session; network failures must keep both.
@@ -152,24 +154,21 @@ class AuthService {
           isDebug: body['is_debug'] == true,
           language: body['language'] as String?,
         );
-        await _storage.write(
-          key: _isDebugKey,
-          value: profile.isDebug.toString(),
-        );
-        await _storage.write(key: _userIdKey, value: profile.userId);
+        await _storage.write(_isDebugKey, profile.isDebug.toString());
+        await _storage.write(_userIdKey, profile.userId);
         await _cacheLanguage(profile.language);
         return profile;
       }
     } catch (_) {}
     return Profile(
-      userId: await _storage.read(key: _userIdKey),
-      isDebug: await _storage.read(key: _isDebugKey) == 'true',
+      userId: await _storage.read(_userIdKey),
+      isDebug: await _storage.read(_isDebugKey) == 'true',
       language: await cachedLanguage(),
     );
   }
 
   Future<String?> cachedLanguage() async {
-    final stored = await _storage.read(key: _languageKey);
+    final stored = await _storage.read(_languageKey);
     return stored == null || stored == _followDevice ? null : stored;
   }
 
@@ -190,32 +189,31 @@ class AuthService {
   }
 
   Future<void> _cacheLanguage(String? language) =>
-      _storage.write(key: _languageKey, value: language ?? _followDevice);
+      _storage.write(_languageKey, language ?? _followDevice);
 
-  Future<String?> currentUserId() => _storage.read(key: _userIdKey);
+  Future<String?> currentUserId() => _storage.read(_userIdKey);
 
-  Future<bool> readFlag(String key) async =>
-      await _storage.read(key: key) == 'true';
+  Future<bool> readFlag(String key) async => await _storage.read(key) == 'true';
 
   Future<void> writeFlag(String key, bool value) =>
-      _storage.write(key: key, value: value.toString());
+      _storage.write(key, value.toString());
 
   Future<void> _clearAccountState() async {
-    await _storage.delete(key: _sessionKey);
-    await _storage.delete(key: _accountKey);
-    await _storage.delete(key: _isDebugKey);
-    await _storage.delete(key: _userIdKey);
-    await _storage.delete(key: _languageKey);
-    await _storage.delete(key: debugModeKey);
-    await DatabaseService().clearAll();
+    await _storage.delete(_sessionKey);
+    await _storage.delete(_accountKey);
+    await _storage.delete(_isDebugKey);
+    await _storage.delete(_userIdKey);
+    await _storage.delete(_languageKey);
+    await _storage.delete(debugModeKey);
+    await _database.clearAll();
   }
 
   Future<void> _activateAccount(String email) async {
     final account = email.trim().toLowerCase();
-    final previousAccount = await _storage.read(key: _accountKey);
+    final previousAccount = await _storage.read(_accountKey);
     if (previousAccount != account) {
-      await DatabaseService().clearAll();
+      await _database.clearAll();
     }
-    await _storage.write(key: _accountKey, value: account);
+    await _storage.write(_accountKey, account);
   }
 }

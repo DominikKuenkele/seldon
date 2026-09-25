@@ -179,7 +179,7 @@ hashing is needed for two devices to converge on the same item.
 
 Soft-deleted via `removed_at`, never hard-deleted. Re-adding an item that was previously
 removed/consumed **reactivates** the existing row instead of inserting a new one, so
-`consumption_history` (and future graph edges) stay keyed on one stable `basket_item_id`
+`consumption_history` stays keyed on one stable `basket_item_id`
 per (basket, item) slot rather than fragmenting across a new id every cycle. The
 reactivated row adopts the *client's* freshly-generated `basket_item_id` (the id in the
 `AddBasketItem` command), not the old row's id — `consumption_history.basket_item_id`
@@ -203,61 +203,56 @@ different results depending on sync timing, the exact class of problem the
 command-sourcing model exists to avoid. The client's only job is applying an
 already-solved result (see `frontend/CLAUDE.md`); no graph logic runs on-device.
 
-- **One graph per shop**, shared by everyone: all members of a shared shop read and
-  update the same `shop_item_transitions(shop_id, from_item_id, to_item_id, weight)`.
-  Transitions aggregate across every basket and every shopper that ever visited that shop.
-- **Recording an edge.** On `ConsumeBasketItem` (the `Command::ConsumeBasketItem` arm of
-  `apply` in `domain/command/mod.rs`), the server finds the "previous item" and, if there
-  is one, upsert-increments the edge previous → current.
-  - The previous item is the last consumption by the **same user**, in the **same
-    basket**, at the **same shop** (`OrderingRepository::last_consumption`, ordered by
-    `consumption_history.sequence`, a `BIGSERIAL` because timestamps can tie).
-  - It only counts if it was at most **45 minutes** earlier (`EDGE_WINDOW`).
+- **Only history is stored.** Each `ConsumeBasketItem` appends a row to
+  `consumption_history`; there's no graph table. `resolve_shop_order`
+  (`domain/command/mod.rs`) then re-derives the whole shop's order from that history
+  (`graph::learned_order`), so changing how history is interpreted never needs a data
+  migration.
+- **One order per shop**, shared by everyone: every basket and every member that ever
+  shopped there feeds it.
+- **Trips** (`graph::trips`): the shop's consumptions, grouped by user and basket in
+  `sequence` order (a `BIGSERIAL`, because timestamps can tie), split where two purchases
+  are more than 45 minutes apart (`TRIP_GAP`).
   - Per user, so two members splitting up the store while shopping one shared basket
-    each record their own correct chain instead of interleaving into nonsense edges.
-    Both chains feed the one shop graph.
-  - Same shop, so an edge never leaks from one shop's visit into another's graph.
-  - The window keeps last trip's final item from linking to this trip's first. There's
-    deliberately no "trip" concept beyond it.
+    are two trips instead of one interleaved one.
   - Two people shopping at once on the **same account** still interleave; that's the
-    accepted trade-off of per-user chains.
+    accepted trade-off.
+- **Precedences** (`graph::weights`): within a trip, every earlier item counts once as
+  "before" every later one, not only direct neighbours. So a trip that skips an aisle
+  still says something about the aisles it did visit.
+- **Solver** (`graph::solve`), the precedence model from the prototype
+  (`../shopping-prototype`): from 20 seeded random starts, swap neighbours while the
+  reverse precedence outweighs the current one, and keep the order with the fewest
+  conflicts (`graph::conflicts`: total weight of precedences the order breaks). The
+  nodes are every item ever consumed at the shop, sorted by id, so the fixed seeds give
+  the same order across restarts. There's no aging yet: an old trip counts as much as
+  a new one.
 - **Consumption time.** `consumption_history.consumed_at` is when the shopper ticked the
   item off, taken from the command's `client_timestamp_ms`, so an offline trip pushed
-  later still chains correctly. It falls back to server time when missing or in the
+  later still splits correctly. It falls back to server time when missing or in the
   future (`consumed_at_or_now`).
-- `resolve_shop_order` (`domain/command/mod.rs`) then re-solves that shop's graph — `domain/graph.rs`,
-  a ported version of a deleted prototype's heuristic
-  (`git show ca4005b -- backend/src/domain/graph.rs`): randomized multi-start local
-  search (shuffle, repeatedly swap adjacent triples in a sliding window if it improves
-  the window's score, keep the best-scoring restart). The node set passed in is built
-  explicitly (every item in the shop's transitions, unioned with the item just
-  consumed) rather than taken from the edge map's keys, so an item with only outgoing
-  edges — or a shop's very first-ever consumption, with no edge at all yet — still gets
-  a position; the original prototype's `graph.keys()` approach silently dropped those.
 - The result goes straight into a new shop snapshot: the version is bumped and a change-log
   entry appended exactly like any other mutation, so the new order reaches clients through
   the same pull mechanism as everything else, with no new sync surface. **That snapshot in
   `sync_changes` is the only stored copy of the order.** There's deliberately no order
   table, because clients only ever receive the snapshot. The debug view reads the order from the shop's latest snapshot too, so it shows
   exactly what clients have.
-- Because `items.id` is global, seeding a new shop's graph from an existing one (to
-  jump-start ordering) would just be copying `shop_item_transitions` rows with `shop_id`
-  swapped — no identity-mapping step needed. Not built; not asked for yet.
-- Tests: `backend/tests/graph_ordering.rs`. Deliberately does not assert the solver
-  found the "best" order (it's a randomized heuristic; asserting exact optimal output
-  would make the suite flaky) — instead tests the deterministic plumbing around it:
-  edge weights recorded/reinforced correctly, the node-set-completeness fix above, and
-  that `pull_changes` carries the updated order.
+- Because `items.id` is global, seeding a new shop's order from an existing one (to
+  jump-start ordering) needs no identity mapping. Not built; not asked for yet.
+- Tests: `domain/graph.rs` unit-tests trip splitting, pair counting and the solver
+  (a permutation, determinism, a 30-item route learned from partial trips, the majority
+  outweighing a detour). `backend/tests/graph_ordering.rs` covers the plumbing (trips per
+  shopper, basket and shop, the pause, node-set completeness, the order reaching pulls).
 
 ## Debug views
 
 Users with `users.is_debug` (granted by hand in SQL — no admin UI) can
-read ordering internals: `GET /debug/shops/{id}/graph` (solved order, transition edges,
-`graph::total_score` of the stored order) and `GET /debug/baskets/{id}/consumptions`
+read ordering internals: `GET /debug/shops/{id}/graph` (solved order, the precedences
+derived from history, and the `conflicts` of the stored order) and `GET /debug/baskets/{id}/consumptions`
 (recent `consumption_history`, newest first). Deliberately separate read endpoints rather
 than extra fields on sync: snapshots are persisted into the append-only change log, so
-debug data there would be written for every user and bump versions on every weight
-change. `auth_middleware` puts `is_debug` into `AuthState` (read per request, so a grant
+debug data there would be written for every user and bump versions on every
+consume. `auth_middleware` puts `is_debug` into `AuthState` (read per request, so a grant
 takes effect without re-login), and `require_debug` answers `404` for everyone else so
 the endpoints aren't advertised. Still limited to shops and baskets the user is a
 member of, like `/items/*`. Consumptions show every member's. Item names come only from
@@ -266,6 +261,25 @@ from other people's baskets show without a name.
 `GET /auth/me` exposes the flag to the client. Code: `domain/debug.rs`, `api/debug.rs`,
 `infrastructure/postgres/debug.rs`;
 tests: `tests/debug_views.rs`.
+
+## Testing
+
+`task test` runs everything below against a disposable Postgres. Plain `cargo test` falls
+back to the dev database on :5433. Tests assert outcomes a user or client would notice,
+not internal call sequences.
+- **Unit (`#[cfg(test)]`):** solver properties, language-tag validation, and backward
+  compatibility of the stored JSON in `sync_changes`/`processed_commands`.
+- **Domain integration (`tests/*.rs`):** command pipeline, sharing, ordering, search and
+  debug views, driven through the real handlers and Postgres.
+- **HTTP (`tests/http_api.rs`):** the real router in-process (`webserver::router`, via
+  `tower::ServiceExt::oneshot`). Covers auth, debug gating, sharing authorization and
+  protobuf push/pull.
+- **WebSocket (`tests/sync_events.rs`):** the router on a local port with real sockets.
+  Covers auth and which users get `changed`/`profile_changed`.
+- **Concurrency (`tests/concurrency.rs`):** racing members get exactly one accept, and
+  incremental pullers never miss a change. Both fail without the global lock.
+- **Cross-stack:** the offline/online and multi-user merge scenarios run the real client
+  against this backend; see "Testing" in `frontend/CLAUDE.md` (`task test:e2e`).
 
 ## Docker image
 

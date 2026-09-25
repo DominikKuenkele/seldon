@@ -1,9 +1,13 @@
 class ShopGraph {
   final List<GraphNode> nodes;
   final List<GraphEdge> edges;
-  final int score;
+  final int conflicts;
 
-  ShopGraph({required this.nodes, required this.edges, required this.score});
+  ShopGraph({
+    required this.nodes,
+    required this.edges,
+    required this.conflicts,
+  });
 
   factory ShopGraph.fromJson(Map<String, dynamic> json) {
     return ShopGraph(
@@ -13,7 +17,7 @@ class ShopGraph {
       edges: (json['edges'] as List<dynamic>)
           .map((edge) => GraphEdge.fromJson(edge as Map<String, dynamic>))
           .toList(),
-      score: json['score'] as int? ?? 0,
+      conflicts: json['conflicts'] as int? ?? 0,
     );
   }
 }
@@ -35,20 +39,20 @@ class GraphNode {
 }
 
 class GraphEdge {
-  final String fromItemId;
-  final String toItemId;
+  final String beforeItemId;
+  final String afterItemId;
   final int weight;
 
   GraphEdge({
-    required this.fromItemId,
-    required this.toItemId,
+    required this.beforeItemId,
+    required this.afterItemId,
     required this.weight,
   });
 
   factory GraphEdge.fromJson(Map<String, dynamic> json) {
     return GraphEdge(
-      fromItemId: json['from_item_id'].toString(),
-      toItemId: json['to_item_id'].toString(),
+      beforeItemId: json['before_item_id'].toString(),
+      afterItemId: json['after_item_id'].toString(),
       weight: json['weight'] as int? ?? 0,
     );
   }

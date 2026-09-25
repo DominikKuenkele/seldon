@@ -1,7 +1,7 @@
 use std::{
     collections::HashSet,
     sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use uuid::Uuid;
@@ -26,9 +26,6 @@ use crate::{
 mod repository;
 
 const MAX_PULL_LIMIT: u32 = 500;
-
-/// Consumptions further apart are separate trips and don't form an edge.
-const EDGE_WINDOW: Duration = Duration::from_secs(45 * 60);
 
 pub struct Handler {
     repository: Arc<dyn CommandRepository>,
@@ -256,45 +253,25 @@ async fn apply(
             {
                 return Ok(rejection);
             }
-            let Some(item_id) = unit
+            if unit
                 .basket_items()
                 .consume(user_id, *basket_id, *basket_item_id)
                 .await?
-            else {
+                .is_none()
+            {
                 return Ok(basket_item_not_found());
-            };
-            let consumed_at_ms = consumed_at_or_now(*consumed_at_ms);
-            // Chained per shopper, so members shopping one basket together don't
-            // interleave into bogus edges.
-            let previous_item_id = unit
-                .ordering()
-                .last_consumption(*basket_id, *shop_id, user_id)
-                .await?
-                .filter(|previous| {
-                    previous.consumed_at_ms.abs_diff(consumed_at_ms)
-                        <= EDGE_WINDOW.as_millis() as u64
-                })
-                .map(|previous| previous.item_id);
+            }
             unit.ordering()
                 .record_consumption(
                     user_id,
                     *basket_id,
                     *basket_item_id,
                     *shop_id,
-                    consumed_at_ms,
+                    consumed_at_or_now(*consumed_at_ms),
                 )
                 .await?;
             append_basket_upsert(unit, user_id, command_id, *basket_id, recipients).await?;
-
-            if let Some(previous_item_id) = previous_item_id
-                && previous_item_id != item_id
-            {
-                unit.ordering()
-                    .increment_transition(*shop_id, previous_item_id, item_id)
-                    .await?;
-            }
-
-            resolve_shop_order(unit, user_id, command_id, *shop_id, item_id, recipients).await?;
+            resolve_shop_order(unit, user_id, command_id, *shop_id, recipients).await?;
         }
     }
     Ok(CommandOutcome::Accepted)
@@ -305,23 +282,10 @@ async fn resolve_shop_order(
     user_id: Uuid,
     command_id: Uuid,
     shop_id: Uuid,
-    current_item_id: Uuid,
     recipients: &mut HashSet<Uuid>,
 ) -> Result<(), StorageError> {
-    let edges = unit.ordering().transitions(shop_id).await?;
-
-    // A shop's first consumption has no edge yet but still needs a position.
-    let mut nodes: HashSet<Uuid> = edges
-        .iter()
-        .flat_map(|edge| [edge.from_item_id, edge.to_item_id])
-        .collect();
-    nodes.insert(current_item_id);
-    // HashSet order is randomly seeded per process; sorting keeps the fixed-seed
-    // solver deterministic across restarts.
-    let mut nodes: Vec<Uuid> = nodes.into_iter().collect();
-    nodes.sort();
-
-    let ordered_item_ids = graph::solve(&graph::adjacency(&edges), &nodes);
+    let consumptions = unit.ordering().shop_consumptions(shop_id).await?;
+    let ordered_item_ids = graph::learned_order(&consumptions);
 
     let version = unit.shops().increment_version(shop_id, user_id).await?;
     let member_count = unit.members().ids(SharedEntity::Shop(shop_id)).await?.len() as i32;
@@ -365,7 +329,7 @@ pub(crate) async fn append_for_members(
     Ok(())
 }
 
-/// Device clocks can be off, and a future time would break the edge window.
+/// Device clocks can be off, and a future time would break trip splitting.
 fn consumed_at_or_now(consumed_at_ms: i64) -> i64 {
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)

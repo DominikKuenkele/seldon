@@ -2,7 +2,13 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 
-class ConnectivityService {
+abstract interface class OnlineStatus {
+  bool get isOnline;
+  Stream<bool> get onlineStatusStream;
+  Future<void> initialize();
+}
+
+class ConnectivityService implements OnlineStatus {
   static final ConnectivityService _instance = ConnectivityService._internal();
   factory ConnectivityService() => _instance;
   ConnectivityService._internal();
@@ -14,9 +20,13 @@ class ConnectivityService {
   bool _isOnline = false;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
+  @override
   Stream<bool> get onlineStatusStream => _onlineStatusController.stream;
+
+  @override
   bool get isOnline => _isOnline;
 
+  @override
   Future<void> initialize() async {
     final result = await _connectivity.checkConnectivity();
     _updateOnlineStatus(result);

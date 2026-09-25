@@ -9,7 +9,7 @@ use crate::{
         basket::BasketSnapshot,
         command::CommandOutcome,
         membership::{Member, SharedEntity},
-        ordering::{LastConsumption, TransitionEdge},
+        ordering::ShopConsumption,
         shop::ShopSnapshot,
         sync::{Change, ChangedEntity},
     },
@@ -134,12 +134,6 @@ pub trait ItemCatalog: Send {
 
 #[async_trait]
 pub trait OrderingRepository: Send {
-    async fn last_consumption(
-        &mut self,
-        basket_id: Uuid,
-        shop_id: Uuid,
-        user_id: Uuid,
-    ) -> Result<Option<LastConsumption>, StorageError>;
     async fn record_consumption(
         &mut self,
         user_id: Uuid,
@@ -148,13 +142,11 @@ pub trait OrderingRepository: Send {
         shop_id: Uuid,
         consumed_at_ms: i64,
     ) -> Result<(), StorageError>;
-    async fn increment_transition(
+    /// Ordered by user, basket and purchase, as `graph::trips` expects.
+    async fn shop_consumptions(
         &mut self,
         shop_id: Uuid,
-        from_item_id: Uuid,
-        to_item_id: Uuid,
-    ) -> Result<(), StorageError>;
-    async fn transitions(&mut self, shop_id: Uuid) -> Result<Vec<TransitionEdge>, StorageError>;
+    ) -> Result<Vec<ShopConsumption>, StorageError>;
 }
 
 #[async_trait]

@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::{
     api::middleware::auth::AuthState,
     domain::debug::Handler,
-    entities::ordering::{Consumption, GraphNode, ShopGraph, TransitionEdge},
+    entities::ordering::{Consumption, GraphNode, PrecedenceEdge, ShopGraph},
 };
 
 #[derive(Debug, Serialize)]
@@ -20,7 +20,7 @@ pub struct ShopGraphResponse {
     pub shop_id: Uuid,
     pub nodes: Vec<GraphNodeResponse>,
     pub edges: Vec<GraphEdgeResponse>,
-    pub score: i32,
+    pub conflicts: i32,
 }
 
 #[derive(Debug, Serialize)]
@@ -32,8 +32,8 @@ pub struct GraphNodeResponse {
 
 #[derive(Debug, Serialize)]
 pub struct GraphEdgeResponse {
-    pub from_item_id: Uuid,
-    pub to_item_id: Uuid,
+    pub before_item_id: Uuid,
+    pub after_item_id: Uuid,
     pub weight: i32,
 }
 
@@ -53,7 +53,7 @@ impl From<ShopGraph> for ShopGraphResponse {
             shop_id: graph.shop_id,
             nodes: graph.nodes.into_iter().map(Into::into).collect(),
             edges: graph.edges.into_iter().map(Into::into).collect(),
-            score: graph.score,
+            conflicts: graph.conflicts,
         }
     }
 }
@@ -68,11 +68,11 @@ impl From<GraphNode> for GraphNodeResponse {
     }
 }
 
-impl From<TransitionEdge> for GraphEdgeResponse {
-    fn from(edge: TransitionEdge) -> Self {
+impl From<PrecedenceEdge> for GraphEdgeResponse {
+    fn from(edge: PrecedenceEdge) -> Self {
         Self {
-            from_item_id: edge.from_item_id,
-            to_item_id: edge.to_item_id,
+            before_item_id: edge.before_item_id,
+            after_item_id: edge.after_item_id,
             weight: edge.weight,
         }
     }

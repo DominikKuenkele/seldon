@@ -3,8 +3,8 @@ use std::collections::HashSet;
 mod common;
 
 use common::{
-    add_item, command_handler, consume, consume_at, create_basket, create_shop, item_id_for, setup,
-    share, shop_order, transitions,
+    add_item, command_handler, consume, consume_at, create_basket, create_shop, item_id_for,
+    precedences, setup, share, shop_order,
 };
 use shopping::entities::membership::SharedEntity;
 use shopping::entities::sync::ChangedEntity;
@@ -28,12 +28,12 @@ async fn first_ever_consumption_at_a_shop_gets_a_single_order_entry() {
     assert_eq!(
         order,
         vec![(milk_id, 0)],
-        "a shop's very first consumption (no previous item, no edge) must still get an order entry"
+        "a single consumption forms no precedence but must still get an order entry"
     );
 }
 
 #[tokio::test]
-async fn consuming_records_a_transition_edge_reinforced_across_baskets_at_the_same_shop() {
+async fn trips_with_different_baskets_at_one_shop_reinforce_the_same_precedence() {
     let (pool, user_id) = setup().await;
     let handler = command_handler(&pool);
 
@@ -54,19 +54,14 @@ async fn consuming_records_a_transition_edge_reinforced_across_baskets_at_the_sa
     let apples_id = item_id_for(&pool, "Apples").await;
     let bread_id = item_id_for(&pool, "Bread").await;
 
-    let edges: Vec<(Uuid, Uuid, i32)> = sqlx::query_as(
-        "SELECT from_item_id, to_item_id, weight FROM shop_item_transitions WHERE shop_id = $1",
-    )
-    .bind(shop_id)
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-
-    assert_eq!(edges, vec![(apples_id, bread_id, 2)]);
+    assert_eq!(
+        precedences(&pool, user_id, shop_id).await,
+        vec![(apples_id, bread_id, 2)]
+    );
 }
 
 #[tokio::test]
-async fn shop_order_contains_exactly_every_item_ever_in_its_transitions() {
+async fn shop_order_contains_exactly_every_item_ever_consumed_there() {
     let (pool, user_id) = setup().await;
     let handler = command_handler(&pool);
 
@@ -152,7 +147,7 @@ fn unique(base: &str) -> String {
 }
 
 #[tokio::test]
-async fn members_shopping_one_basket_together_record_their_own_chains() {
+async fn members_shopping_one_basket_together_are_separate_trips() {
     let (pool, alice) = setup().await;
     let (_, bob) = setup().await;
     let handler = command_handler(&pool);
@@ -184,14 +179,14 @@ async fn members_shopping_one_basket_together_record_their_own_chains() {
     ];
     expected.sort();
     assert_eq!(
-        transitions(&pool, shop).await,
+        precedences(&pool, alice, shop).await,
         expected,
-        "only a1→a2 and b1→b2, never edges across shoppers"
+        "only a1→a2 and b1→b2, never pairs across shoppers"
     );
 }
 
 #[tokio::test]
-async fn no_edge_across_shops() {
+async fn no_precedence_across_shops() {
     let (pool, user_id) = setup().await;
     let handler = command_handler(&pool);
 
@@ -207,12 +202,12 @@ async fn no_edge_across_shops() {
     consume(&handler, user_id, basket, x, first_shop, 3).await;
     consume(&handler, user_id, basket, y, second_shop, 4).await;
 
-    assert!(transitions(&pool, first_shop).await.is_empty());
-    assert!(transitions(&pool, second_shop).await.is_empty());
+    assert!(precedences(&pool, user_id, first_shop).await.is_empty());
+    assert!(precedences(&pool, user_id, second_shop).await.is_empty());
 }
 
 #[tokio::test]
-async fn no_edge_after_a_long_pause() {
+async fn a_long_pause_starts_a_new_trip() {
     let (pool, user_id) = setup().await;
     let handler = command_handler(&pool);
 
@@ -231,7 +226,6 @@ async fn no_edge_after_a_long_pause() {
     let minute = 60_000;
     let start = now_ms() - 120 * minute;
     consume_at(&handler, user_id, basket, ids[0], shop, 4, start).await;
-    // 46 minutes later: a new trip, no edge.
     consume_at(
         &handler,
         user_id,
@@ -242,7 +236,6 @@ async fn no_edge_after_a_long_pause() {
         start + 46 * minute,
     )
     .await;
-    // 44 minutes after that: same trip, edge.
     consume_at(
         &handler,
         user_id,
@@ -256,7 +249,7 @@ async fn no_edge_after_a_long_pause() {
 
     let q = item_id_for(&pool, &names[1]).await;
     let r = item_id_for(&pool, &names[2]).await;
-    assert_eq!(transitions(&pool, shop).await, vec![(q, r, 1)]);
+    assert_eq!(precedences(&pool, user_id, shop).await, vec![(q, r, 1)]);
 }
 
 #[tokio::test]

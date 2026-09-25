@@ -29,9 +29,23 @@ class SyncRejection {
 }
 
 class SyncService {
-  static final SyncService _instance = SyncService._internal();
+  static final SyncService _instance = SyncService.withDependencies(
+    database: DatabaseService(),
+    auth: AuthService(),
+    connectivity: ConnectivityService(),
+    baseUrl: AppConstants.apiBaseUrl,
+  );
   factory SyncService() => _instance;
-  SyncService._internal();
+
+  /// A separate sync engine, e.g. one per simulated device in tests.
+  SyncService.withDependencies({
+    required this._database,
+    required AuthService auth,
+    required this._connectivity,
+    required this.baseUrl,
+    http.Client? client,
+  }) : _authService = auth,
+       _client = client ?? http.Client();
 
   static const int _pushBatchSize = 200;
   static const int _pullBatchSize = 500;
@@ -42,10 +56,11 @@ class SyncService {
   static const Duration _fallbackPollInterval = Duration(minutes: 5);
   static const int _maxRebaseRetries = 5;
 
-  final String baseUrl = AppConstants.apiBaseUrl;
-  final DatabaseService _database = DatabaseService();
-  final ConnectivityService _connectivity = ConnectivityService();
-  final AuthService _authService = AuthService();
+  final String baseUrl;
+  final DatabaseService _database;
+  final OnlineStatus _connectivity;
+  final AuthService _authService;
+  final http.Client _client;
 
   bool _isSyncing = false;
   bool _syncAgainRequested = false;
@@ -196,7 +211,7 @@ class SyncService {
 
       http.Response response;
       try {
-        response = await http
+        response = await _client
             .post(
               Uri.parse('$baseUrl/sync'),
               headers: {
@@ -605,7 +620,7 @@ class SyncService {
 
       http.Response response;
       try {
-        response = await http
+        response = await _client
             .post(
               Uri.parse('$baseUrl/sync/changes'),
               headers: {
@@ -625,7 +640,12 @@ class SyncService {
         return false;
       }
 
-      final pullResponse = PullChangesResponse.fromBuffer(response.bodyBytes);
+      final PullChangesResponse pullResponse;
+      try {
+        pullResponse = PullChangesResponse.fromBuffer(response.bodyBytes);
+      } on Exception {
+        return false;
+      }
       if (pullResponse.changes.isEmpty) return true;
 
       await db.transaction((transaction) async {

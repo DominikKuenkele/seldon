@@ -6,7 +6,8 @@ use uuid::Uuid;
 
 use crate::{
     domain::{debug::OrderingInsightsRepository, error::StorageError},
-    entities::ordering::{Consumption, TransitionEdge},
+    entities::ordering::{Consumption, ShopConsumption},
+    infrastructure::postgres::consumptions,
 };
 
 pub struct PgOrderingInsightsRepository {
@@ -57,22 +58,8 @@ impl OrderingInsightsRepository for PgOrderingInsightsRepository {
         Ok(order.and_then(|Json(order)| order).unwrap_or_default())
     }
 
-    async fn transitions(&self, shop_id: Uuid) -> Result<Vec<TransitionEdge>, StorageError> {
-        let rows: Vec<(Uuid, Uuid, i32)> = sqlx::query_as(
-            "SELECT from_item_id, to_item_id, weight FROM shop_item_transitions \
-             WHERE shop_id = $1 ORDER BY weight DESC, from_item_id, to_item_id",
-        )
-        .bind(shop_id)
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(|(from_item_id, to_item_id, weight)| TransitionEdge {
-                from_item_id,
-                to_item_id,
-                weight,
-            })
-            .collect())
+    async fn shop_consumptions(&self, shop_id: Uuid) -> Result<Vec<ShopConsumption>, StorageError> {
+        consumptions::shop_consumptions(&self.pool, shop_id).await
     }
 
     async fn display_names(
