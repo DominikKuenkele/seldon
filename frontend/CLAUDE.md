@@ -19,6 +19,14 @@ which generates `web/sqlite3.wasm` and `web/sqflite_sw.js` — gitignored (large
 binaries, not hand-authored source); only needs re-running, with `--force`, if
 `sqflite_common_ffi_web`'s version changes.
 
+## Material
+
+The UI imports `package:material_ui/material_ui.dart` (Flutter's standalone Material
+package), never `package:flutter/material.dart`. The two are separate copies, and mixing
+them fails with errors like "`TextTheme` can't be assigned to `TextTheme?`";
+`google_fonts` 9 already uses `material_ui`. Localizations come from
+`GlobalMaterialLocalizations.delegates` of `material_ui`, not `flutter_localizations`.
+
 ## Generated protobuf bindings
 
 Unlike the backend (`build.rs` regenerates its Rust bindings from
