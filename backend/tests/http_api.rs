@@ -56,38 +56,38 @@ fn protobuf(uri: &str, session: &str, message: impl Message) -> Request<Body> {
         .unwrap()
 }
 
-/// Registers a fresh account with a verified email and returns (email, session token).
-async fn register(app: &Router, pool: &sqlx::PgPool) -> (String, String) {
-    let email = format!("{}@http.test", Uuid::new_v4());
-    let (status, body) = send(
+async fn post_json(app: &Router, uri: &str, body: Value) -> (StatusCode, Value) {
+    let (status, body) = send(app, json_request("POST", uri, None, body)).await;
+    (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+}
+
+/// Signs up through the three HTTP steps; returns (email, session token).
+async fn register(app: &Router) -> (String, String) {
+    let email = common::new_email("http");
+    let (status, started) = post_json(app, "/auth/register", json!({"email": email})).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let code = common::mailer().last_code_for(&email).unwrap();
+    let (status, setup) = post_json(
         app,
-        json_request(
-            "POST",
-            "/auth/register",
-            None,
-            json!({"email": email, "password": common::PASSWORD}),
-        ),
+        "/auth/register/email",
+        json!({
+            "registration_id": started["registration_id"],
+            "code": code,
+            "password": common::PASSWORD,
+        }),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let setup: Value = serde_json::from_slice(&body).unwrap();
-    let (status, body) = send(
+    let (status, registered) = post_json(
         app,
-        json_request(
-            "POST",
-            "/auth/register/confirm",
-            None,
-            json!({
-                "registration_id": setup["registration_id"],
-                "code": common::totp_code(setup["secret"].as_str().unwrap(), 0),
-            }),
-        ),
+        "/auth/register/confirm",
+        json!({
+            "registration_id": started["registration_id"],
+            "code": common::totp_code(setup["secret"].as_str().unwrap(), 0),
+        }),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
-    let registered: Value = serde_json::from_slice(&body).unwrap();
-    let user_id: Uuid = registered["user_id"].as_str().unwrap().parse().unwrap();
-    common::mark_email_verified(pool, user_id).await;
     (email, registered["token"].as_str().unwrap().to_string())
 }
 
@@ -136,8 +136,8 @@ async fn protected_routes_reject_missing_and_unknown_sessions() {
 async fn debug_views_are_hidden_from_regular_users_and_other_peoples_shops() {
     let (pool, _) = common::setup().await;
     let app = common::router(pool.clone());
-    let (alice_email, alice) = register(&app, &pool).await;
-    let (_, bob) = register(&app, &pool).await;
+    let (alice_email, alice) = register(&app).await;
+    let (_, bob) = register(&app).await;
     let shop = Uuid::new_v4().to_string();
     let push = PushCommandsRequest {
         commands: vec![envelope(
@@ -184,9 +184,9 @@ async fn debug_views_are_hidden_from_regular_users_and_other_peoples_shops() {
 
 #[tokio::test]
 async fn only_members_can_manage_members() {
-    let (app, pool) = app().await;
-    let (_, alice) = register(&app, &pool).await;
-    let (bob_email, bob) = register(&app, &pool).await;
+    let (app, _) = app().await;
+    let (_, alice) = register(&app).await;
+    let (bob_email, bob) = register(&app).await;
     let basket = create_basket(&app, &alice).await;
     let members = format!("/baskets/{basket}/members");
 
@@ -219,8 +219,8 @@ async fn only_members_can_manage_members() {
 
 #[tokio::test]
 async fn a_push_batch_reports_each_command_and_keeps_going_after_rejections() {
-    let (app, pool) = app().await;
-    let (_, session) = register(&app, &pool).await;
+    let (app, _) = app().await;
+    let (_, session) = register(&app).await;
     let basket_id = Uuid::new_v4().to_string();
     let accepted_id = Uuid::new_v4().to_string();
     let push = PushCommandsRequest {
@@ -306,11 +306,7 @@ async fn sign_in_attempts_are_rate_limited() {
     let (pool, _) = common::setup().await;
     let mut config = common::test_config();
     config.auth.requests_per_minute = 3;
-    let di = common::di_with(
-        pool,
-        config,
-        std::sync::Arc::new(common::RecordingMailer::default()),
-    );
+    let di = common::di_with(pool, config, common::mailer());
     let app = shopping::webserver::router(&di);
     let attempt = || {
         json_request(
@@ -327,27 +323,47 @@ async fn sign_in_attempts_are_rate_limited() {
     assert_eq!(send(&app, attempt()).await.0, StatusCode::TOO_MANY_REQUESTS);
 }
 
-#[tokio::test]
-async fn browsers_may_send_the_session_header() {
-    let (app, _) = app().await;
-    let preflight = Request::builder()
+fn preflight(origin: &str) -> Request<Body> {
+    Request::builder()
         .method("OPTIONS")
         .uri("/auth/me")
-        .header(header::ORIGIN, "http://localhost:8080")
+        .header(header::ORIGIN, origin)
         .header(header::ACCESS_CONTROL_REQUEST_METHOD, "GET")
         .header(header::ACCESS_CONTROL_REQUEST_HEADERS, "authorization")
         .body(Body::empty())
+        .unwrap()
+}
+
+#[tokio::test]
+async fn only_the_configured_web_app_may_call_from_a_browser() {
+    let (app, _) = app().await;
+
+    let own = app
+        .clone()
+        .oneshot(preflight("http://localhost:8080"))
+        .await
         .unwrap();
-
-    let response = app.oneshot(preflight).await.unwrap();
-
-    let allowed = response.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS]
+    let allowed_headers = own.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS]
         .to_str()
         .unwrap()
         .to_lowercase();
     assert!(
-        allowed
+        allowed_headers
             .split(',')
             .any(|name| name.trim() == "authorization")
+    );
+    assert_eq!(
+        own.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+        "http://localhost:8080"
+    );
+
+    let foreign = app
+        .oneshot(preflight("https://evil.example"))
+        .await
+        .unwrap();
+    assert!(
+        !foreign
+            .headers()
+            .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
     );
 }

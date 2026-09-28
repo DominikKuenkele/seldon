@@ -25,10 +25,8 @@ class AccountSheet extends StatefulWidget {
 
 class _AccountSheetState extends State<AccountSheet> {
   final AuthService _authService = AuthService();
-  final _emailCodeController = TextEditingController();
 
   List<DeviceSession>? _sessions;
-  late bool _emailVerified = widget.profile.emailVerified;
   String? _error;
   bool _busy = false;
 
@@ -36,12 +34,6 @@ class _AccountSheetState extends State<AccountSheet> {
   void initState() {
     super.initState();
     _loadSessions();
-  }
-
-  @override
-  void dispose() {
-    _emailCodeController.dispose();
-    super.dispose();
   }
 
   Future<void> _loadSessions() async {
@@ -70,13 +62,6 @@ class _AccountSheetState extends State<AccountSheet> {
   void _saved() {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(context.l10n.accountSaved)));
-  }
-
-  Future<void> _verifyEmail() async {
-    final verified = await _run(
-      () => _authService.verifyEmail(_emailCodeController.text.trim()),
-    );
-    if (verified && mounted) setState(() => _emailVerified = true);
   }
 
   Future<void> _changePassword() async {
@@ -258,7 +243,6 @@ class _AccountSheetState extends State<AccountSheet> {
             ),
             const SizedBox(height: 4),
             Text(profile.email ?? '', textAlign: TextAlign.center),
-            if (isDirect && !_emailVerified) _buildEmailVerification(),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.all(16),
@@ -322,49 +306,6 @@ class _AccountSheetState extends State<AccountSheet> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildEmailVerification() {
-    final l10n = context.l10n;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            l10n.accountEmailUnconfirmed,
-            style: const TextStyle(color: Colors.orange),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _emailCodeController,
-                  decoration: InputDecoration(
-                    hintText: l10n.authCode,
-                    border: const OutlineInputBorder(),
-                  ),
-                  autofillHints: const [AutofillHints.oneTimeCode],
-                ),
-              ),
-              TextButton(
-                onPressed: _busy ? null : _verifyEmail,
-                child: Text(l10n.authConfirm),
-              ),
-            ],
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: _busy
-                  ? null
-                  : () => _run(_authService.resendEmailVerification),
-              child: Text(l10n.authResendCode),
-            ),
-          ),
-        ],
       ),
     );
   }

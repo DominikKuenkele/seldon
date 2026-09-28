@@ -293,21 +293,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authRecoverySaved => 'I\'ve saved them';
 
   @override
-  String get authVerifyEmailTitle => 'Confirm your email';
+  String get authVerifyEmailTitle => 'Check your email';
 
   @override
   String authVerifyEmailHint(String email) {
-    return 'We sent a code to $email. Others can only share lists with you once it is confirmed.';
+    return 'We sent a code to $email. If you already have an account, that email tells you so instead.';
   }
-
-  @override
-  String get authResendCode => 'Send a new code';
-
-  @override
-  String get authCodeSent => 'New code sent';
-
-  @override
-  String get authLater => 'Later';
 
   @override
   String get errorEmailTaken => 'An account with this email already exists';
@@ -346,9 +337,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountCreate => 'Create account or sign in';
 
   @override
-  String get accountEmailUnconfirmed => 'Email not confirmed yet';
-
-  @override
   String get accountDevices => 'Signed-in devices';
 
   @override
@@ -376,4 +364,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountSaved => 'Saved';
+
+  @override
+  String get authSessionEnded =>
+      'You were signed out. Sign in again to sync your latest changes.';
+
+  @override
+  String get authDiscardAndContinueAsGuest =>
+      'Discard them and continue as guest';
+
+  @override
+  String get authForgotPassword => 'Forgot password?';
+
+  @override
+  String get authResetTitle => 'Reset password';
+
+  @override
+  String authResetHint(String email) {
+    return 'If $email has an account, we sent a code to it. You also need a code from your authenticator, or a recovery code.';
+  }
+
+  @override
+  String get authEmailCode => 'Code from the email';
+
+  @override
+  String get authSecondFactorCode => 'Authenticator or recovery code';
 }

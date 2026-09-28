@@ -43,12 +43,7 @@ async fn invalid_language_is_rejected_without_change() {
 async fn changing_the_language_notifies_the_users_devices() {
     let (pool, user_id) = setup().await;
     let notifier = std::sync::Arc::new(common::RecordingNotifier::default());
-    let auth = common::auth_handler_with(
-        &pool,
-        notifier.clone(),
-        std::sync::Arc::new(common::RecordingMailer::default()),
-        Vec::new(),
-    );
+    let auth = common::auth_handler_with(&pool, notifier.clone(), common::mailer(), Vec::new());
 
     auth.set_language(user_id, Some("de")).await.unwrap();
     let _ = auth.set_language(user_id, Some("german")).await;

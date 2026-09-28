@@ -3,11 +3,12 @@
 
 use std::sync::{Arc, Mutex};
 
-use shopping::domain::auth::{MailError, Mailer, OidcProvider};
+use shopping::domain::auth::{AuthenticatorSetup, MailError, Mailer, OidcProvider};
 use shopping::domain::notification::{ChangeNotifier, ChangeSubscription, UserEvent};
 use shopping::domain::{account, auth, command, debug, item, sharing};
 use shopping::entities::command::{Command, CommandOutcome};
 use shopping::entities::membership::SharedEntity;
+use shopping::entities::user::SessionUser;
 use shopping::infrastructure::notification::InProcessChangeNotifier;
 use shopping::infrastructure::postgres::{
     PgAuthRepository, PgCommandRepository, PgItemRepository, PgOrderingInsightsRepository,
@@ -138,7 +139,7 @@ pub async fn precedences(pool: &PgPool, user_id: Uuid, shop_id: Uuid) -> Vec<(Uu
 
 #[derive(Default)]
 pub struct RecordingMailer {
-    sent: Mutex<Vec<(String, String)>>,
+    sent: Mutex<Vec<(String, Option<String>)>>,
 }
 
 impl RecordingMailer {
@@ -148,25 +149,70 @@ impl RecordingMailer {
             .unwrap()
             .iter()
             .rev()
-            .find(|(to, _)| to == email)
-            .map(|(_, code)| code.clone())
+            .filter(|(to, _)| to == email)
+            .find_map(|(_, code)| code.clone())
+    }
+
+    pub fn codes_sent_to(&self, email: &str) -> usize {
+        self.sent
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(to, code)| to == email && code.is_some())
+            .count()
+    }
+
+    pub fn warned_about_existing_account(&self, email: &str) -> bool {
+        self.sent
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(to, code)| to == email && code.is_none())
+    }
+
+    fn record(&self, to: &str, code: Option<&str>) {
+        self.sent
+            .lock()
+            .unwrap()
+            .push((to.to_string(), code.map(str::to_string)));
     }
 }
 
 #[async_trait::async_trait]
 impl Mailer for RecordingMailer {
-    async fn send_verification_code(
+    async fn send_signup_code(
         &self,
         to: &str,
         code: &str,
         _language: Option<&str>,
     ) -> Result<(), MailError> {
-        self.sent
-            .lock()
-            .unwrap()
-            .push((to.to_string(), code.to_string()));
+        self.record(to, Some(code));
         Ok(())
     }
+
+    async fn send_account_exists(
+        &self,
+        to: &str,
+        _language: Option<&str>,
+    ) -> Result<(), MailError> {
+        self.record(to, None);
+        Ok(())
+    }
+
+    async fn send_password_reset_code(
+        &self,
+        to: &str,
+        code: &str,
+        _language: Option<&str>,
+    ) -> Result<(), MailError> {
+        self.record(to, Some(code));
+        Ok(())
+    }
+}
+
+pub fn mailer() -> Arc<RecordingMailer> {
+    static MAILER: std::sync::OnceLock<Arc<RecordingMailer>> = std::sync::OnceLock::new();
+    MAILER.get_or_init(Default::default).clone()
 }
 
 pub const TEST_REFRESH_TOKEN_KEY: [u8; 32] = [7; 32];
@@ -175,7 +221,7 @@ pub fn auth_handler(pool: &PgPool) -> auth::Handler {
     auth_handler_with(
         pool,
         Arc::new(InProcessChangeNotifier::new()),
-        Arc::new(RecordingMailer::default()),
+        mailer(),
         Vec::new(),
     )
 }
@@ -220,24 +266,33 @@ pub struct RegisteredUser {
     pub recovery_codes: Vec<String>,
 }
 
-pub async fn mark_email_verified(pool: &PgPool, user_id: Uuid) {
-    sqlx::query("UPDATE users SET email_verified = TRUE WHERE id = $1")
-        .bind(user_id)
-        .execute(pool)
-        .await
-        .unwrap();
-}
-
 pub const PASSWORD: &str = "correct horse battery";
 
-pub async fn register(auth: &auth::Handler, name: &str) -> RegisteredUser {
-    let email = format!("{name}-{}@example.test", Uuid::new_v4().simple());
-    let setup = auth
-        .register(&email, PASSWORD, "test device", None)
+pub fn new_email(name: &str) -> String {
+    format!("{name}-{}@example.test", Uuid::new_v4().simple())
+}
+
+/// Up to the authenticator setup, with the code from the shared test mailer.
+pub async fn start_sign_up(
+    auth: &auth::Handler,
+    email: &str,
+    guest: Option<SessionUser>,
+) -> AuthenticatorSetup {
+    let registration = auth
+        .start_registration(email, "test device", guest, None)
         .await
         .expect("registration must start");
+    let code = mailer().last_code_for(email).expect("a code must be sent");
+    auth.confirm_registration_email(registration, &code, PASSWORD)
+        .await
+        .expect("the emailed code must be accepted")
+}
+
+pub async fn register(auth: &auth::Handler, name: &str) -> RegisteredUser {
+    let email = new_email(name);
+    let setup = start_sign_up(auth, &email, None).await;
     let registered = auth
-        .confirm_registration(setup.id, &totp_code(&setup.secret, 0), None)
+        .confirm_registration(setup.id, &totp_code(&setup.secret, 0))
         .await
         .expect("registration must complete");
     RegisteredUser {
@@ -399,7 +454,10 @@ pub async fn shop_order(pool: &PgPool, shop_id: Uuid) -> Vec<(Uuid, i32)> {
 pub fn test_config() -> shopping::config::Config {
     use base64::Engine;
     shopping::config::Config {
-        application: shopping::config::Application { port: 0 },
+        application: shopping::config::Application {
+            port: 0,
+            web_origins: vec!["http://localhost:8080".to_string()],
+        },
         postgres: shopping::config::Postgres {
             database_url: String::new(),
             max_connections: 5,
@@ -427,7 +485,7 @@ pub fn test_config() -> shopping::config::Config {
 }
 
 pub fn di(pool: PgPool) -> shopping::di::DIContainer {
-    di_with(pool, test_config(), Arc::new(RecordingMailer::default()))
+    di_with(pool, test_config(), mailer())
 }
 
 pub fn di_with(

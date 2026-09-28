@@ -111,6 +111,10 @@ class _AuthCheckerState extends State<AuthChecker> {
   }
 
   Future<void> _checkAuth() async {
+    if (await _authService.needsSignInAgain()) {
+      if (mounted) Navigator.of(context).pushReplacementNamed('/auth');
+      return;
+    }
     await _authService.ensureSession();
     if (mounted) Navigator.of(context).pushReplacementNamed('/shopping');
   }

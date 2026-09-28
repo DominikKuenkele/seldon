@@ -28,9 +28,8 @@ struct Account {
     recovery_codes: Vec<String>,
 }
 
-async fn account(di: &DIContainer, pool: &sqlx::PgPool) -> Account {
+async fn account(di: &DIContainer) -> Account {
     let user = common::register(&di.auth_handler, "ws").await;
-    common::mark_email_verified(pool, user.user_id).await;
     Account {
         id: user.user_id,
         email: user.email,
@@ -88,11 +87,7 @@ async fn changes_to_a_shared_basket_poke_every_member_and_nobody_else() {
     let (pool, _) = common::setup().await;
     let di = common::di(pool.clone());
     let address = serve(&di).await;
-    let (alice, bob, carol) = (
-        account(&di, &pool).await,
-        account(&di, &pool).await,
-        account(&di, &pool).await,
-    );
+    let (alice, bob, carol) = (account(&di).await, account(&di).await, account(&di).await);
     let commands = &*di.command_sync_handler;
     let basket = Uuid::new_v4();
     common::create_basket(commands, alice.id, basket).await;
@@ -122,7 +117,7 @@ async fn a_language_change_reaches_only_that_users_devices() {
     let (pool, _) = common::setup().await;
     let di = common::di(pool.clone());
     let address = serve(&di).await;
-    let (alice, bob) = (account(&di, &pool).await, account(&di, &pool).await);
+    let (alice, bob) = (account(&di).await, account(&di).await);
     let mut alice_phone = ready(address, &alice.session).await;
     let challenge = di
         .auth_handler
@@ -159,7 +154,7 @@ async fn ending_a_session_ends_its_live_updates() {
     let (pool, _) = common::setup().await;
     let di = common::di(pool.clone());
     let address = serve(&di).await;
-    let alice = account(&di, &pool).await;
+    let alice = account(&di).await;
     let mut socket = ready(address, &alice.session).await;
     let session = di
         .auth_handler

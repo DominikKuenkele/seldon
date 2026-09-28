@@ -10,8 +10,8 @@ use crate::{
         notification::{ChangeNotifier, UserEvent},
     },
     entities::user::{
-        DeviceSession, EmailVerification, LoginChallenge, NewDirectAccount, OidcClaims,
-        OidcIdentity, OidcProviderInfo, PasswordLogin, PendingRegistration, SessionUser,
+        DeviceSession, LoginChallenge, NewDirectAccount, OidcClaims, OidcIdentity,
+        OidcProviderInfo, PasswordLogin, PasswordReset, PendingRegistration, SessionUser,
         TotpSecret, UserKind, UserProfile,
     },
 };
@@ -19,9 +19,11 @@ use crate::{
 mod credentials;
 mod direct;
 mod oidc;
+mod reset;
 
 pub use direct::{AuthenticatorSetup, Registered};
 pub use oidc::OidcLogin;
+pub use reset::PasswordResetCompletion;
 
 const SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 const PENDING_STEP_TTL: Duration = Duration::from_secs(10 * 60);
@@ -61,7 +63,6 @@ pub trait UserRepository: Send + Sync {
         email: Option<&str>,
         email_verified: bool,
     ) -> Result<(), StorageError>;
-    async fn mark_email_verified(&self, user_id: Uuid) -> Result<(), StorageError>;
     /// Together with its session, so cleanup never sees a guest without one.
     async fn create_guest(
         &self,
@@ -134,6 +135,12 @@ pub trait ChallengeRepository: Send + Sync {
         id: Uuid,
     ) -> Result<Option<PendingRegistration>, StorageError>;
     async fn count_registration_attempt(&self, id: Uuid) -> Result<(), StorageError>;
+    async fn confirm_registration_email(
+        &self,
+        id: Uuid,
+        password_hash: &str,
+        totp_secret: &[u8],
+    ) -> Result<(), StorageError>;
 
     async fn create_login_challenge(
         &self,
@@ -144,18 +151,14 @@ pub trait ChallengeRepository: Send + Sync {
     async fn count_login_attempt(&self, id: Uuid) -> Result<(), StorageError>;
     async fn delete_login_challenge(&self, id: Uuid) -> Result<(), StorageError>;
 
-    async fn set_email_verification(
+    async fn create_password_reset(
         &self,
-        user_id: Uuid,
-        code_hash: &str,
+        reset: &PasswordReset,
         ttl: Duration,
     ) -> Result<(), StorageError>;
-    async fn email_verification(
-        &self,
-        user_id: Uuid,
-    ) -> Result<Option<EmailVerification>, StorageError>;
-    async fn count_verification_attempt(&self, user_id: Uuid) -> Result<(), StorageError>;
-    async fn delete_email_verification(&self, user_id: Uuid) -> Result<(), StorageError>;
+    async fn password_reset(&self, id: Uuid) -> Result<Option<PasswordReset>, StorageError>;
+    async fn count_password_reset_attempt(&self, id: Uuid) -> Result<(), StorageError>;
+    async fn delete_password_reset(&self, id: Uuid) -> Result<(), StorageError>;
 
     async fn delete_expired(&self) -> Result<(), StorageError>;
 }
@@ -194,7 +197,14 @@ impl<T> AuthRepository for T where
 
 #[async_trait]
 pub trait Mailer: Send + Sync {
-    async fn send_verification_code(
+    async fn send_signup_code(
+        &self,
+        to: &str,
+        code: &str,
+        language: Option<&str>,
+    ) -> Result<(), MailError>;
+    async fn send_account_exists(&self, to: &str, language: Option<&str>) -> Result<(), MailError>;
+    async fn send_password_reset_code(
         &self,
         to: &str,
         code: &str,

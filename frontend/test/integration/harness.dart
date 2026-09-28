@@ -106,20 +106,35 @@ class Device {
   Future<void> startAsGuest() => auth.startGuest();
 
   Future<void> signUp(User newUser) async {
-    final setup = await auth.register(newUser.email, password);
+    final registration = await auth.startRegistration(newUser.email);
+    final setup = await auth.confirmRegistrationEmail(
+      registration,
+      await _emailedCode(newUser.email),
+      password,
+    );
     newUser._recoveryCodes.addAll(
       await auth.confirmRegistration(
         setup.registrationId,
         totpCode(setup.secret),
       ),
     );
-    await auth.verifyEmail(await _emailedCode(newUser.email));
     _belongsTo(newUser);
   }
 
   Future<void> signIn(User existing) async {
     final challenge = await auth.login(existing.email, password);
     await auth.confirmLogin(challenge, existing._nextRecoveryCode());
+    _belongsTo(existing);
+  }
+
+  Future<void> resetPassword(User existing, String newPassword) async {
+    final resetId = await auth.startPasswordReset(existing.email);
+    await auth.completePasswordReset(
+      resetId: resetId,
+      emailCode: await _emailedCode(existing.email),
+      secondFactor: existing._nextRecoveryCode(),
+      newPassword: newPassword,
+    );
     _belongsTo(existing);
   }
 

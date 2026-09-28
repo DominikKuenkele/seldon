@@ -5,12 +5,7 @@ use super::{
     credentials::{self, check_totp},
     normalize_email,
 };
-use crate::{
-    domain::notification::UserEvent,
-    entities::user::{
-        LoginChallenge, NewDirectAccount, PendingRegistration, SessionUser, UserKind,
-    },
-};
+use crate::entities::user::{LoginChallenge, NewDirectAccount, PendingRegistration, SessionUser};
 
 const MIN_PASSWORD_LENGTH: usize = 10;
 const MAX_PASSWORD_LENGTH: usize = 256;
@@ -27,37 +22,74 @@ pub struct Registered {
 }
 
 impl Handler {
-    pub async fn register(
+    pub async fn start_registration(
         &self,
         email: &str,
-        password: &str,
         device_name: &str,
         guest: Option<SessionUser>,
-    ) -> Result<AuthenticatorSetup, AuthError> {
+        device_language: Option<&str>,
+    ) -> Result<Uuid, AuthError> {
         let email = normalize_email(email);
         if !is_plausible_email(&email) {
             return Err(AuthError::InvalidEmail);
         }
-        check_password_rules(password)?;
-        if self.repository.direct_email_taken(&email).await? {
-            return Err(AuthError::EmailTaken);
-        }
+        let code = credentials::new_numeric_code();
         let registration = PendingRegistration {
             id: Uuid::new_v4(),
-            password_hash: credentials::hash_password(password).await?,
-            totp_secret: credentials::new_totp_secret(),
+            email_code_hash: credentials::hash_code(&code),
+            email_confirmed: false,
+            password_hash: None,
+            totp_secret: None,
             guest_user_id: guest.map(|guest| guest.user_id),
             device_name: device_name.to_string(),
             attempts: 0,
             email,
         };
         self.repository
-            .create_pending_registration(&registration, PENDING_STEP_TTL)
+            .create_pending_registration(&registration, EMAIL_CODE_TTL)
+            .await?;
+        let sent = if self
+            .repository
+            .direct_email_taken(&registration.email)
+            .await?
+        {
+            self.mailer
+                .send_account_exists(&registration.email, device_language)
+                .await
+        } else {
+            self.mailer
+                .send_signup_code(&registration.email, &code, device_language)
+                .await
+        };
+        if let Err(error) = sent {
+            tracing::error!("Sending the sign-up email failed: {error:?}");
+        }
+        Ok(registration.id)
+    }
+
+    pub async fn confirm_registration_email(
+        &self,
+        registration_id: Uuid,
+        code: &str,
+        password: &str,
+    ) -> Result<AuthenticatorSetup, AuthError> {
+        check_password_rules(password)?;
+        let registration = self.open_registration(registration_id).await?;
+        if registration.email_code_hash != credentials::hash_code(code.trim()) {
+            self.repository
+                .count_registration_attempt(registration_id)
+                .await?;
+            return Err(AuthError::InvalidCode);
+        }
+        let password_hash = credentials::hash_password(password).await?;
+        let secret = credentials::new_totp_secret();
+        self.repository
+            .confirm_registration_email(registration_id, &password_hash, &secret)
             .await?;
         Ok(AuthenticatorSetup {
-            id: registration.id,
-            secret: credentials::totp_secret_text(&registration.totp_secret),
-            otpauth_url: credentials::totp_url(&registration.totp_secret, &registration.email)?,
+            id: registration_id,
+            secret: credentials::totp_secret_text(&secret),
+            otpauth_url: credentials::totp_url(&secret, &registration.email)?,
         })
     }
 
@@ -65,15 +97,16 @@ impl Handler {
         &self,
         registration_id: Uuid,
         code: &str,
-        device_language: Option<&str>,
     ) -> Result<Registered, AuthError> {
-        let registration = self
-            .repository
-            .pending_registration(registration_id)
-            .await?
-            .filter(|registration| registration.attempts < MAX_CODE_ATTEMPTS)
-            .ok_or(AuthError::ExpiredStep)?;
-        let Some(step) = check_totp(&registration.totp_secret, code) else {
+        let registration = self.open_registration(registration_id).await?;
+        let (true, Some(password_hash), Some(totp_secret)) = (
+            registration.email_confirmed,
+            registration.password_hash,
+            registration.totp_secret,
+        ) else {
+            return Err(AuthError::ExpiredStep);
+        };
+        let Some(step) = check_totp(&totp_secret, code) else {
             self.repository
                 .count_registration_attempt(registration_id)
                 .await?;
@@ -88,8 +121,8 @@ impl Handler {
                 user_id,
                 replaces_guest: registration.guest_user_id.is_some(),
                 email: registration.email,
-                password_hash: registration.password_hash,
-                totp_secret: registration.totp_secret,
+                password_hash,
+                totp_secret,
                 totp_step: step,
                 recovery_code_hashes,
                 registration_id,
@@ -101,8 +134,6 @@ impl Handler {
         if registration.guest_user_id.is_some() {
             self.end_other_sessions(user_id, None).await?;
         }
-        self.send_email_verification(user_id, device_language)
-            .await?;
 
         Ok(Registered {
             session: self
@@ -110,6 +141,17 @@ impl Handler {
                 .await?,
             recovery_codes,
         })
+    }
+
+    async fn open_registration(
+        &self,
+        registration_id: Uuid,
+    ) -> Result<PendingRegistration, AuthError> {
+        self.repository
+            .pending_registration(registration_id)
+            .await?
+            .filter(|registration| registration.attempts < MAX_CODE_ATTEMPTS)
+            .ok_or(AuthError::ExpiredStep)
     }
 
     pub async fn login(
@@ -228,55 +270,6 @@ impl Handler {
         Ok(recovery_codes)
     }
 
-    pub async fn send_email_verification(
-        &self,
-        user_id: Uuid,
-        device_language: Option<&str>,
-    ) -> Result<(), AuthError> {
-        let profile = self
-            .repository
-            .profile(user_id)
-            .await?
-            .filter(|profile| profile.kind == UserKind::Direct && !profile.email_verified)
-            .ok_or(AuthError::NotAllowed)?;
-        let Some(email) = profile.email else {
-            return Err(AuthError::NotAllowed);
-        };
-        let code = credentials::new_numeric_code();
-        self.repository
-            .set_email_verification(user_id, &credentials::hash_code(&code), EMAIL_CODE_TTL)
-            .await?;
-        if let Err(error) = self
-            .mailer
-            .send_verification_code(
-                &email,
-                &code,
-                profile.language.as_deref().or(device_language),
-            )
-            .await
-        {
-            tracing::error!(%user_id, "Sending the verification email failed: {error:?}");
-        }
-        Ok(())
-    }
-
-    pub async fn verify_email(&self, user_id: Uuid, code: &str) -> Result<(), AuthError> {
-        let verification = self
-            .repository
-            .email_verification(user_id)
-            .await?
-            .filter(|verification| verification.attempts < MAX_CODE_ATTEMPTS)
-            .ok_or(AuthError::ExpiredStep)?;
-        if verification.code_hash != credentials::hash_code(code.trim()) {
-            self.repository.count_verification_attempt(user_id).await?;
-            return Err(AuthError::InvalidCode);
-        }
-        self.repository.mark_email_verified(user_id).await?;
-        self.repository.delete_email_verification(user_id).await?;
-        self.notifier.publish(user_id, UserEvent::ProfileChanged);
-        Ok(())
-    }
-
     async fn reauthenticate(
         &self,
         user_id: Uuid,
@@ -295,7 +288,11 @@ impl Handler {
         Ok(())
     }
 
-    async fn check_second_factor(&self, user_id: Uuid, code: &str) -> Result<bool, AuthError> {
+    pub(super) async fn check_second_factor(
+        &self,
+        user_id: Uuid,
+        code: &str,
+    ) -> Result<bool, AuthError> {
         let is_totp_code =
             code.trim().len() == 6 && code.trim().bytes().all(|b| b.is_ascii_digit());
         if is_totp_code {
@@ -332,7 +329,7 @@ fn new_recovery_codes() -> (Vec<String>, Vec<String>) {
     (codes, hashes)
 }
 
-fn check_password_rules(password: &str) -> Result<(), AuthError> {
+pub(super) fn check_password_rules(password: &str) -> Result<(), AuthError> {
     match password.chars().count() {
         length if length < MIN_PASSWORD_LENGTH => Err(AuthError::PasswordTooShort),
         length if length > MAX_PASSWORD_LENGTH => Err(AuthError::PasswordTooLong),
@@ -340,7 +337,7 @@ fn check_password_rules(password: &str) -> Result<(), AuthError> {
     }
 }
 
-fn is_plausible_email(email: &str) -> bool {
+pub(super) fn is_plausible_email(email: &str) -> bool {
     match email.split_once('@') {
         Some((local, domain)) => {
             !local.is_empty() && domain.contains('.') && !email.contains(char::is_whitespace)

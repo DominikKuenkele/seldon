@@ -617,32 +617,14 @@ abstract class AppLocalizations {
   /// No description provided for @authVerifyEmailTitle.
   ///
   /// In en, this message translates to:
-  /// **'Confirm your email'**
+  /// **'Check your email'**
   String get authVerifyEmailTitle;
 
   /// No description provided for @authVerifyEmailHint.
   ///
   /// In en, this message translates to:
-  /// **'We sent a code to {email}. Others can only share lists with you once it is confirmed.'**
+  /// **'We sent a code to {email}. If you already have an account, that email tells you so instead.'**
   String authVerifyEmailHint(String email);
-
-  /// No description provided for @authResendCode.
-  ///
-  /// In en, this message translates to:
-  /// **'Send a new code'**
-  String get authResendCode;
-
-  /// No description provided for @authCodeSent.
-  ///
-  /// In en, this message translates to:
-  /// **'New code sent'**
-  String get authCodeSent;
-
-  /// No description provided for @authLater.
-  ///
-  /// In en, this message translates to:
-  /// **'Later'**
-  String get authLater;
 
   /// No description provided for @errorEmailTaken.
   ///
@@ -716,12 +698,6 @@ abstract class AppLocalizations {
   /// **'Create account or sign in'**
   String get accountCreate;
 
-  /// No description provided for @accountEmailUnconfirmed.
-  ///
-  /// In en, this message translates to:
-  /// **'Email not confirmed yet'**
-  String get accountEmailUnconfirmed;
-
   /// No description provided for @accountDevices.
   ///
   /// In en, this message translates to:
@@ -775,6 +751,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saved'**
   String get accountSaved;
+
+  /// No description provided for @authSessionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'You were signed out. Sign in again to sync your latest changes.'**
+  String get authSessionEnded;
+
+  /// No description provided for @authDiscardAndContinueAsGuest.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard them and continue as guest'**
+  String get authDiscardAndContinueAsGuest;
+
+  /// No description provided for @authForgotPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot password?'**
+  String get authForgotPassword;
+
+  /// No description provided for @authResetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset password'**
+  String get authResetTitle;
+
+  /// No description provided for @authResetHint.
+  ///
+  /// In en, this message translates to:
+  /// **'If {email} has an account, we sent a code to it. You also need a code from your authenticator, or a recovery code.'**
+  String authResetHint(String email);
+
+  /// No description provided for @authEmailCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Code from the email'**
+  String get authEmailCode;
+
+  /// No description provided for @authSecondFactorCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Authenticator or recovery code'**
+  String get authSecondFactorCode;
 }
 
 class _AppLocalizationsDelegate

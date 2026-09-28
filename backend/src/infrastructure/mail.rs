@@ -46,15 +46,8 @@ fn error(error: impl std::fmt::Display) -> MailError {
     MailError(error.to_string())
 }
 
-#[async_trait]
-impl Mailer for SmtpMailer {
-    async fn send_verification_code(
-        &self,
-        to: &str,
-        code: &str,
-        language: Option<&str>,
-    ) -> Result<(), MailError> {
-        let (subject, body) = verification_text(code, language);
+impl SmtpMailer {
+    async fn send(&self, to: &str, (subject, body): (String, String)) -> Result<(), MailError> {
         let message = Message::builder()
             .from(self.from.clone())
             .to(to.parse().map_err(error)?)
@@ -67,21 +60,93 @@ impl Mailer for SmtpMailer {
     }
 }
 
-fn verification_text(code: &str, language: Option<&str>) -> (String, String) {
-    match language.and_then(|tag| tag.split('-').next()) {
-        Some("de") => (
+#[async_trait]
+impl Mailer for SmtpMailer {
+    async fn send_signup_code(
+        &self,
+        to: &str,
+        code: &str,
+        language: Option<&str>,
+    ) -> Result<(), MailError> {
+        self.send(to, signup_code_text(code, language)).await
+    }
+
+    async fn send_account_exists(&self, to: &str, language: Option<&str>) -> Result<(), MailError> {
+        self.send(to, account_exists_text(language)).await
+    }
+
+    async fn send_password_reset_code(
+        &self,
+        to: &str,
+        code: &str,
+        language: Option<&str>,
+    ) -> Result<(), MailError> {
+        self.send(to, password_reset_text(code, language)).await
+    }
+}
+
+fn is_german(language: Option<&str>) -> bool {
+    language.and_then(|tag| tag.split('-').next()) == Some("de")
+}
+
+fn signup_code_text(code: &str, language: Option<&str>) -> (String, String) {
+    if is_german(language) {
+        (
             format!("Dein Bestätigungscode: {code}"),
             format!(
-                "Gib diesen Code in der App ein, um deine E-Mail-Adresse zu bestätigen:\n\n\
+                "Gib diesen Code in der App ein, um dein Konto anzulegen:\n\n\
                  {code}\n\nDer Code ist 30 Minuten gültig."
             ),
-        ),
-        _ => (
+        )
+    } else {
+        (
             format!("Your confirmation code: {code}"),
             format!(
-                "Enter this code in the app to confirm your email address:\n\n\
+                "Enter this code in the app to create your account:\n\n\
                  {code}\n\nThe code is valid for 30 minutes."
             ),
-        ),
+        )
+    }
+}
+
+fn account_exists_text(language: Option<&str>) -> (String, String) {
+    if is_german(language) {
+        (
+            "Du hast bereits ein Konto".to_string(),
+            "Jemand wollte mit dieser E-Mail-Adresse ein neues Konto anlegen. Du hast bereits \
+             eins: melde dich stattdessen in der App an. Warst du das nicht, kannst du diese \
+             E-Mail ignorieren."
+                .to_string(),
+        )
+    } else {
+        (
+            "You already have an account".to_string(),
+            "Someone tried to create a new account with this email address. You already have \
+             one: sign in to the app instead. If this wasn't you, you can ignore this email."
+                .to_string(),
+        )
+    }
+}
+
+fn password_reset_text(code: &str, language: Option<&str>) -> (String, String) {
+    if is_german(language) {
+        (
+            format!("Code zum Zurücksetzen deines Passworts: {code}"),
+            format!(
+                "Gib diesen Code in der App ein, um dein Passwort zurückzusetzen:\n\n\
+                 {code}\n\nDu brauchst außerdem deinen Authenticator oder einen \
+                 Wiederherstellungscode. Der Code ist 30 Minuten gültig. Warst du das nicht, \
+                 kannst du diese E-Mail ignorieren."
+            ),
+        )
+    } else {
+        (
+            format!("Your password reset code: {code}"),
+            format!(
+                "Enter this code in the app to reset your password:\n\n\
+                 {code}\n\nYou'll also need your authenticator or a recovery code. The \
+                 code is valid for 30 minutes. If this wasn't you, you can ignore this email."
+            ),
+        )
     }
 }

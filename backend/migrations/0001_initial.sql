@@ -68,22 +68,27 @@ CREATE TABLE login_challenges (
     expires_at TIMESTAMPTZ NOT NULL
 );
 
-CREATE TABLE email_verifications (
-    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    code_hash TEXT NOT NULL,
+-- Accounts only exist once email and authenticator are confirmed, so an abandoned
+-- sign-up never blocks an address. A taken address gets a row too, whose code is
+-- never sent, so the answers can't tell the two apart.
+CREATE TABLE pending_registrations (
+    id UUID PRIMARY KEY,
+    email TEXT NOT NULL,
+    email_code_hash TEXT NOT NULL,
+    email_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
+    password_hash TEXT,
+    totp_secret BYTEA,
+    guest_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    device_name TEXT NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
     expires_at TIMESTAMPTZ NOT NULL
 );
 
--- Accounts only exist once their authenticator is confirmed, so an abandoned sign-up
--- never blocks an email address.
-CREATE TABLE pending_registrations (
+-- `user_id` is NULL for an unknown address, so both answer alike.
+CREATE TABLE password_resets (
     id UUID PRIMARY KEY,
-    email TEXT NOT NULL,
-    password_hash TEXT NOT NULL,
-    totp_secret BYTEA NOT NULL,
-    guest_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    device_name TEXT NOT NULL,
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    email_code_hash TEXT NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
     expires_at TIMESTAMPTZ NOT NULL
 );

@@ -11,7 +11,9 @@ use uuid::Uuid;
 
 use crate::{
     api::middleware::auth::{AuthState, guest_session},
-    domain::auth::{AuthError, AuthenticatorSetup, Handler, OidcLogin, Session},
+    domain::auth::{
+        AuthError, AuthenticatorSetup, Handler, OidcLogin, PasswordResetCompletion, Session,
+    },
     entities::user::{DeviceSession, OidcProviderInfo, UserKind, UserProfile},
 };
 
@@ -24,15 +26,46 @@ pub struct GuestRequest {
 #[derive(Debug, Deserialize)]
 pub struct RegisterRequest {
     pub email: String,
-    pub password: String,
     #[serde(default)]
     pub device_name: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ConfirmRegistrationEmailRequest {
+    pub registration_id: Uuid,
+    pub code: String,
+    pub password: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RegistrationStartedResponse {
+    pub registration_id: Uuid,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct ConfirmRegistrationRequest {
     pub registration_id: Uuid,
     pub code: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct StartPasswordResetRequest {
+    pub email: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CompletePasswordResetRequest {
+    pub reset_id: Uuid,
+    pub email_code: String,
+    pub second_factor: String,
+    pub new_password: String,
+    #[serde(default)]
+    pub device_name: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PasswordResetStartedResponse {
+    pub reset_id: Uuid,
 }
 
 #[derive(Debug, Deserialize)]
@@ -289,28 +322,34 @@ pub async fn register(
     Json(request): Json<RegisterRequest>,
 ) -> Response {
     let guest = guest_session(&handler, &headers).await;
-    let setup = handler
-        .register(
+    let started = handler
+        .start_registration(
             &request.email,
-            &request.password,
             &request.device_name,
             guest,
+            device_language(&headers),
         )
+        .await
+        .map(|registration_id| RegistrationStartedResponse { registration_id });
+    respond(StatusCode::ACCEPTED, started)
+}
+
+pub async fn confirm_registration_email(
+    State(handler): State<Arc<Handler>>,
+    Json(request): Json<ConfirmRegistrationEmailRequest>,
+) -> Response {
+    let setup = handler
+        .confirm_registration_email(request.registration_id, &request.code, &request.password)
         .await;
     respond(StatusCode::OK, setup.map(AuthenticatorSetupResponse::from))
 }
 
 pub async fn confirm_registration(
     State(handler): State<Arc<Handler>>,
-    headers: HeaderMap,
     Json(request): Json<ConfirmRegistrationRequest>,
 ) -> Response {
     let registered = handler
-        .confirm_registration(
-            request.registration_id,
-            &request.code,
-            device_language(&headers),
-        )
+        .confirm_registration(request.registration_id, &request.code)
         .await
         .map(|registered| RegisteredResponse {
             token: registered.session.token,
@@ -345,6 +384,35 @@ pub async fn confirm_login(
     let session = handler
         .complete_login(request.challenge_id, &request.code)
         .await;
+    respond(StatusCode::OK, session.map(SessionResponse::from))
+}
+
+pub async fn start_password_reset(
+    State(handler): State<Arc<Handler>>,
+    headers: HeaderMap,
+    Json(request): Json<StartPasswordResetRequest>,
+) -> Response {
+    let started = handler
+        .start_password_reset(&request.email, device_language(&headers))
+        .await
+        .map(|reset_id| PasswordResetStartedResponse { reset_id });
+    respond(StatusCode::ACCEPTED, started)
+}
+
+pub async fn complete_password_reset(
+    State(handler): State<Arc<Handler>>,
+    headers: HeaderMap,
+    Json(request): Json<CompletePasswordResetRequest>,
+) -> Response {
+    let guest = guest_session(&handler, &headers).await;
+    let completion = PasswordResetCompletion {
+        reset_id: request.reset_id,
+        email_code: &request.email_code,
+        second_factor: &request.second_factor,
+        new_password: &request.new_password,
+        device_name: &request.device_name,
+    };
+    let session = handler.complete_password_reset(completion, guest).await;
     respond(StatusCode::OK, session.map(SessionResponse::from))
 }
 
@@ -473,24 +541,4 @@ pub async fn confirm_authenticator_replacement(
         .await
         .map(|recovery_codes| RecoveryCodesResponse { recovery_codes });
     respond(StatusCode::OK, codes)
-}
-
-pub async fn resend_email_verification(
-    State(handler): State<Arc<Handler>>,
-    Extension(auth): Extension<AuthState>,
-    headers: HeaderMap,
-) -> Response {
-    no_content(
-        handler
-            .send_email_verification(auth.user_id, device_language(&headers))
-            .await,
-    )
-}
-
-pub async fn verify_email(
-    State(handler): State<Arc<Handler>>,
-    Extension(auth): Extension<AuthState>,
-    Json(request): Json<CodeRequest>,
-) -> Response {
-    no_content(handler.verify_email(auth.user_id, &request.code).await)
 }

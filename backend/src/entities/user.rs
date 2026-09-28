@@ -49,8 +49,10 @@ pub struct TotpSecret {
 pub struct PendingRegistration {
     pub id: Uuid,
     pub email: String,
-    pub password_hash: String,
-    pub totp_secret: Vec<u8>,
+    pub email_code_hash: String,
+    pub email_confirmed: bool,
+    pub password_hash: Option<String>,
+    pub totp_secret: Option<Vec<u8>>,
     pub guest_user_id: Option<Uuid>,
     pub device_name: String,
     pub attempts: i32,
@@ -69,17 +71,19 @@ pub struct NewDirectAccount {
 }
 
 #[derive(Debug, Clone)]
+pub struct PasswordReset {
+    pub id: Uuid,
+    pub user_id: Option<Uuid>,
+    pub email_code_hash: String,
+    pub attempts: i32,
+}
+
+#[derive(Debug, Clone)]
 pub struct LoginChallenge {
     pub id: Uuid,
     pub user_id: Uuid,
     pub guest_user_id: Option<Uuid>,
     pub device_name: String,
-    pub attempts: i32,
-}
-
-#[derive(Debug, Clone)]
-pub struct EmailVerification {
-    pub code_hash: String,
     pub attempts: i32,
 }
 

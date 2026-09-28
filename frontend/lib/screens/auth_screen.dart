@@ -11,9 +11,10 @@ import '../services/oidc_login.dart';
 enum _Step {
   credentials,
   secondFactor,
+  emailCode,
+  passwordReset,
   authenticatorSetup,
   recoveryCodes,
-  verifyEmail,
 }
 
 class AuthScreen extends StatefulWidget {
@@ -29,12 +30,17 @@ class _AuthScreenState extends State<AuthScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _codeController = TextEditingController();
+  final _secondFactorController = TextEditingController();
+  final _newPasswordController = TextEditingController();
 
   _Step _step = _Step.credentials;
   bool _isLogin = true;
   bool _isLoading = false;
+  bool _sessionEnded = false;
   String? _errorMessage;
   String? _challengeId;
+  String? _registrationId;
+  String? _resetId;
   AuthenticatorSetup? _setup;
   List<String> _recoveryCodes = [];
   List<OidcProviderInfo> _providers = [];
@@ -46,8 +52,15 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _load() async {
+    final sessionEnded = await _authService.needsSignInAgain();
+    final email = (await _authService.cachedProfile()).email;
     final providers = await _authService.oidcProviders();
-    if (mounted) setState(() => _providers = providers);
+    if (!mounted) return;
+    setState(() {
+      _sessionEnded = sessionEnded;
+      if (sessionEnded && email != null) _emailController.text = email;
+      _providers = providers;
+    });
   }
 
   @override
@@ -55,6 +68,8 @@ class _AuthScreenState extends State<AuthScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _codeController.dispose();
+    _secondFactorController.dispose();
+    _newPasswordController.dispose();
     super.dispose();
   }
 
@@ -83,6 +98,8 @@ class _AuthScreenState extends State<AuthScreen> {
   void _restart() {
     _step = _Step.credentials;
     _challengeId = null;
+    _registrationId = null;
+    _resetId = null;
     _setup = null;
     _codeController.clear();
   }
@@ -108,8 +125,8 @@ class _AuthScreenState extends State<AuthScreen> {
         _challengeId = await _authService.login(email, password);
         _goTo(_Step.secondFactor);
       } else {
-        _setup = await _authService.register(email, password);
-        _goTo(_Step.authenticatorSetup);
+        _registrationId = await _authService.startRegistration(email);
+        _goTo(_Step.emailCode);
       }
     });
   }
@@ -128,17 +145,52 @@ class _AuthScreenState extends State<AuthScreen> {
   });
 
   Future<void> _submitEmailCode() => _run(() async {
-    await _authService.verifyEmail(_codeController.text.trim());
-    _finish();
+    _setup = await _authService.confirmRegistrationEmail(
+      _registrationId!,
+      _codeController.text.trim(),
+      _passwordController.text,
+    );
+    _goTo(_Step.authenticatorSetup);
   });
 
-  Future<void> _resendEmailCode() => _run(() async {
-    await _authService.resendEmailVerification();
-    if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(context.l10n.authCodeSent)));
+  Future<void> _startPasswordReset() async {
+    final email = _emailController.text.trim();
+    if (!email.contains('@')) {
+      setState(() => _errorMessage = context.l10n.authInvalidEmail);
+      return;
     }
-  });
+    await _run(() async {
+      _resetId = await _authService.startPasswordReset(email);
+      _secondFactorController.clear();
+      _newPasswordController.clear();
+      _goTo(_Step.passwordReset);
+    });
+  }
+
+  Future<void> _submitPasswordReset() async {
+    if (_newPasswordController.text.length < minPasswordLength) {
+      setState(
+        () => _errorMessage = context.l10n.authPasswordTooShort(
+          minPasswordLength,
+        ),
+      );
+      return;
+    }
+    await _run(() async {
+      await _authService.completePasswordReset(
+        resetId: _resetId!,
+        emailCode: _codeController.text.trim(),
+        secondFactor: _secondFactorController.text.trim(),
+        newPassword: _newPasswordController.text,
+      );
+      _finish();
+    });
+  }
+
+  Future<void> _discardAndContinueAsGuest() async {
+    await _authService.discardSignedOutAccount();
+    if (mounted) Navigator.of(context).pushReplacementNamed('/');
+  }
 
   Future<void> _signInWith(OidcProviderInfo provider) => _run(() async {
     await signInWithOidc(provider, auth: _authService);
@@ -148,13 +200,13 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: _step == _Step.credentials,
+      canPop: _step == _Step.credentials && !_sessionEnded,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _step != _Step.recoveryCodes) setState(_restart);
       },
       child: Scaffold(
         backgroundColor: Colors.white,
-        appBar: _step == _Step.credentials
+        appBar: _step == _Step.credentials && !_sessionEnded
             ? AppBar(backgroundColor: Colors.white, elevation: 0)
             : null,
         body: SafeArea(
@@ -183,24 +235,50 @@ class _AuthScreenState extends State<AuthScreen> {
       hint: context.l10n.authSecondFactorHint,
       onSubmit: _submitSecondFactor,
     ),
-    _Step.authenticatorSetup => _buildAuthenticatorSetup(),
-    _Step.recoveryCodes => _buildRecoveryCodes(),
-    _Step.verifyEmail => _buildCodeStep(
+    _Step.emailCode => _buildCodeStep(
       title: context.l10n.authVerifyEmailTitle,
       hint: context.l10n.authVerifyEmailHint(_emailController.text.trim()),
       onSubmit: _submitEmailCode,
-      extra: [
-        TextButton(
-          onPressed: _isLoading ? null : _resendEmailCode,
-          child: Text(context.l10n.authResendCode, style: _secondaryStyle),
-        ),
-        TextButton(
-          onPressed: _finish,
-          child: Text(context.l10n.authLater, style: _secondaryStyle),
-        ),
-      ],
     ),
+    _Step.passwordReset => _buildPasswordReset(),
+    _Step.authenticatorSetup => _buildAuthenticatorSetup(),
+    _Step.recoveryCodes => _buildRecoveryCodes(),
   };
+
+  List<Widget> _buildPasswordReset() {
+    final l10n = context.l10n;
+    return [
+      _title(l10n.authResetTitle),
+      const SizedBox(height: 12),
+      Text(
+        l10n.authResetHint(_emailController.text.trim()),
+        style: _secondaryStyle,
+        textAlign: TextAlign.center,
+      ),
+      const SizedBox(height: 24),
+      TextField(
+        controller: _codeController,
+        autofocus: true,
+        decoration: _inputDecoration(l10n.authEmailCode),
+        autofillHints: const [AutofillHints.oneTimeCode],
+      ),
+      const SizedBox(height: 16),
+      TextField(
+        controller: _secondFactorController,
+        decoration: _inputDecoration(l10n.authSecondFactorCode),
+      ),
+      const SizedBox(height: 16),
+      TextField(
+        controller: _newPasswordController,
+        obscureText: true,
+        decoration: _inputDecoration(l10n.accountNewPassword),
+        autofillHints: const [AutofillHints.newPassword],
+        onSubmitted: (_) => _submitPasswordReset(),
+      ),
+      const SizedBox(height: 24),
+      _primaryButton(l10n.authConfirm, _submitPasswordReset),
+    ];
+  }
 
   List<Widget> _buildCredentials() {
     final l10n = context.l10n;
@@ -222,6 +300,14 @@ class _AuthScreenState extends State<AuthScreen> {
         textAlign: TextAlign.center,
       ),
       const SizedBox(height: 40),
+      if (_sessionEnded) ...[
+        Text(
+          l10n.authSessionEnded,
+          textAlign: TextAlign.center,
+          style: _secondaryStyle,
+        ),
+        const SizedBox(height: 24),
+      ],
       for (final provider in _providers) ...[
         _secondaryButton(
           l10n.authSignInWith(provider.displayName),
@@ -274,22 +360,39 @@ class _AuthScreenState extends State<AuthScreen> {
           ],
         ),
       ),
-      const SizedBox(height: 24),
+      if (_isLogin)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: _isLoading ? null : _startPasswordReset,
+            child: Text(l10n.authForgotPassword, style: _secondaryStyle),
+          ),
+        ),
+      const SizedBox(height: 16),
       _primaryButton(
         _isLogin ? l10n.authLogin : l10n.authRegister,
         _submitCredentials,
       ),
       const SizedBox(height: 8),
-      TextButton(
-        onPressed: () => setState(() {
-          _isLogin = !_isLogin;
-          _errorMessage = null;
-        }),
-        child: Text(
-          _isLogin ? l10n.authSwitchToRegister : l10n.authSwitchToLogin,
-          style: _secondaryStyle,
+      if (_sessionEnded)
+        TextButton(
+          onPressed: _isLoading ? null : _discardAndContinueAsGuest,
+          child: Text(
+            l10n.authDiscardAndContinueAsGuest,
+            style: GoogleFonts.prata(color: Colors.red[700], fontSize: 14),
+          ),
+        )
+      else
+        TextButton(
+          onPressed: () => setState(() {
+            _isLogin = !_isLogin;
+            _errorMessage = null;
+          }),
+          child: Text(
+            _isLogin ? l10n.authSwitchToRegister : l10n.authSwitchToLogin,
+            style: _secondaryStyle,
+          ),
         ),
-      ),
     ];
   }
 
@@ -348,10 +451,7 @@ class _AuthScreenState extends State<AuthScreen> {
         },
       ),
       const SizedBox(height: 16),
-      _primaryButton(
-        l10n.authRecoverySaved,
-        () async => _goTo(_Step.verifyEmail),
-      ),
+      _primaryButton(l10n.authRecoverySaved, () async => _finish()),
     ];
   }
 

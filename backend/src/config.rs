@@ -9,6 +9,9 @@ pub struct Postgres {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Application {
     pub port: u16,
+    /// Only browsers need it: the mobile apps don't do CORS.
+    #[serde(default)]
+    pub web_origins: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

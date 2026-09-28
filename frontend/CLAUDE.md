@@ -98,21 +98,27 @@ coalescing absorbs the echo of this device's own changes.
 "Accounts and sessions" in `backend/CLAUDE.md`) and keeps the session token in the
 `KeyValueStore`; every request sends it as `Authorization: Bearer`.
 
-- **`AuthScreen`** is a small step flow: credentials → second factor (login), or
-  authenticator setup with a QR code → recovery codes → email code (sign-up). It also offers
-  each OIDC provider and "continue without account". A guest reaches it again from the
-  settings to sign up or in.
+- **Everyone starts as a guest:** without a session, `AuthService.ensureSession` (at start
+  and on every sync) creates one, and the app opens the shopping screen. `AuthScreen` is
+  only reached from the settings ("Create account or sign in") or after a rejected session.
+  Its steps: credentials → second factor (login), or credentials → emailed code →
+  authenticator QR → recovery codes (sign-up), or "Forgot password?" → emailed code +
+  authenticator/recovery code + new password. It also offers each OIDC provider.
 - **OIDC:** `signInWithOidc` (`lib/services/oidc_login.dart`) runs the provider's page with
   PKCE via `flutter_web_auth_2`, checks `state`, and hands the code to the backend. Redirects:
   `shopping://auth` on Android (`CallbackActivity` in the manifest), `<origin>/auth.html` on
   web (`web/auth.html` posts the result back).
-- **Switching accounts:** after a sign-in to a different user, local data is wiped, except
-  when a guest merged into the account: then only the replica and cursor are reset
+- **Switching accounts:** signing in as a different user wipes local data, except when a
+  guest merged into the account: then only the replica and cursor are reset
   (`DatabaseService.resetReplica`) and the outbox is kept, since its commands now belong to
   the account.
-- **Settings:** `AccountSheet` shows email confirmation, signed-in devices (sign out
-  others), and for direct accounts password and authenticator changes. Signing out as a
-  guest warns that the lists are lost.
+- **Rejected session (L7):** for an account, `invalidateSession` only drops the token.
+  Lists and unsynced changes stay, syncing pauses (no silent guest), and `AuthScreen` asks
+  the same person to sign in again, which then pushes the queued changes. "Discard and
+  continue as guest" wipes them. A rejected guest just starts over as a new guest.
+- **Settings:** guests only see "Create account or sign in". Accounts get `AccountSheet`:
+  signed-in devices (sign out others), password and authenticator changes for direct
+  accounts, and logout.
 
 ## Sharing
 

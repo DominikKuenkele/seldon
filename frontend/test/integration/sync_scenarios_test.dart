@@ -397,17 +397,44 @@ void main() {
       expect(await tablet.itemsOf(basket), ['Milk', 'Bread']);
     });
 
-    test('a rejected session signs the device out', () async {
-      final (_, phone) = await registered('expired');
+    test('a password reset elsewhere signs this device out without losing its changes', () async {
+      final (user, phone) = await registered('reset');
       final basket = await phone.createBasket('Weekly');
+      await phone.settle();
+      final laptop = await Device.installed();
+      _devices.add(laptop);
+
+      await laptop.resetPassword(user, 'a brand new passphrase');
       await phone.addItem(basket, 'Milk');
-      final signedOut = phone.sync.authenticationFailureStream.first;
+      await phone.sync.sync(force: true);
 
-      phone.network.failNext('/sync', ServerAnswers(401));
-      expect(await phone.sync.sync(force: true), isFalse);
-
-      await signedOut.timeout(const Duration(seconds: 1));
-      expect(await phone.auth.sessionToken(), isNull);
+      expect(await phone.auth.needsSignInAgain(), isTrue);
+      expect(await phone.pendingCommands(), 1);
     });
+
+    test(
+      'changes survive a rejected session and sync after signing in again',
+      () async {
+        final (user, phone) = await registered('expired');
+        final tablet = await secondDevice(user);
+        final basket = await phone.createBasket('Weekly');
+        await phone.settle();
+        await phone.addItem(basket, 'Milk');
+
+        phone.network.failNext('/sync', ServerAnswers(401));
+        expect(await phone.sync.sync(force: true), isFalse);
+        expect(await phone.auth.needsSignInAgain(), isTrue);
+        expect(await phone.pendingCommands(), 1);
+        expect(
+          await phone.sync.sync(force: true),
+          isFalse,
+          reason: 'no silent guest while the account waits for its owner',
+        );
+
+        await phone.signIn(user);
+        await settleAll([phone, tablet]);
+        expect(await tablet.itemsOf(basket), ['Milk']);
+      },
+    );
   });
 }

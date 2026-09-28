@@ -17,8 +17,8 @@ use crate::{
         error::StorageError,
     },
     entities::user::{
-        DeviceSession, EmailVerification, LoginChallenge, NewDirectAccount, OidcIdentity,
-        PasswordLogin, PendingRegistration, SessionUser, TotpSecret, UserKind, UserProfile,
+        DeviceSession, LoginChallenge, NewDirectAccount, OidcIdentity, PasswordLogin,
+        PasswordReset, PendingRegistration, SessionUser, TotpSecret, UserKind, UserProfile,
     },
     infrastructure::postgres::enums::UserKindColumn,
 };
@@ -121,13 +121,13 @@ impl UserRepository for PgAuthRepository {
         let mut transaction = self.pool.begin().await?;
         let user = if account.replaces_guest {
             sqlx::query(
-                "UPDATE users SET kind = 'direct', email = $2, email_verified = FALSE \
+                "UPDATE users SET kind = 'direct', email = $2, email_verified = TRUE \
                  WHERE id = $1 AND kind = 'anonymous'",
             )
         } else {
             sqlx::query(
-                "INSERT INTO users (id, kind, email) VALUES ($1, 'direct', $2) \
-                 ON CONFLICT DO NOTHING",
+                "INSERT INTO users (id, kind, email, email_verified) \
+                 VALUES ($1, 'direct', $2, TRUE) ON CONFLICT DO NOTHING",
             )
         }
         .bind(account.user_id)
@@ -222,14 +222,6 @@ impl UserRepository for PgAuthRepository {
             .bind(user_id)
             .bind(email)
             .bind(email_verified)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
-    async fn mark_email_verified(&self, user_id: Uuid) -> Result<(), StorageError> {
-        sqlx::query("UPDATE users SET email_verified = TRUE WHERE id = $1")
-            .bind(user_id)
             .execute(&self.pool)
             .await?;
         Ok(())
@@ -499,7 +491,16 @@ impl SessionRepository for PgAuthRepository {
     }
 }
 
-type PendingRegistrationRow = (Uuid, String, String, Vec<u8>, Option<Uuid>, String, i32);
+type PendingRegistrationRow = (
+    String,
+    String,
+    bool,
+    Option<String>,
+    Option<Vec<u8>>,
+    Option<Uuid>,
+    String,
+    i32,
+);
 
 #[async_trait]
 impl ChallengeRepository for PgAuthRepository {
@@ -510,13 +511,12 @@ impl ChallengeRepository for PgAuthRepository {
     ) -> Result<(), StorageError> {
         sqlx::query(
             "INSERT INTO pending_registrations \
-             (id, email, password_hash, totp_secret, guest_user_id, device_name, expires_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, NOW() + make_interval(secs => $7))",
+             (id, email, email_code_hash, guest_user_id, device_name, expires_at) \
+             VALUES ($1, $2, $3, $4, $5, NOW() + make_interval(secs => $6))",
         )
         .bind(registration.id)
         .bind(&registration.email)
-        .bind(&registration.password_hash)
-        .bind(&registration.totp_secret)
+        .bind(&registration.email_code_hash)
         .bind(registration.guest_user_id)
         .bind(&registration.device_name)
         .bind(seconds(ttl))
@@ -530,25 +530,53 @@ impl ChallengeRepository for PgAuthRepository {
         id: Uuid,
     ) -> Result<Option<PendingRegistration>, StorageError> {
         let row: Option<PendingRegistrationRow> = sqlx::query_as(
-            "SELECT id, email, password_hash, totp_secret, guest_user_id, device_name, attempts \
+            "SELECT email, email_code_hash, email_confirmed, password_hash, totp_secret, \
+             guest_user_id, device_name, attempts \
              FROM pending_registrations WHERE id = $1 AND expires_at > NOW()",
         )
         .bind(id)
         .fetch_optional(&self.pool)
         .await?;
         Ok(row.map(
-            |(id, email, password_hash, totp_secret, guest_user_id, device_name, attempts)| {
-                PendingRegistration {
-                    id,
-                    email,
-                    password_hash,
-                    totp_secret,
-                    guest_user_id,
-                    device_name,
-                    attempts,
-                }
+            |(
+                email,
+                email_code_hash,
+                email_confirmed,
+                password_hash,
+                totp_secret,
+                guest_user_id,
+                device_name,
+                attempts,
+            )| PendingRegistration {
+                id,
+                email,
+                email_code_hash,
+                email_confirmed,
+                password_hash,
+                totp_secret,
+                guest_user_id,
+                device_name,
+                attempts,
             },
         ))
+    }
+
+    async fn confirm_registration_email(
+        &self,
+        id: Uuid,
+        password_hash: &str,
+        totp_secret: &[u8],
+    ) -> Result<(), StorageError> {
+        sqlx::query(
+            "UPDATE pending_registrations \
+             SET email_confirmed = TRUE, password_hash = $2, totp_secret = $3 WHERE id = $1",
+        )
+        .bind(id)
+        .bind(password_hash)
+        .bind(totp_secret)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     async fn count_registration_attempt(&self, id: Uuid) -> Result<(), StorageError> {
@@ -613,56 +641,53 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
-    async fn set_email_verification(
+    async fn create_password_reset(
         &self,
-        user_id: Uuid,
-        code_hash: &str,
+        reset: &PasswordReset,
         ttl: Duration,
     ) -> Result<(), StorageError> {
         sqlx::query(
-            "INSERT INTO email_verifications (user_id, code_hash, expires_at) \
-             VALUES ($1, $2, NOW() + make_interval(secs => $3)) \
-             ON CONFLICT (user_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, \
-             expires_at = EXCLUDED.expires_at, \
-             attempts = CASE WHEN email_verifications.expires_at <= NOW() THEN 0 \
-             ELSE email_verifications.attempts END",
+            "INSERT INTO password_resets (id, user_id, email_code_hash, expires_at) \
+             VALUES ($1, $2, $3, NOW() + make_interval(secs => $4))",
         )
-        .bind(user_id)
-        .bind(code_hash)
+        .bind(reset.id)
+        .bind(reset.user_id)
+        .bind(&reset.email_code_hash)
         .bind(seconds(ttl))
         .execute(&self.pool)
         .await?;
         Ok(())
     }
 
-    async fn email_verification(
-        &self,
-        user_id: Uuid,
-    ) -> Result<Option<EmailVerification>, StorageError> {
-        let row: Option<(String, i32)> = sqlx::query_as(
-            "SELECT code_hash, attempts FROM email_verifications \
-             WHERE user_id = $1 AND expires_at > NOW()",
+    async fn password_reset(&self, id: Uuid) -> Result<Option<PasswordReset>, StorageError> {
+        let row: Option<(Option<Uuid>, String, i32)> = sqlx::query_as(
+            "SELECT user_id, email_code_hash, attempts FROM password_resets \
+             WHERE id = $1 AND expires_at > NOW()",
         )
-        .bind(user_id)
+        .bind(id)
         .fetch_optional(&self.pool)
         .await?;
-        Ok(row.map(|(code_hash, attempts)| EmailVerification {
-            code_hash,
-            attempts,
-        }))
+        Ok(
+            row.map(|(user_id, email_code_hash, attempts)| PasswordReset {
+                id,
+                user_id,
+                email_code_hash,
+                attempts,
+            }),
+        )
     }
 
-    async fn count_verification_attempt(&self, user_id: Uuid) -> Result<(), StorageError> {
-        sqlx::query("UPDATE email_verifications SET attempts = attempts + 1 WHERE user_id = $1")
-            .bind(user_id)
+    async fn count_password_reset_attempt(&self, id: Uuid) -> Result<(), StorageError> {
+        sqlx::query("UPDATE password_resets SET attempts = attempts + 1 WHERE id = $1")
+            .bind(id)
             .execute(&self.pool)
             .await?;
         Ok(())
     }
 
-    async fn delete_email_verification(&self, user_id: Uuid) -> Result<(), StorageError> {
-        sqlx::query("DELETE FROM email_verifications WHERE user_id = $1")
-            .bind(user_id)
+    async fn delete_password_reset(&self, id: Uuid) -> Result<(), StorageError> {
+        sqlx::query("DELETE FROM password_resets WHERE id = $1")
+            .bind(id)
             .execute(&self.pool)
             .await?;
         Ok(())
@@ -672,7 +697,7 @@ impl ChallengeRepository for PgAuthRepository {
         for table in [
             "pending_registrations",
             "login_challenges",
-            "email_verifications",
+            "password_resets",
         ] {
             sqlx::query(&format!("DELETE FROM {table} WHERE expires_at <= NOW()"))
                 .execute(&self.pool)

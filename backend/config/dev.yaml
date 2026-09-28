@@ -1,6 +1,8 @@
 # Development configuration for shopping backend
 application:
   port: 3000
+  web_origins:
+    - "http://localhost:8080"
 
 postgres:
   database_url: "postgres://shopping:shopping@localhost:5433/shopping"

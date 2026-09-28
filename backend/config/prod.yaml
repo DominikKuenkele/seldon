@@ -1,5 +1,7 @@
 application:
   port: 3000
+  web_origins:
+    - "https://CHANGE_ME"
 
 postgres:
   database_url: "postgres://shopping:shopping@postgres:5432/shopping"

@@ -294,21 +294,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get authRecoverySaved => 'Gespeichert';
 
   @override
-  String get authVerifyEmailTitle => 'E-Mail bestätigen';
+  String get authVerifyEmailTitle => 'Prüfe dein Postfach';
 
   @override
   String authVerifyEmailHint(String email) {
-    return 'Wir haben einen Code an $email geschickt. Andere können erst Listen mit dir teilen, wenn sie bestätigt ist.';
+    return 'Wir haben einen Code an $email geschickt. Hast du schon ein Konto, steht das stattdessen in der E-Mail.';
   }
-
-  @override
-  String get authResendCode => 'Neuen Code senden';
-
-  @override
-  String get authCodeSent => 'Neuer Code gesendet';
-
-  @override
-  String get authLater => 'Später';
 
   @override
   String get errorEmailTaken =>
@@ -349,9 +340,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get accountCreate => 'Konto erstellen oder anmelden';
 
   @override
-  String get accountEmailUnconfirmed => 'E-Mail noch nicht bestätigt';
-
-  @override
   String get accountDevices => 'Angemeldete Geräte';
 
   @override
@@ -379,4 +367,30 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get accountSaved => 'Gespeichert';
+
+  @override
+  String get authSessionEnded =>
+      'Du wurdest abgemeldet. Melde dich erneut an, um deine letzten Änderungen zu synchronisieren.';
+
+  @override
+  String get authDiscardAndContinueAsGuest =>
+      'Verwerfen und als Gast fortfahren';
+
+  @override
+  String get authForgotPassword => 'Passwort vergessen?';
+
+  @override
+  String get authResetTitle => 'Passwort zurücksetzen';
+
+  @override
+  String authResetHint(String email) {
+    return 'Hat $email ein Konto, haben wir einen Code dorthin geschickt. Außerdem brauchst du einen Code aus deinem Authenticator oder einen Wiederherstellungscode.';
+  }
+
+  @override
+  String get authEmailCode => 'Code aus der E-Mail';
+
+  @override
+  String get authSecondFactorCode =>
+      'Authenticator- oder Wiederherstellungscode';
 }

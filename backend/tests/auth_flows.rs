@@ -4,11 +4,14 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use common::{
-    PASSWORD, RecordingMailer, auth_handler, auth_handler_with, command_handler, create_basket,
-    register, setup, sharing_handler, totp_code,
+    PASSWORD, auth_handler, auth_handler_with, command_handler, create_basket, mailer, new_email,
+    register, setup, sharing_handler, start_sign_up, totp_code,
 };
 use shopping::{
-    domain::auth::{AuthError, OidcError, OidcLogin, OidcProvider, OidcTokens, RefreshedTokens},
+    domain::auth::{
+        AuthError, OidcError, OidcLogin, OidcProvider, OidcTokens, PasswordResetCompletion,
+        RefreshedTokens,
+    },
     entities::{
         membership::SharedEntity,
         user::{OidcClaims, OidcProviderInfo, UserKind},
@@ -38,58 +41,68 @@ async fn user_exists(pool: &PgPool, user_id: Uuid) -> bool {
 async fn an_account_only_exists_once_its_authenticator_is_confirmed() {
     let (pool, _) = setup().await;
     let auth = auth_handler(&pool);
-    let email = format!("{}@example.test", Uuid::new_v4());
+    let email = new_email("abandon");
 
-    let abandoned = auth
-        .register(&email, PASSWORD, "phone", None)
-        .await
-        .unwrap();
+    let abandoned = start_sign_up(&auth, &email, None).await;
     assert!(matches!(
-        auth.confirm_registration(abandoned.id, "000000", None)
-            .await,
+        auth.confirm_registration(abandoned.id, "000000").await,
         Err(AuthError::InvalidCode)
     ));
-    let retried = auth
-        .register(&email, PASSWORD, "phone", None)
-        .await
-        .unwrap();
+    let retried = start_sign_up(&auth, &email, None).await;
     let registered = auth
-        .confirm_registration(retried.id, &totp_code(&retried.secret, 0), None)
+        .confirm_registration(retried.id, &totp_code(&retried.secret, 0))
         .await
         .unwrap();
 
     assert!(user_exists(&pool, registered.session.user_id).await);
     assert!(matches!(
-        auth.register(&email, PASSWORD, "phone", None).await,
-        Err(AuthError::EmailTaken)
-    ));
-    assert!(matches!(
-        auth.confirm_registration(abandoned.id, &totp_code(&abandoned.secret, 0), None)
+        auth.confirm_registration(abandoned.id, &totp_code(&abandoned.secret, 0))
             .await,
         Err(AuthError::EmailTaken)
     ));
 }
 
 #[tokio::test]
-async fn guessing_the_confirmation_code_is_cut_off_after_a_few_tries() {
+async fn signing_up_with_a_taken_email_reveals_nothing() {
     let (pool, _) = setup().await;
     let auth = auth_handler(&pool);
-    let setup = auth
-        .register(
-            &format!("{}@example.test", Uuid::new_v4()),
-            PASSWORD,
-            "phone",
-            None,
-        )
+    let existing = register(&auth, "taken").await;
+    let codes_before = mailer().codes_sent_to(&existing.email);
+
+    let registration = auth
+        .start_registration(&existing.email, "phone", None, None)
+        .await;
+
+    assert!(registration.is_ok(), "answers like any other sign-up");
+    assert!(mailer().warned_about_existing_account(&existing.email));
+    assert_eq!(mailer().codes_sent_to(&existing.email), codes_before);
+    let old_code = mailer().last_code_for(&existing.email).unwrap();
+    assert!(matches!(
+        auth.confirm_registration_email(registration.unwrap(), &old_code, PASSWORD)
+            .await,
+        Err(AuthError::InvalidCode)
+    ));
+}
+
+#[tokio::test]
+async fn guessing_a_sign_up_code_is_cut_off_after_a_few_tries() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let email = new_email("guess");
+    let registration = auth
+        .start_registration(&email, "phone", None, None)
         .await
         .unwrap();
 
     for _ in 0..5 {
-        let _ = auth.confirm_registration(setup.id, "000000", None).await;
+        let _ = auth
+            .confirm_registration_email(registration, "000000", PASSWORD)
+            .await;
     }
 
+    let code = mailer().last_code_for(&email).unwrap();
     assert!(matches!(
-        auth.confirm_registration(setup.id, &totp_code(&setup.secret, 0), None)
+        auth.confirm_registration_email(registration, &code, PASSWORD)
             .await,
         Err(AuthError::ExpiredStep)
     ));
@@ -285,38 +298,18 @@ async fn a_new_authenticator_replaces_the_old_one_only_once_confirmed() {
 }
 
 #[tokio::test]
-async fn only_a_verified_email_can_be_shared_with() {
+async fn a_new_account_can_be_shared_with_right_away() {
     let (pool, owner) = setup().await;
-    let mailer = Arc::new(RecordingMailer::default());
-    let auth = auth_handler_with(
-        &pool,
-        Arc::new(InProcessChangeNotifier::new()),
-        mailer.clone(),
-        Vec::new(),
-    );
     let commands = command_handler(&pool);
-    let sharing = sharing_handler(&pool);
     let basket = Uuid::new_v4();
     create_basket(&commands, owner, basket).await;
-    let friend = register(&auth, "friend").await;
+    let friend = register(&auth_handler(&pool), "friend").await;
 
-    assert!(
-        sharing
-            .add(owner, SharedEntity::Basket(basket), &friend.email)
-            .await
-            .is_err()
-    );
-    assert!(matches!(
-        auth.verify_email(friend.user_id, "000000").await,
-        Err(AuthError::InvalidCode)
-    ));
-    let code = mailer.last_code_for(&friend.email).unwrap();
-    auth.verify_email(friend.user_id, &code).await.unwrap();
-
-    sharing
+    sharing_handler(&pool)
         .add(owner, SharedEntity::Basket(basket), &friend.email)
         .await
         .unwrap();
+
     assert_eq!(visible_baskets(&pool, friend.user_id).await, vec![basket]);
 }
 
@@ -331,13 +324,9 @@ async fn a_guest_signing_up_keeps_their_data() {
     let guest_session = auth.verify_session(&guest.token).await.unwrap().unwrap();
     assert_eq!(guest_session.kind, UserKind::Anonymous);
 
-    let email = format!("{}@example.test", Uuid::new_v4());
-    let setup = auth
-        .register(&email, PASSWORD, "phone", Some(guest_session))
-        .await
-        .unwrap();
+    let setup = start_sign_up(&auth, &new_email("guest"), Some(guest_session)).await;
     let registered = auth
-        .confirm_registration(setup.id, &totp_code(&setup.secret, 0), None)
+        .confirm_registration(setup.id, &totp_code(&setup.secret, 0))
         .await
         .unwrap();
 
@@ -510,7 +499,7 @@ fn oidc_handler(pool: &PgPool, provider: Arc<FakeProvider>) -> shopping::domain:
     auth_handler_with(
         pool,
         Arc::new(InProcessChangeNotifier::new()),
-        Arc::new(RecordingMailer::default()),
+        mailer(),
         vec![provider],
     )
 }
@@ -579,42 +568,6 @@ async fn a_user_removed_from_the_identity_provider_is_signed_out_by_the_daily_ch
 }
 
 #[tokio::test]
-async fn resending_the_email_code_does_not_grant_new_guesses() {
-    let (pool, _) = setup().await;
-    let mailer = Arc::new(RecordingMailer::default());
-    let auth = auth_handler_with(
-        &pool,
-        Arc::new(InProcessChangeNotifier::new()),
-        mailer.clone(),
-        Vec::new(),
-    );
-    let user = register(&auth, "guesser").await;
-    for _ in 0..5 {
-        let _ = auth.verify_email(user.user_id, "000000").await;
-    }
-
-    auth.send_email_verification(user.user_id, None)
-        .await
-        .unwrap();
-    let code = mailer.last_code_for(&user.email).unwrap();
-    assert!(matches!(
-        auth.verify_email(user.user_id, &code).await,
-        Err(AuthError::ExpiredStep)
-    ));
-
-    sqlx::query("UPDATE email_verifications SET expires_at = NOW() WHERE user_id = $1")
-        .bind(user.user_id)
-        .execute(&pool)
-        .await
-        .unwrap();
-    auth.send_email_verification(user.user_id, None)
-        .await
-        .unwrap();
-    let code = mailer.last_code_for(&user.email).unwrap();
-    auth.verify_email(user.user_id, &code).await.unwrap();
-}
-
-#[tokio::test]
 async fn a_sign_up_failing_halfway_leaves_no_account_behind() {
     let (pool, _) = setup().await;
     let auth = auth_handler(&pool);
@@ -637,13 +590,10 @@ async fn a_sign_up_failing_halfway_leaves_no_account_behind() {
     .await
     .unwrap();
     let email = format!("broken-{}@example.test", Uuid::new_v4());
-    let setup = auth
-        .register(&email, PASSWORD, "phone", None)
-        .await
-        .unwrap();
+    let setup = start_sign_up(&auth, &email, None).await;
 
     let confirmed = auth
-        .confirm_registration(setup.id, &totp_code(&setup.secret, 0), None)
+        .confirm_registration(setup.id, &totp_code(&setup.secret, 0))
         .await;
 
     assert!(matches!(confirmed, Err(AuthError::Storage(_))));
@@ -653,8 +603,99 @@ async fn a_sign_up_failing_halfway_leaves_no_account_behind() {
         .await
         .unwrap();
     assert_eq!(leftovers, 0);
+    auth.start_registration(&email, "phone", None, None)
+        .await
+        .unwrap();
     assert!(
-        auth.register(&email, PASSWORD, "phone", None).await.is_ok(),
+        !mailer().warned_about_existing_account(&email),
         "the email stays free"
     );
+}
+
+fn reset<'a>(
+    reset_id: Uuid,
+    email_code: &'a str,
+    second_factor: &'a str,
+) -> PasswordResetCompletion<'a> {
+    PasswordResetCompletion {
+        reset_id,
+        email_code,
+        second_factor,
+        new_password: "a brand new passphrase",
+        device_name: "phone",
+    }
+}
+
+#[tokio::test]
+async fn a_password_reset_needs_the_emailed_code_and_a_second_factor() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let user = register(&auth, "forgetful").await;
+    let reset_id = auth.start_password_reset(&user.email, None).await.unwrap();
+    let email_code = mailer().last_code_for(&user.email).unwrap();
+
+    assert!(matches!(
+        auth.complete_password_reset(reset(reset_id, &email_code, "123456"), None)
+            .await,
+        Err(AuthError::InvalidCode)
+    ));
+    assert!(matches!(
+        auth.complete_password_reset(reset(reset_id, "000000", &user.recovery_codes[0]), None)
+            .await,
+        Err(AuthError::InvalidCode)
+    ));
+    let session = auth
+        .complete_password_reset(reset(reset_id, &email_code, &user.recovery_codes[0]), None)
+        .await
+        .unwrap();
+
+    assert_eq!(session.user_id, user.user_id);
+    assert!(auth.verify_session(&user.token).await.unwrap().is_none());
+    assert!(matches!(
+        auth.login(&user.email, PASSWORD, "laptop", None).await,
+        Err(AuthError::InvalidCredentials)
+    ));
+    assert!(
+        auth.login(&user.email, "a brand new passphrase", "laptop", None)
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn a_reset_for_an_unknown_email_looks_the_same_but_sends_nothing() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let email = new_email("nobody");
+
+    let reset_id = auth.start_password_reset(&email, None).await;
+
+    assert!(reset_id.is_ok());
+    assert_eq!(mailer().codes_sent_to(&email), 0);
+    assert!(matches!(
+        auth.complete_password_reset(reset(reset_id.unwrap(), "000000", "123456"), None)
+            .await,
+        Err(AuthError::InvalidCode)
+    ));
+}
+
+#[tokio::test]
+async fn guessing_reset_codes_is_cut_off_after_a_few_tries() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let user = register(&auth, "reset-guess").await;
+    let reset_id = auth.start_password_reset(&user.email, None).await.unwrap();
+
+    for _ in 0..5 {
+        let _ = auth
+            .complete_password_reset(reset(reset_id, "000000", "123456"), None)
+            .await;
+    }
+
+    let email_code = mailer().last_code_for(&user.email).unwrap();
+    assert!(matches!(
+        auth.complete_password_reset(reset(reset_id, &email_code, &user.recovery_codes[0]), None)
+            .await,
+        Err(AuthError::ExpiredStep)
+    ));
 }

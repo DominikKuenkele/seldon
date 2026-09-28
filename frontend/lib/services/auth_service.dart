@@ -78,12 +78,25 @@ class AuthService {
     await _signedIn(body, mergedGuest: false);
   }
 
-  Future<AuthenticatorSetup> register(String email, String password) async {
+  /// Answers the same for taken emails; the email itself tells the owner.
+  Future<String> startRegistration(String email) async {
     final body = await _post('/auth/register', {
       'email': email,
-      'password': password,
       'device_name': deviceName(),
     }, asGuest: true);
+    return body['registration_id'] as String;
+  }
+
+  Future<AuthenticatorSetup> confirmRegistrationEmail(
+    String registrationId,
+    String code,
+    String password,
+  ) async {
+    final body = await _post('/auth/register/email', {
+      'registration_id': registrationId,
+      'code': code,
+      'password': password,
+    });
     return AuthenticatorSetup.fromJson(body);
   }
 
@@ -116,6 +129,29 @@ class AuthService {
       'challenge_id': challengeId,
       'code': code,
     });
+    await _signedIn(body, mergedGuest: wasGuest);
+  }
+
+  /// Answers the same for unknown emails.
+  Future<String> startPasswordReset(String email) async {
+    final body = await _post('/auth/password-reset', {'email': email});
+    return body['reset_id'] as String;
+  }
+
+  Future<void> completePasswordReset({
+    required String resetId,
+    required String emailCode,
+    required String secondFactor,
+    required String newPassword,
+  }) async {
+    final wasGuest = await _isGuest();
+    final body = await _post('/auth/password-reset/confirm', {
+      'reset_id': resetId,
+      'email_code': emailCode,
+      'second_factor': secondFactor,
+      'new_password': newPassword,
+      'device_name': deviceName(),
+    }, asGuest: true);
     await _signedIn(body, mergedGuest: wasGuest);
   }
 
@@ -180,12 +216,6 @@ class AuthService {
     );
   }
 
-  Future<void> resendEmailVerification() =>
-      _post('/auth/me/email/verification', {}, authenticated: true);
-
-  Future<void> verifyEmail(String code) =>
-      _post('/auth/me/email/verify', {'code': code}, authenticated: true);
-
   Future<void> changePassword({
     required String currentPassword,
     required String code,
@@ -221,6 +251,7 @@ class AuthService {
   Future<String?> ensureSession() async {
     final token = await sessionToken();
     if (token != null) return token;
+    if (await needsSignInAgain()) return null;
     try {
       await startGuest();
     } on AuthException {
@@ -243,7 +274,18 @@ class AuthService {
   }
 
   /// Only when the server rejects the session; network failures must keep it.
-  Future<void> invalidateSession() => _clearAccountState();
+  /// An account keeps its unsynced changes for its owner; a guest can't return.
+  Future<void> invalidateSession() async {
+    if ((await cachedProfile()).isGuest) return _clearAccountState();
+    await _storage.delete(_tokenKey);
+  }
+
+  Future<bool> needsSignInAgain() async =>
+      !await isLoggedIn() &&
+      await currentUserId() != null &&
+      !(await cachedProfile()).isGuest;
+
+  Future<void> discardSignedOutAccount() => _clearAccountState();
 
   /// Cached so the account, debug toggle and language still apply offline.
   Future<Profile> fetchProfile() async {

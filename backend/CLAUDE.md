@@ -93,19 +93,33 @@ Code: `domain/auth/` (flows), `domain/account.rs` (guest merge and cleanup),
   - `anonymous`: a guest. `POST /auth/guest` creates the user and its session in one
     transaction. Guests can't share (`403 login_required`).
   - `direct`: email + password + **mandatory** TOTP (`password_credentials`,
-    `totp_credentials`, `recovery_codes`). The email is unique among direct users only.
+    `totp_credentials`, `recovery_codes`). The email is unique among direct users only and
+    always verified, since sign-up proves it.
   - `oidc`: a login at a configured provider (`auth.oidc_providers`), keyed by
     `oidc_identities (issuer, subject)`. Same email as a direct user still means a
     different user.
-- **Direct sign-up** is two steps so an abandoned one never blocks an email:
-  `POST /auth/register` stores a `pending_registrations` row and returns the authenticator
-  secret + `otpauth://` URL. `POST /auth/register/confirm` with a valid code creates the user
-  and returns a session plus 10 recovery codes (shown once). It also emails a 6-digit
-  confirmation code (`POST /auth/me/email/verify`, resend via `…/verification`).
+- **Direct sign-up** is three steps, and the account only exists after the last one, so an
+  abandoned sign-up never blocks an email:
+  1. `POST /auth/register {email}` always answers `202 {registration_id}`. A new address
+     gets a 6-digit code; an address that already has an account gets an "account exists"
+     email instead, and its registration waits for a code nobody receives. So only the
+     owner learns whether an account exists (L1).
+  2. `POST /auth/register/email {registration_id, code, password}` returns the
+     authenticator secret + `otpauth://` URL.
+  3. `POST /auth/register/confirm {registration_id, code}` with a TOTP code creates the
+     user, **already email-verified**, in one transaction with its credentials, and returns a
+     session plus 10 recovery codes (shown once).
 - **Direct login** is always two steps: `POST /auth/login` (password) returns a
   `challenge_id`, and `POST /auth/login/confirm` takes a TOTP or recovery code. A TOTP
   time step and each recovery code work once. Unknown emails still spend a password hash,
   so timing doesn't reveal accounts. Five wrong codes end a pending step.
+- **Password reset** needs the emailed code **and** a second factor, so a taken-over
+  mailbox alone can't take over the account. `POST /auth/password-reset {email}` always
+  answers `202 {reset_id}`; only an existing direct account gets a code (`password_resets`,
+  `user_id` NULL otherwise). `POST /auth/password-reset/confirm {reset_id, email_code,
+  second_factor, new_password}` sets the password, ends every session and signs this
+  device in. Five wrong tries end the reset. Losing both the authenticator and the
+  recovery codes needs an admin.
 - **OIDC** (the app is a public client with PKCE, like citadel): the device runs the
   provider's login page, then sends the code + verifier to `POST /auth/oidc/session`. The
   backend redeems it, verifies the ID token against the provider's JWKS (issuer,
@@ -132,9 +146,12 @@ Code: `domain/auth/` (flows), `domain/account.rs` (guest merge and cleanup),
 - **Rate limiting:** per client IP on the unauthenticated auth endpoints and the resend,
   `auth.requests_per_minute`. `X-Forwarded-For` only counts from a loopback or private
   peer, i.e. a reverse proxy.
-- **Emails** are the one place the backend builds user-facing text
-  (`infrastructure/mail.rs`, en/de), in the account's language or else the device's
-  `Accept-Language`.
+- **Emails** (sign-up code, "account exists", reset code) are the one place the backend builds
+  user-facing text (`infrastructure/mail.rs`, en/de), in the device's `Accept-Language`.
+- **CORS:** only `application.web_origins` may call from a browser, with the
+  `Authorization`, `Content-Type` and `Accept-Language` headers (a wildcard never covers
+  `Authorization`). Dev allows the Flutter dev server on `localhost:8080`; the mobile apps
+  don't need CORS.
 - **Local dev:** `docker compose up` also starts Mailpit (SMTP :1025, inbox at
   http://localhost:8025). `task be:auth:up` starts a dev Authentik on :9000 (admin
   `akadmin`/`akadmin`), provisioned by `authentik/blueprints/shopping.yaml` with the public
@@ -180,8 +197,8 @@ query checks it.
   - `POST …/members` with `{email}`
   - `DELETE …/members/{user_id}`
 
-  People are added by email, and only **verified** emails match: direct users after
-  confirming theirs, OIDC users whose provider vouches for it. If several users match
+  People are added by email, and only **verified** emails match: every direct user (sign-up
+  proves the address), and OIDC users whose provider vouches for it. If several users match
   (one person with a direct and an OIDC login), all of them become members. An unknown
   or unverified email answers `404 {"error":"user_not_found"}`, which does confirm to an
   authenticated member whether an email is registered.

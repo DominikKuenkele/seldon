@@ -58,7 +58,7 @@ change or influence another user's data.
 
 ## Low
 
-- [ ] **L1: Account enumeration.** *Partly fixed with the login rework: login spends a decoy hash for unknown emails and answers the same. Sign-up still answers `409 email_taken`.* Register answers `409` "User already exists"
+- [x] **L1: Account enumeration.** *Fixed with the login rework: login spends a decoy hash for unknown emails and answers the same, and sign-up answers the same for taken emails, telling only the address's owner by email.* Register answers `409` "User already exists"
   (`api/auth.rs:81`). Login returns early for an unknown email (`domain/auth.rs:96`) but
   runs bcrypt otherwise (`:97`), about 250 ms apart.
   - **Fix:** verify against a dummy hash for unknown emails. Decide the register UX in the
@@ -89,7 +89,7 @@ change or influence another user's data.
 - [ ] **L6: The app defaults to HTTP.** `frontend/lib/constants/app_constants.dart:5` is
   `http://…`; the HTTPS production URL is only a comment. The WS/WSS choice follows it.
   - **Fix:** a per-build URL via `--dart-define`, with HTTPS for release builds.
-- [ ] **L7: Session model** *Partly fixed with the login rework: 90-day sliding sessions, hashed tokens, per-device revocation. A `401` still wipes the unsynced outbox.* Fixed 24h expiry with no sliding
+- [x] **L7: Session model** *Fixed with the login rework: 90-day sliding sessions, hashed tokens, per-device revocation, and a `401` keeps unsynced changes until the owner signs in again or discards them.* Fixed 24h expiry with no sliding
   renewal. A `401` wipes local data including the unsynced outbox
   (`sync_service.dart:644` → `auth_service.dart:106/138`).
 - [ ] **L8: Web session storage.** `flutter_secure_storage_web` keeps the encryption key in

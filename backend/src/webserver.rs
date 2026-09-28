@@ -1,10 +1,14 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
+use axum::http::{
+    HeaderValue, Method,
+    header::{ACCEPT_LANGUAGE, AUTHORIZATION, CONTENT_TYPE},
+};
 use axum::{
     Router, middleware,
     routing::{delete, get, post, put},
 };
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::trace::{DefaultMakeSpan, DefaultOnRequest, DefaultOnResponse, TraceLayer};
 use tracing::Level;
 
@@ -53,9 +57,18 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
     let public_auth_router = Router::new()
         .route("/guest", post(api::auth::start_guest))
         .route("/register", post(api::auth::register))
+        .route(
+            "/register/email",
+            post(api::auth::confirm_registration_email),
+        )
         .route("/register/confirm", post(api::auth::confirm_registration))
         .route("/login", post(api::auth::login))
         .route("/login/confirm", post(api::auth::confirm_login))
+        .route("/password-reset", post(api::auth::start_password_reset))
+        .route(
+            "/password-reset/confirm",
+            post(api::auth::complete_password_reset),
+        )
         .route("/oidc/session", post(api::auth::oidc_session))
         .route_layer(middleware::from_fn_with_state(
             rate_limiter.clone(),
@@ -81,14 +94,6 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
         .route(
             "/me/authenticator/confirm",
             post(api::auth::confirm_authenticator_replacement),
-        )
-        .route("/me/email/verify", post(api::auth::verify_email))
-        .route(
-            "/me/email/verification",
-            post(api::auth::resend_email_verification).route_layer(middleware::from_fn_with_state(
-                rate_limiter,
-                crate::api::middleware::rate_limit::rate_limit,
-            )),
         )
         .route_layer(middleware::from_fn(
             crate::api::middleware::logging::log_body,
@@ -164,8 +169,7 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
         ))
         .with_state(di_container.sharing_handler.clone());
 
-    // TODO: fix
-    let cors = CorsLayer::very_permissive();
+    let cors = cors(&di_container.config.application.web_origins);
 
     Router::new()
         .nest("/auth", public_auth_router.merge(me_router))
@@ -180,4 +184,21 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
                 .on_response(DefaultOnResponse::new().level(Level::DEBUG)),
         )
         .layer(cors)
+}
+
+fn cors(web_origins: &[String]) -> CorsLayer {
+    let origins: Vec<HeaderValue> = web_origins
+        .iter()
+        .filter_map(|origin| match origin.parse() {
+            Ok(origin) => Some(origin),
+            Err(_) => {
+                tracing::error!(origin, "Ignoring invalid web origin");
+                None
+            }
+        })
+        .collect();
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::list(origins))
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
+        .allow_headers([AUTHORIZATION, CONTENT_TYPE, ACCEPT_LANGUAGE])
 }
