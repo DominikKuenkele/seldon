@@ -230,6 +230,9 @@ query checks it.
   - `GET /{baskets|shops}/{id}/members`
   - `POST …/members` with `{email}`
   - `DELETE …/members/{user_id}`
+  - `GET /sharing/contacts`: everyone who shares a live basket or shop with you and can
+    be shared with (verified email), for one-tap suggestions. It reveals no one you
+    couldn't already see in a member list.
 
   People are added by email, and only **verified** emails match: every direct user (sign-up
   proves the address), and OIDC users whose provider vouches for it. If several users match

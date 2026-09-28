@@ -191,6 +191,7 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
         .with_state(di_container.debug_handler.clone());
 
     let sharing_router = Router::new()
+        .route("/sharing/contacts", get(api::sharing::contacts))
         .route(
             "/baskets/{id}/members",
             get(api::sharing::list_basket_members).post(api::sharing::add_basket_member),

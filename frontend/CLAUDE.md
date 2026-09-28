@@ -147,6 +147,8 @@ online-only through `ApiService.listMembers`/`addMember`/`removeMember`, from th
 - Entities shared with you arrive through normal pulls; leaving, or being removed,
   arrives as a delete.
 - Your own user id for the "(you)" label comes from `/auth/me`, cached by `AuthService`.
+- People you already share something with (`ApiService.contacts`) appear as chips
+  under the member list, filtered as you type; one tap shares with them.
 - Guests can't share; the server answers `login_required`.
 
 ## Localization

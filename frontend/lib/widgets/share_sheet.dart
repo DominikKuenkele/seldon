@@ -30,6 +30,7 @@ class _ShareSheetState extends State<ShareSheet> {
   final TextEditingController _emailController = TextEditingController();
 
   List<Member>? _members;
+  List<Member> _contacts = [];
   String? _currentUserId;
   String? _error;
   bool _busy = false;
@@ -37,6 +38,7 @@ class _ShareSheetState extends State<ShareSheet> {
   @override
   void initState() {
     super.initState();
+    _emailController.addListener(() => setState(() {}));
     _load();
   }
 
@@ -53,17 +55,30 @@ class _ShareSheetState extends State<ShareSheet> {
         widget.collection,
         widget.id,
       );
+      final contacts = await _apiService.contacts();
       if (mounted) {
         setState(() {
           _members = members;
+          _contacts = contacts;
           _currentUserId = currentUserId;
         });
       }
     });
   }
 
-  Future<void> _add() async {
-    final email = _emailController.text.trim();
+  List<Member> get _suggestions {
+    final memberIds = {
+      for (final member in _members ?? <Member>[]) member.userId,
+    };
+    final typed = _emailController.text.trim().toLowerCase();
+    return _contacts
+        .where((contact) => !memberIds.contains(contact.userId))
+        .where((contact) => contact.email.toLowerCase().contains(typed))
+        .toList();
+  }
+
+  Future<void> _add([String? chosenEmail]) async {
+    final email = chosenEmail ?? _emailController.text.trim();
     if (email.isEmpty) return;
     final added = await _run(
       () => _apiService.addMember(widget.collection, widget.id, email),
@@ -215,6 +230,21 @@ class _ShareSheetState extends State<ShareSheet> {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(_error!, style: TextStyle(color: Colors.red[700])),
               ),
+            if (_suggestions.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final contact in _suggestions)
+                    ActionChip(
+                      avatar: const Icon(Icons.person_add_alt, size: 18),
+                      label: Text(contact.email),
+                      onPressed: _busy ? null : () => _add(contact.email),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 8),
             Row(
               children: [

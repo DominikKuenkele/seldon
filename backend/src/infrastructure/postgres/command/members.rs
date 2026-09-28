@@ -41,6 +41,30 @@ impl MemberRepository for PgCommandUnitOfWork {
             .collect())
     }
 
+    async fn contacts(&mut self, user_id: Uuid) -> Result<Vec<Member>, StorageError> {
+        let rows: Vec<(Uuid, Option<String>)> = sqlx::query_as(
+            "SELECT u.id, u.email FROM users u WHERE u.id IN ( \
+                 SELECT other.user_id FROM basket_members mine \
+                 JOIN baskets b ON b.id = mine.basket_id AND b.deleted_at IS NULL \
+                 JOIN basket_members other ON other.basket_id = mine.basket_id \
+                 WHERE mine.user_id = $1 \
+                 UNION \
+                 SELECT other.user_id FROM shop_members mine \
+                 JOIN shops s ON s.id = mine.shop_id AND s.deleted_at IS NULL \
+                 JOIN shop_members other ON other.shop_id = mine.shop_id \
+                 WHERE mine.user_id = $1 \
+             ) AND u.id <> $1 AND u.email IS NOT NULL AND u.email_verified \
+             ORDER BY u.email",
+        )
+        .bind(user_id)
+        .fetch_all(&mut *self.transaction)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(user_id, email)| Member { user_id, email })
+            .collect())
+    }
+
     async fn add(&mut self, entity: SharedEntity, user_id: Uuid) -> Result<bool, StorageError> {
         let (table, column, id) = membership(entity);
         let inserted = sqlx::query(&format!(

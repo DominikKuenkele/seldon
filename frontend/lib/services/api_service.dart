@@ -91,6 +91,20 @@ class ApiService {
         .toList();
   }
 
+  /// People who share any basket or shop with you, to suggest when sharing.
+  Future<List<Member>> contacts() async {
+    final response = await _sharingRequest(
+      () async => http.get(
+        Uri.parse('$baseUrl/sharing/contacts'),
+        headers: await _getHeaders(),
+      ),
+    );
+    final List<dynamic> data = json.decode(response.body);
+    return data
+        .map((row) => Member.fromJson(row as Map<String, dynamic>))
+        .toList();
+  }
+
   Future<void> addMember(String collection, String id, String email) async {
     await _sharingRequest(
       () async => http.post(

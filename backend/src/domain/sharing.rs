@@ -46,6 +46,13 @@ impl Handler {
         }
     }
 
+    pub async fn contacts(&self, user_id: Uuid) -> Result<Vec<Member>, SharingError> {
+        let mut unit = self.repository.begin().await?;
+        let contacts = unit.members().contacts(user_id).await?;
+        unit.commit().await?;
+        Ok(contacts)
+    }
+
     pub async fn list(
         &self,
         user_id: Uuid,

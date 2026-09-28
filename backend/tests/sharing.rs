@@ -389,3 +389,46 @@ async fn every_member_learns_the_member_count() {
         "the removed member got a delete"
     );
 }
+
+#[tokio::test]
+async fn contacts_are_the_people_you_share_something_with() {
+    let (pool, alice) = setup().await;
+    let (_, bob) = setup().await;
+    let (_, carol) = setup().await;
+    let (_, stranger) = setup().await;
+    let commands = command_handler(&pool);
+    let sharing = sharing_handler(&pool);
+    let (basket, shop) = (Uuid::new_v4(), Uuid::new_v4());
+    create_basket(&commands, alice, basket).await;
+    create_shop(&commands, alice, shop).await;
+    share(&pool, SharedEntity::Basket(basket), alice, bob).await;
+    share(&pool, SharedEntity::Shop(shop), alice, carol).await;
+    let contacts_of = |user| {
+        let sharing = &sharing;
+        async move {
+            let mut ids: Vec<Uuid> = sharing
+                .contacts(user)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|member| member.user_id)
+                .collect();
+            ids.sort();
+            ids
+        }
+    };
+    let sorted = |mut ids: Vec<Uuid>| {
+        ids.sort();
+        ids
+    };
+
+    assert_eq!(contacts_of(alice).await, sorted(vec![bob, carol]));
+    assert_eq!(contacts_of(bob).await, vec![alice]);
+    assert!(contacts_of(stranger).await.is_empty());
+
+    sharing
+        .remove(alice, SharedEntity::Basket(basket), bob)
+        .await
+        .unwrap();
+    assert_eq!(contacts_of(alice).await, vec![carol]);
+}

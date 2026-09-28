@@ -40,6 +40,22 @@ struct ErrorResponse {
     error: &'static str,
 }
 
+pub async fn contacts(
+    State(handler): State<Arc<Handler>>,
+    Extension(auth): Extension<AuthState>,
+) -> Response {
+    match handler.contacts(auth.user_id).await {
+        Ok(contacts) => Json(
+            contacts
+                .into_iter()
+                .map(MemberResponse::from)
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
+        Err(error) => error_response(error),
+    }
+}
+
 pub async fn list_basket_members(
     state: State<Arc<Handler>>,
     auth: Extension<AuthState>,

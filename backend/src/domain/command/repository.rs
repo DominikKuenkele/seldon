@@ -172,6 +172,8 @@ pub trait AccountRepository: Send {
 pub trait MemberRepository: Send {
     async fn ids(&mut self, entity: SharedEntity) -> Result<Vec<Uuid>, StorageError>;
     async fn list(&mut self, entity: SharedEntity) -> Result<Vec<Member>, StorageError>;
+    /// Everyone sharing any live basket or shop with `user_id` who can be shared with.
+    async fn contacts(&mut self, user_id: Uuid) -> Result<Vec<Member>, StorageError>;
     async fn add(&mut self, entity: SharedEntity, user_id: Uuid) -> Result<bool, StorageError>;
     async fn remove(&mut self, entity: SharedEntity, user_id: Uuid) -> Result<bool, StorageError>;
     async fn find_users_by_verified_email(
