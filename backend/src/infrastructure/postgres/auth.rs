@@ -17,8 +17,8 @@ use crate::{
         error::StorageError,
     },
     entities::user::{
-        DeviceSession, EmailVerification, LoginChallenge, OidcIdentity, PasswordLogin,
-        PendingRegistration, SessionUser, TotpSecret, UserKind, UserProfile,
+        DeviceSession, EmailVerification, LoginChallenge, NewDirectAccount, OidcIdentity,
+        PasswordLogin, PendingRegistration, SessionUser, TotpSecret, UserKind, UserProfile,
     },
     infrastructure::postgres::enums::UserKindColumn,
 };
@@ -112,6 +112,62 @@ impl UserRepository for PgAuthRepository {
             Err(error) if is_unique_violation(&error) => Ok(false),
             Err(error) => Err(error.into()),
         }
+    }
+
+    async fn create_direct_account(
+        &self,
+        account: &NewDirectAccount,
+    ) -> Result<bool, StorageError> {
+        let mut transaction = self.pool.begin().await?;
+        let user = if account.replaces_guest {
+            sqlx::query(
+                "UPDATE users SET kind = 'direct', email = $2, email_verified = FALSE \
+                 WHERE id = $1 AND kind = 'anonymous'",
+            )
+        } else {
+            sqlx::query(
+                "INSERT INTO users (id, kind, email) VALUES ($1, 'direct', $2) \
+                 ON CONFLICT DO NOTHING",
+            )
+        }
+        .bind(account.user_id)
+        .bind(&account.email)
+        .execute(&mut *transaction)
+        .await;
+        match user {
+            Ok(user) if user.rows_affected() == 1 => {}
+            Ok(_) => return Ok(false),
+            Err(error) if is_unique_violation(&error) => return Ok(false),
+            Err(error) => return Err(error.into()),
+        }
+
+        sqlx::query("INSERT INTO password_credentials (user_id, password_hash) VALUES ($1, $2)")
+            .bind(account.user_id)
+            .bind(&account.password_hash)
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query(
+            "INSERT INTO totp_credentials (user_id, secret, last_used_step) VALUES ($1, $2, $3)",
+        )
+        .bind(account.user_id)
+        .bind(&account.totp_secret)
+        .bind(account.totp_step as i64)
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query(
+            "INSERT INTO recovery_codes (user_id, code_hash) \
+             SELECT $1, code_hash FROM UNNEST($2::TEXT[]) AS code_hash",
+        )
+        .bind(account.user_id)
+        .bind(&account.recovery_code_hashes)
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query("DELETE FROM pending_registrations WHERE id = $1")
+            .bind(account.registration_id)
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
+        Ok(true)
     }
 
     async fn direct_email_taken(&self, email: &str) -> Result<bool, StorageError> {
@@ -497,14 +553,6 @@ impl ChallengeRepository for PgAuthRepository {
 
     async fn count_registration_attempt(&self, id: Uuid) -> Result<(), StorageError> {
         sqlx::query("UPDATE pending_registrations SET attempts = attempts + 1 WHERE id = $1")
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
-    async fn delete_pending_registration(&self, id: Uuid) -> Result<(), StorageError> {
-        sqlx::query("DELETE FROM pending_registrations WHERE id = $1")
             .bind(id)
             .execute(&self.pool)
             .await?;

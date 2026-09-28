@@ -7,7 +7,9 @@ use super::{
 };
 use crate::{
     domain::notification::UserEvent,
-    entities::user::{LoginChallenge, PendingRegistration, SessionUser, UserKind},
+    entities::user::{
+        LoginChallenge, NewDirectAccount, PendingRegistration, SessionUser, UserKind,
+    },
 };
 
 const MIN_PASSWORD_LENGTH: usize = 10;
@@ -78,34 +80,24 @@ impl Handler {
             return Err(AuthError::InvalidCode);
         };
 
-        let user_id = match registration.guest_user_id {
-            Some(guest_id) => {
-                let upgraded = self
-                    .repository
-                    .upgrade_guest(guest_id, UserKind::Direct, Some(&registration.email), false)
-                    .await?;
-                upgraded.then_some(guest_id)
-            }
-            None => {
-                let user_id = Uuid::new_v4();
-                let created = self
-                    .repository
-                    .create_user(user_id, UserKind::Direct, Some(&registration.email), false)
-                    .await?;
-                created.then_some(user_id)
-            }
+        let user_id = registration.guest_user_id.unwrap_or_else(Uuid::new_v4);
+        let (recovery_codes, recovery_code_hashes) = new_recovery_codes();
+        let created = self
+            .repository
+            .create_direct_account(&NewDirectAccount {
+                user_id,
+                replaces_guest: registration.guest_user_id.is_some(),
+                email: registration.email,
+                password_hash: registration.password_hash,
+                totp_secret: registration.totp_secret,
+                totp_step: step,
+                recovery_code_hashes,
+                registration_id,
+            })
+            .await?;
+        if !created {
+            return Err(AuthError::EmailTaken);
         }
-        .ok_or(AuthError::EmailTaken)?;
-        self.repository
-            .delete_pending_registration(registration_id)
-            .await?;
-        self.repository
-            .set_password(user_id, &registration.password_hash)
-            .await?;
-        self.repository
-            .set_totp(user_id, &registration.totp_secret, step)
-            .await?;
-        let recovery_codes = self.replace_recovery_codes(user_id).await?;
         if registration.guest_user_id.is_some() {
             self.end_other_sessions(user_id, None).await?;
         }
@@ -323,16 +315,21 @@ impl Handler {
     }
 
     async fn replace_recovery_codes(&self, user_id: Uuid) -> Result<Vec<String>, AuthError> {
-        let codes = credentials::new_recovery_codes();
-        let hashes: Vec<String> = codes
-            .iter()
-            .map(|code| credentials::hash_code(code))
-            .collect();
+        let (codes, hashes) = new_recovery_codes();
         self.repository
             .replace_recovery_codes(user_id, &hashes)
             .await?;
         Ok(codes)
     }
+}
+
+fn new_recovery_codes() -> (Vec<String>, Vec<String>) {
+    let codes = credentials::new_recovery_codes();
+    let hashes = codes
+        .iter()
+        .map(|code| credentials::hash_code(code))
+        .collect();
+    (codes, hashes)
 }
 
 fn check_password_rules(password: &str) -> Result<(), AuthError> {

@@ -613,3 +613,48 @@ async fn resending_the_email_code_does_not_grant_new_guesses() {
     let code = mailer.last_code_for(&user.email).unwrap();
     auth.verify_email(user.user_id, &code).await.unwrap();
 }
+
+#[tokio::test]
+async fn a_sign_up_failing_halfway_leaves_no_account_behind() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    sqlx::query(
+        "CREATE OR REPLACE FUNCTION fail_for_broken_accounts() RETURNS trigger AS $$ \
+         BEGIN \
+           IF EXISTS (SELECT 1 FROM users WHERE id = NEW.user_id AND email LIKE 'broken-%') \
+           THEN RAISE EXCEPTION 'storage failure'; END IF; \
+           RETURN NEW; \
+         END $$ LANGUAGE plpgsql",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE OR REPLACE TRIGGER fail_for_broken_accounts BEFORE INSERT ON totp_credentials \
+         FOR EACH ROW EXECUTE FUNCTION fail_for_broken_accounts()",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let email = format!("broken-{}@example.test", Uuid::new_v4());
+    let setup = auth
+        .register(&email, PASSWORD, "phone", None)
+        .await
+        .unwrap();
+
+    let confirmed = auth
+        .confirm_registration(setup.id, &totp_code(&setup.secret, 0), None)
+        .await;
+
+    assert!(matches!(confirmed, Err(AuthError::Storage(_))));
+    let leftovers: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE email = $1")
+        .bind(&email)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(leftovers, 0);
+    assert!(
+        auth.register(&email, PASSWORD, "phone", None).await.is_ok(),
+        "the email stays free"
+    );
+}

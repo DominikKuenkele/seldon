@@ -57,6 +57,18 @@ pub struct PendingRegistration {
 }
 
 #[derive(Debug, Clone)]
+pub struct NewDirectAccount {
+    pub user_id: Uuid,
+    pub replaces_guest: bool,
+    pub email: String,
+    pub password_hash: String,
+    pub totp_secret: Vec<u8>,
+    pub totp_step: u64,
+    pub recovery_code_hashes: Vec<String>,
+    pub registration_id: Uuid,
+}
+
+#[derive(Debug, Clone)]
 pub struct LoginChallenge {
     pub id: Uuid,
     pub user_id: Uuid,

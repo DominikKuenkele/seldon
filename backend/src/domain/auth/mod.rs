@@ -10,9 +10,9 @@ use crate::{
         notification::{ChangeNotifier, UserEvent},
     },
     entities::user::{
-        DeviceSession, EmailVerification, LoginChallenge, OidcClaims, OidcIdentity,
-        OidcProviderInfo, PasswordLogin, PendingRegistration, SessionUser, TotpSecret, UserKind,
-        UserProfile,
+        DeviceSession, EmailVerification, LoginChallenge, NewDirectAccount, OidcClaims,
+        OidcIdentity, OidcProviderInfo, PasswordLogin, PendingRegistration, SessionUser,
+        TotpSecret, UserKind, UserProfile,
     },
 };
 
@@ -47,6 +47,10 @@ pub trait UserRepository: Send + Sync {
         email: Option<&str>,
         email_verified: bool,
     ) -> Result<bool, StorageError>;
+    /// All or nothing: a half-created account could never log in but would keep
+    /// its email. `false` if the email is taken or the guest is gone.
+    async fn create_direct_account(&self, account: &NewDirectAccount)
+    -> Result<bool, StorageError>;
     async fn direct_email_taken(&self, email: &str) -> Result<bool, StorageError>;
     async fn profile(&self, user_id: Uuid) -> Result<Option<UserProfile>, StorageError>;
     async fn set_language(&self, user_id: Uuid, language: Option<&str>)
@@ -130,7 +134,6 @@ pub trait ChallengeRepository: Send + Sync {
         id: Uuid,
     ) -> Result<Option<PendingRegistration>, StorageError>;
     async fn count_registration_attempt(&self, id: Uuid) -> Result<(), StorageError>;
-    async fn delete_pending_registration(&self, id: Uuid) -> Result<(), StorageError>;
 
     async fn create_login_challenge(
         &self,
