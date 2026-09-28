@@ -24,9 +24,9 @@ history. Monorepo: `backend/` (Rust/Axum/Postgres) and `frontend/` (Flutter).
 
 ## In-flight work
 
-Login rework: stages 1 and 2 are built (guests, direct accounts with mandatory TOTP and
-email-first sign-up, password reset, Authentik via OIDC, device sessions); see "Accounts
-and sessions" in `backend/CLAUDE.md`. Next: passkeys/FIDO2 keys.
+Login rework is built: guests, direct accounts with mandatory TOTP, email-first sign-up,
+password reset, passkeys/FIDO2 keys, Authentik via OIDC, device sessions; see "Accounts
+and sessions" in `backend/CLAUDE.md`.
 
 The ordering feature (shop lists auto-sorted by learned purchase sequence) is built — see
 "Ordering feature" in `backend/CLAUDE.md`. Open security findings from the last review are

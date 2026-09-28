@@ -5,7 +5,10 @@ use super::{
     credentials::{self, check_totp},
     normalize_email,
 };
-use crate::entities::user::{LoginChallenge, NewDirectAccount, PendingRegistration, SessionUser};
+use crate::entities::{
+    passkey::StoredPasskey,
+    user::{ConfirmedTotp, LoginChallenge, NewDirectAccount, PendingRegistration, SessionUser},
+};
 
 const MIN_PASSWORD_LENGTH: usize = 10;
 const MAX_PASSWORD_LENGTH: usize = 256;
@@ -36,6 +39,7 @@ impl Handler {
         let code = credentials::new_numeric_code();
         let registration = PendingRegistration {
             id: Uuid::new_v4(),
+            user_id: guest.map_or_else(Uuid::new_v4, |guest| guest.user_id),
             email_code_hash: credentials::hash_code(&code),
             email_confirmed: false,
             password_hash: None,
@@ -50,8 +54,9 @@ impl Handler {
             .await?;
         let sent = if self
             .repository
-            .direct_email_taken(&registration.email)
+            .direct_user_id(&registration.email)
             .await?
+            .is_some()
         {
             self.mailer
                 .send_account_exists(&registration.email, device_language)
@@ -67,13 +72,16 @@ impl Handler {
         Ok(registration.id)
     }
 
+    /// A password is optional: without one, the account signs in with passkeys only.
     pub async fn confirm_registration_email(
         &self,
         registration_id: Uuid,
         code: &str,
-        password: &str,
-    ) -> Result<AuthenticatorSetup, AuthError> {
-        check_password_rules(password)?;
+        password: Option<&str>,
+    ) -> Result<(), AuthError> {
+        if let Some(password) = password {
+            check_password_rules(password)?;
+        }
         let registration = self.open_registration(registration_id).await?;
         if registration.email_code_hash != credentials::hash_code(code.trim()) {
             self.repository
@@ -81,10 +89,27 @@ impl Handler {
                 .await?;
             return Err(AuthError::InvalidCode);
         }
-        let password_hash = credentials::hash_password(password).await?;
+        let password_hash = match password {
+            Some(password) => Some(credentials::hash_password(password).await?),
+            None => None,
+        };
+        self.repository
+            .confirm_registration_email(registration_id, password_hash.as_deref())
+            .await?;
+        Ok(())
+    }
+
+    pub async fn start_registration_authenticator(
+        &self,
+        registration_id: Uuid,
+    ) -> Result<AuthenticatorSetup, AuthError> {
+        let registration = self.confirmed_registration(registration_id).await?;
+        if registration.password_hash.is_none() {
+            return Err(AuthError::NotAllowed);
+        }
         let secret = credentials::new_totp_secret();
         self.repository
-            .confirm_registration_email(registration_id, &password_hash, &secret)
+            .set_registration_totp(registration_id, &secret)
             .await?;
         Ok(AuthenticatorSetup {
             id: registration_id,
@@ -98,49 +123,70 @@ impl Handler {
         registration_id: Uuid,
         code: &str,
     ) -> Result<Registered, AuthError> {
-        let registration = self.open_registration(registration_id).await?;
-        let (true, Some(password_hash), Some(totp_secret)) = (
-            registration.email_confirmed,
-            registration.password_hash,
-            registration.totp_secret,
+        let registration = self.confirmed_registration(registration_id).await?;
+        let (Some(_), Some(totp_secret)) = (
+            registration.password_hash.as_ref(),
+            registration.totp_secret.as_ref(),
         ) else {
             return Err(AuthError::ExpiredStep);
         };
-        let Some(step) = check_totp(&totp_secret, code) else {
+        let Some(step) = check_totp(totp_secret, code) else {
             self.repository
                 .count_registration_attempt(registration_id)
                 .await?;
             return Err(AuthError::InvalidCode);
         };
+        let authenticator = ConfirmedTotp {
+            secret: totp_secret.clone(),
+            step,
+        };
+        self.create_direct_account(registration, Some(authenticator), None)
+            .await
+    }
 
-        let user_id = registration.guest_user_id.unwrap_or_else(Uuid::new_v4);
+    pub(super) async fn create_direct_account(
+        &self,
+        registration: PendingRegistration,
+        authenticator: Option<ConfirmedTotp>,
+        passkey: Option<StoredPasskey>,
+    ) -> Result<Registered, AuthError> {
         let (recovery_codes, recovery_code_hashes) = new_recovery_codes();
         let created = self
             .repository
             .create_direct_account(&NewDirectAccount {
-                user_id,
+                user_id: registration.user_id,
                 replaces_guest: registration.guest_user_id.is_some(),
                 email: registration.email,
-                password_hash,
-                totp_secret,
-                totp_step: step,
+                password_hash: registration.password_hash,
+                authenticator,
+                passkey,
                 recovery_code_hashes,
-                registration_id,
+                registration_id: registration.id,
             })
             .await?;
         if !created {
             return Err(AuthError::EmailTaken);
         }
         if registration.guest_user_id.is_some() {
-            self.end_other_sessions(user_id, None).await?;
+            self.end_other_sessions(registration.user_id, None).await?;
         }
-
         Ok(Registered {
             session: self
-                .issue_session(user_id, &registration.device_name)
+                .issue_session(registration.user_id, &registration.device_name)
                 .await?,
             recovery_codes,
         })
+    }
+
+    pub(super) async fn confirmed_registration(
+        &self,
+        registration_id: Uuid,
+    ) -> Result<PendingRegistration, AuthError> {
+        let registration = self.open_registration(registration_id).await?;
+        if !registration.email_confirmed {
+            return Err(AuthError::ExpiredStep);
+        }
+        Ok(registration)
     }
 
     async fn open_registration(
@@ -209,68 +255,7 @@ impl Handler {
         .await
     }
 
-    pub async fn change_password(
-        &self,
-        user: SessionUser,
-        current_password: &str,
-        code: &str,
-        new_password: &str,
-    ) -> Result<(), AuthError> {
-        check_password_rules(new_password)?;
-        self.reauthenticate(user.user_id, current_password, code)
-            .await?;
-        let hash = credentials::hash_password(new_password).await?;
-        self.repository.set_password(user.user_id, &hash).await?;
-        self.end_other_sessions(user.user_id, Some(user.session_id))
-            .await
-    }
-
-    pub async fn start_authenticator_replacement(
-        &self,
-        user: SessionUser,
-        password: &str,
-        code: &str,
-    ) -> Result<AuthenticatorSetup, AuthError> {
-        self.reauthenticate(user.user_id, password, code).await?;
-        let secret = credentials::new_totp_secret();
-        self.repository
-            .set_pending_totp(user.user_id, &secret)
-            .await?;
-        let account = self
-            .repository
-            .profile(user.user_id)
-            .await?
-            .and_then(|profile| profile.email)
-            .unwrap_or_default();
-        Ok(AuthenticatorSetup {
-            id: user.user_id,
-            secret: credentials::totp_secret_text(&secret),
-            otpauth_url: credentials::totp_url(&secret, &account)?,
-        })
-    }
-
-    pub async fn confirm_authenticator_replacement(
-        &self,
-        user: SessionUser,
-        code: &str,
-    ) -> Result<Vec<String>, AuthError> {
-        let pending = self
-            .repository
-            .totp(user.user_id)
-            .await?
-            .and_then(|totp| totp.pending_secret)
-            .ok_or(AuthError::ExpiredStep)?;
-        let step = check_totp(&pending, code).ok_or(AuthError::InvalidCode)?;
-        self.repository
-            .set_totp(user.user_id, &pending, step)
-            .await?;
-        let recovery_codes = self.replace_recovery_codes(user.user_id).await?;
-        self.end_other_sessions(user.user_id, Some(user.session_id))
-            .await?;
-        Ok(recovery_codes)
-    }
-
-    async fn reauthenticate(
+    pub(super) async fn reauthenticate(
         &self,
         user_id: Uuid,
         password: &str,
@@ -299,7 +284,10 @@ impl Handler {
             let Some(totp) = self.repository.totp(user_id).await? else {
                 return Ok(false);
             };
-            return match check_totp(&totp.secret, code) {
+            let Some(secret) = totp.secret else {
+                return Ok(false);
+            };
+            return match check_totp(&secret, code) {
                 Some(step) => Ok(self.repository.use_totp_step(user_id, step).await?),
                 None => Ok(false),
             };
@@ -311,7 +299,10 @@ impl Handler {
             .await?)
     }
 
-    async fn replace_recovery_codes(&self, user_id: Uuid) -> Result<Vec<String>, AuthError> {
+    pub(super) async fn replace_recovery_codes(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<String>, AuthError> {
         let (codes, hashes) = new_recovery_codes();
         self.repository
             .replace_recovery_codes(user_id, &hashes)

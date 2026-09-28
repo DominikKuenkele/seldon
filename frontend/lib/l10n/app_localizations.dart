@@ -767,19 +767,19 @@ abstract class AppLocalizations {
   /// No description provided for @authForgotPassword.
   ///
   /// In en, this message translates to:
-  /// **'Forgot password?'**
+  /// **'Can\'t sign in?'**
   String get authForgotPassword;
 
   /// No description provided for @authResetTitle.
   ///
   /// In en, this message translates to:
-  /// **'Reset password'**
+  /// **'Can\'t sign in?'**
   String get authResetTitle;
 
   /// No description provided for @authResetHint.
   ///
   /// In en, this message translates to:
-  /// **'If {email} has an account, we sent a code to it. You also need a code from your authenticator, or a recovery code.'**
+  /// **'If {email} has an account, we sent a code to it. You also need a code from your authenticator app or one of your recovery codes. Afterwards you can add a new passkey in the settings.'**
   String authResetHint(String email);
 
   /// No description provided for @authEmailCode.
@@ -793,6 +793,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Authenticator or recovery code'**
   String get authSecondFactorCode;
+
+  /// No description provided for @authSignInWithPasskey.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with a passkey'**
+  String get authSignInWithPasskey;
+
+  /// No description provided for @authUsePasskey.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a passkey or security key'**
+  String get authUsePasskey;
+
+  /// No description provided for @accountPasskeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Passkeys and security keys'**
+  String get accountPasskeys;
+
+  /// No description provided for @accountAddPasskey.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a passkey or security key'**
+  String get accountAddPasskey;
+
+  /// No description provided for @accountPasskeyNeverUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not used yet'**
+  String get accountPasskeyNeverUsed;
+
+  /// No description provided for @errorPasskeyRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'The passkey wasn\'t accepted'**
+  String get errorPasskeyRejected;
+
+  /// No description provided for @errorPasskeyUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Passkeys aren\'t available on this device'**
+  String get errorPasskeyUnsupported;
+
+  /// No description provided for @authPasswordOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Password (optional)'**
+  String get authPasswordOptional;
+
+  /// No description provided for @authChooseMethodTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How do you want to sign in?'**
+  String get authChooseMethodTitle;
+
+  /// No description provided for @authChooseMethodHint.
+  ///
+  /// In en, this message translates to:
+  /// **'With a passkey, your phone or security key confirms it\'s you, no password needed. With a password, an authenticator app adds the second step.'**
+  String get authChooseMethodHint;
+
+  /// No description provided for @authCreatePasskey.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a passkey'**
+  String get authCreatePasskey;
+
+  /// No description provided for @authUseAuthenticatorApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use an authenticator app'**
+  String get authUseAuthenticatorApp;
+
+  /// No description provided for @accountNewPasswordOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'New password (optional)'**
+  String get accountNewPasswordOptional;
+
+  /// No description provided for @accountSetPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a password'**
+  String get accountSetPassword;
+
+  /// No description provided for @accountRemovePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove password'**
+  String get accountRemovePassword;
+
+  /// No description provided for @accountSetUpAuthenticator.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up an authenticator app'**
+  String get accountSetUpAuthenticator;
+
+  /// No description provided for @accountRemoveAuthenticator.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove authenticator app'**
+  String get accountRemoveAuthenticator;
+
+  /// No description provided for @errorLastWayIn.
+  ///
+  /// In en, this message translates to:
+  /// **'That would leave no way to sign in'**
+  String get errorLastWayIn;
+
+  /// No description provided for @authUseRecoveryCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a recovery code instead'**
+  String get authUseRecoveryCode;
+
+  /// No description provided for @authUseAuthenticatorCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Use an authenticator code'**
+  String get authUseAuthenticatorCode;
 }
 
 class _AppLocalizationsDelegate

@@ -16,6 +16,17 @@ auth:
   # `head -c 32 /dev/urandom | base64`
   refresh_token_key: "CHANGE_ME"
   requests_per_minute: 30
+  passkeys:
+    rp_id: "CHANGE_ME"
+    rp_name: "Shopping"
+    origins:
+      - "https://CHANGE_ME"
+      # From the release signing key: base64url(SHA-256 of the certificate).
+      - "android:apk-key-hash:CHANGE_ME"
+    android_apps:
+      - package_name: "CHANGE_ME"
+        sha256_cert_fingerprints:
+          - "CHANGE_ME"
   oidc_providers:
     - id: authentik
       display_name: Authentik

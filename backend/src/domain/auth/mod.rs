@@ -2,6 +2,10 @@ use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use uuid::Uuid;
+use webauthn_rs::{
+    Webauthn,
+    prelude::{Passkey, PublicKeyCredential},
+};
 
 use crate::{
     domain::{
@@ -9,21 +13,26 @@ use crate::{
         error::StorageError,
         notification::{ChangeNotifier, UserEvent},
     },
+    entities::passkey::{PasskeyCeremony, StoredPasskey},
     entities::user::{
-        DeviceSession, LoginChallenge, NewDirectAccount, OidcClaims, OidcIdentity,
-        OidcProviderInfo, PasswordLogin, PasswordReset, PendingRegistration, SessionUser,
-        TotpSecret, UserKind, UserProfile,
+        CredentialRemoval, DeviceSession, LoginChallenge, NewDirectAccount, OidcClaims,
+        OidcIdentity, OidcProviderInfo, PasswordLogin, PasswordReset, PendingRegistration,
+        RemovalOutcome, SessionUser, TotpSecret, UserKind, UserProfile, WaysIn,
     },
 };
 
 mod credentials;
 mod direct;
 mod oidc;
+mod passkey;
 mod reset;
+mod security;
 
 pub use direct::{AuthenticatorSetup, Registered};
 pub use oidc::OidcLogin;
+pub use passkey::{PasskeyOptions, PasskeySummary};
 pub use reset::PasswordResetCompletion;
+pub use security::AccountSecurity;
 
 const SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 const PENDING_STEP_TTL: Duration = Duration::from_secs(10 * 60);
@@ -53,7 +62,7 @@ pub trait UserRepository: Send + Sync {
     /// its email. `false` if the email is taken or the guest is gone.
     async fn create_direct_account(&self, account: &NewDirectAccount)
     -> Result<bool, StorageError>;
-    async fn direct_email_taken(&self, email: &str) -> Result<bool, StorageError>;
+    async fn direct_user_id(&self, email: &str) -> Result<Option<Uuid>, StorageError>;
     async fn profile(&self, user_id: Uuid) -> Result<Option<UserProfile>, StorageError>;
     async fn set_language(&self, user_id: Uuid, language: Option<&str>)
     -> Result<(), StorageError>;
@@ -88,6 +97,14 @@ pub trait CredentialRepository: Send + Sync {
     ) -> Result<(), StorageError>;
     async fn set_pending_totp(&self, user_id: Uuid, secret: &[u8]) -> Result<(), StorageError>;
     /// `false` if this or a later step was already used: every code works only once.
+    /// Checks `still_allowed` against what would remain and removes in one step,
+    /// so two removals at once can't together leave the account locked out.
+    async fn remove_credential(
+        &self,
+        user_id: Uuid,
+        removal: CredentialRemoval,
+        still_allowed: for<'a> fn(&'a WaysIn) -> bool,
+    ) -> Result<RemovalOutcome, StorageError>;
     async fn use_totp_step(&self, user_id: Uuid, step: u64) -> Result<bool, StorageError>;
     async fn replace_recovery_codes(
         &self,
@@ -138,9 +155,9 @@ pub trait ChallengeRepository: Send + Sync {
     async fn confirm_registration_email(
         &self,
         id: Uuid,
-        password_hash: &str,
-        totp_secret: &[u8],
+        password_hash: Option<&str>,
     ) -> Result<(), StorageError>;
+    async fn set_registration_totp(&self, id: Uuid, secret: &[u8]) -> Result<(), StorageError>;
 
     async fn create_login_challenge(
         &self,
@@ -177,12 +194,29 @@ pub trait OidcIdentityRepository: Send + Sync {
     ) -> Result<Vec<OidcIdentity>, StorageError>;
 }
 
+#[async_trait]
+pub trait PasskeyRepository: Send + Sync {
+    /// `false` if the credential is already registered.
+    async fn add_passkey(&self, passkey: &StoredPasskey) -> Result<bool, StorageError>;
+    async fn passkeys(&self, user_id: Uuid) -> Result<Vec<StoredPasskey>, StorageError>;
+    async fn save_passkey_use(&self, id: Uuid, key: &Passkey) -> Result<(), StorageError>;
+    async fn create_ceremony(
+        &self,
+        id: Uuid,
+        ceremony: &PasskeyCeremony,
+        ttl: Duration,
+    ) -> Result<(), StorageError>;
+    /// Removes it too: a ceremony answers exactly one challenge.
+    async fn take_ceremony(&self, id: Uuid) -> Result<Option<PasskeyCeremony>, StorageError>;
+}
+
 pub trait AuthRepository:
     UserRepository
     + CredentialRepository
     + SessionRepository
     + ChallengeRepository
     + OidcIdentityRepository
+    + PasskeyRepository
 {
 }
 
@@ -192,6 +226,7 @@ impl<T> AuthRepository for T where
         + SessionRepository
         + ChallengeRepository
         + OidcIdentityRepository
+        + PasskeyRepository
 {
 }
 
@@ -260,6 +295,9 @@ pub enum AuthError {
     UnknownProvider,
     OidcRejected,
     OidcUnavailable,
+    PasskeyRejected,
+    /// The account would be left without a way to sign in.
+    LastWayIn,
     InvalidLanguage,
     Storage(StorageError),
     Hashing(String),
@@ -290,6 +328,18 @@ impl std::fmt::Display for AuthError {
     }
 }
 
+/// Confirms it's really the account's owner before a sensitive change.
+pub enum Proof<'a> {
+    Password {
+        password: &'a str,
+        code: &'a str,
+    },
+    Passkey {
+        ceremony_id: Uuid,
+        credential: &'a PublicKeyCredential,
+    },
+}
+
 pub struct Session {
     pub token: String,
     pub user_id: Uuid,
@@ -299,6 +349,7 @@ pub struct Handler {
     repository: Arc<dyn AuthRepository>,
     mailer: Arc<dyn Mailer>,
     oidc_providers: Vec<Arc<dyn OidcProvider>>,
+    webauthn: Arc<Webauthn>,
     accounts: Arc<account::Handler>,
     notifier: Arc<dyn ChangeNotifier>,
 }
@@ -308,6 +359,7 @@ impl Handler {
         repository: Arc<dyn AuthRepository>,
         mailer: Arc<dyn Mailer>,
         oidc_providers: Vec<Arc<dyn OidcProvider>>,
+        webauthn: Arc<Webauthn>,
         accounts: Arc<account::Handler>,
         notifier: Arc<dyn ChangeNotifier>,
     ) -> Self {
@@ -315,6 +367,7 @@ impl Handler {
             repository,
             mailer,
             oidc_providers,
+            webauthn,
             accounts,
             notifier,
         }

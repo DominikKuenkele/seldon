@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:passkeys/authenticator.dart';
+import 'package:passkeys/types.dart';
 
 import '../constants/app_constants.dart';
 import '../models/auth.dart';
@@ -21,6 +23,9 @@ enum AuthError {
   notAllowed,
   oidcRejected,
   oidcUnavailable,
+  passkeyRejected,
+  passkeyUnsupported,
+  lastWayIn,
   cancelled,
   rateLimited,
   invalidLanguage,
@@ -47,6 +52,8 @@ const _authErrorCodes = {
   'not_allowed': AuthError.notAllowed,
   'oidc_rejected': AuthError.oidcRejected,
   'oidc_unavailable': AuthError.oidcUnavailable,
+  'passkey_rejected': AuthError.passkeyRejected,
+  'last_way_in': AuthError.lastWayIn,
   'invalid_language': AuthError.invalidLanguage,
 };
 
@@ -87,17 +94,40 @@ class AuthService {
     return body['registration_id'] as String;
   }
 
-  Future<AuthenticatorSetup> confirmRegistrationEmail(
+  /// Without a password, the account can only use passkeys.
+  Future<void> confirmRegistrationEmail(
     String registrationId,
     String code,
-    String password,
+    String? password,
   ) async {
-    final body = await _post('/auth/register/email', {
+    await _post('/auth/register/email', {
       'registration_id': registrationId,
       'code': code,
-      'password': password,
+      'password': ?password,
+    });
+  }
+
+  Future<AuthenticatorSetup> startRegistrationAuthenticator(
+    String registrationId,
+  ) async {
+    final body = await _post('/auth/register/authenticator', {
+      'registration_id': registrationId,
     });
     return AuthenticatorSetup.fromJson(body);
+  }
+
+  /// Returns the recovery codes, which are shown only this once.
+  Future<List<String>> signUpWithPasskey(String registrationId) async {
+    final started = await _post('/auth/register/passkey/start', {
+      'registration_id': registrationId,
+    });
+    final credential = await _createPasskey(started);
+    final body = await _post('/auth/register/passkey/finish', {
+      'ceremony_id': started['ceremony_id'],
+      'credential': credential,
+    });
+    await _signedIn(body, mergedGuest: false);
+    return (body['recovery_codes'] as List).cast<String>();
   }
 
   /// Returns the recovery codes, which are shown only this once.
@@ -142,18 +172,128 @@ class AuthService {
     required String resetId,
     required String emailCode,
     required String secondFactor,
-    required String newPassword,
+    String? newPassword,
   }) async {
     final wasGuest = await _isGuest();
     final body = await _post('/auth/password-reset/confirm', {
       'reset_id': resetId,
       'email_code': emailCode,
       'second_factor': secondFactor,
-      'new_password': newPassword,
+      'new_password': ?newPassword,
       'device_name': deviceName(),
     }, asGuest: true);
     await _signedIn(body, mergedGuest: wasGuest);
   }
+
+  Future<void> signInWithPasskey() async {
+    final wasGuest = await _isGuest();
+    final started = await _post('/auth/passkey/login/start', {
+      'device_name': deviceName(),
+    }, asGuest: true);
+    final credential = await _usePasskey(started);
+    final body = await _post('/auth/passkey/login/finish', {
+      'ceremony_id': started['ceremony_id'],
+      'credential': credential,
+    });
+    await _signedIn(body, mergedGuest: wasGuest);
+  }
+
+  Future<void> confirmLoginWithPasskey(String challengeId) async {
+    final wasGuest = await _isGuest();
+    final started = await _post('/auth/login/passkey/start', {
+      'challenge_id': challengeId,
+    });
+    final credential = await _usePasskey(started);
+    final body = await _post('/auth/login/passkey/finish', {
+      'ceremony_id': started['ceremony_id'],
+      'credential': credential,
+    });
+    await _signedIn(body, mergedGuest: wasGuest);
+  }
+
+  Future<AccountSecurity> security() async {
+    final response = await _send(
+      () async => http.get(
+        Uri.parse('$baseUrl/auth/me/security'),
+        headers: await authHeaders(),
+      ),
+    );
+    return AccountSecurity.fromJson(
+      json.decode(response.body) as Map<String, dynamic>,
+    );
+  }
+
+  Map<String, dynamic> passwordProof(String password, String code) => {
+    'password': password,
+    'code': code,
+  };
+
+  Future<Map<String, dynamic>> passkeyProof() async {
+    final started = await _post(
+      '/auth/me/reauthenticate',
+      {},
+      authenticated: true,
+    );
+    return {
+      'ceremony_id': started['ceremony_id'],
+      'credential': await _usePasskey(started),
+    };
+  }
+
+  Future<void> addPasskey(Map<String, dynamic> proof, String name) async {
+    final started = await _post('/auth/me/passkeys/start', {
+      'proof': proof,
+      'name': name,
+    }, authenticated: true);
+    await _post('/auth/me/passkeys/finish', {
+      'ceremony_id': started['ceremony_id'],
+      'credential': await _createPasskey(started),
+    }, authenticated: true);
+  }
+
+  Future<void> deletePasskey(String id, Map<String, dynamic> proof) => _post(
+    '/auth/me/passkeys/$id/remove',
+    {'proof': proof},
+    authenticated: true,
+  );
+
+  Future<Map<String, dynamic>> _createPasskey(
+    Map<String, dynamic> started,
+  ) async {
+    final options = started['options'] as Map<String, dynamic>;
+    try {
+      final created = await PasskeyAuthenticator().register(
+        RegisterRequestType.fromJson(
+          options['publicKey'] as Map<String, dynamic>,
+        ),
+      );
+      return created.toJson();
+    } on Exception catch (error) {
+      throw AuthException(_passkeyError(error));
+    }
+  }
+
+  Future<Map<String, dynamic>> _usePasskey(Map<String, dynamic> started) async {
+    final options = started['options'] as Map<String, dynamic>;
+    try {
+      final answer = await PasskeyAuthenticator().authenticate(
+        AuthenticateRequestType.fromJson(
+          options['publicKey'] as Map<String, dynamic>,
+        ),
+      );
+      return answer.toJson();
+    } on Exception catch (error) {
+      throw AuthException(_passkeyError(error));
+    }
+  }
+
+  static AuthError _passkeyError(Exception error) => switch (error) {
+    PasskeyAuthCancelledException() => AuthError.cancelled,
+    PasskeyUnsupportedException() ||
+    DeviceNotSupportedException() ||
+    DomainNotAssociatedException() => AuthError.passkeyUnsupported,
+    _ => AuthError.passkeyRejected,
+  };
 
   Future<List<OidcProviderInfo>> oidcProviders() async {
     try {
@@ -216,33 +356,36 @@ class AuthService {
     );
   }
 
-  Future<void> changePassword({
-    required String currentPassword,
-    required String code,
-    required String newPassword,
-  }) => _post('/auth/me/password', {
-    'current_password': currentPassword,
-    'code': code,
-    'new_password': newPassword,
-  }, authenticated: true);
+  Future<void> setPassword(Map<String, dynamic> proof, String newPassword) =>
+      _post('/auth/me/password', {
+        'proof': proof,
+        'new_password': newPassword,
+      }, authenticated: true);
 
-  Future<AuthenticatorSetup> startAuthenticatorReplacement(
-    String password,
-    String code,
+  Future<void> removePassword(Map<String, dynamic> proof) =>
+      _post('/auth/me/password/remove', {'proof': proof}, authenticated: true);
+
+  Future<AuthenticatorSetup> startAuthenticatorSetup(
+    Map<String, dynamic> proof,
   ) async {
     final body = await _post('/auth/me/authenticator', {
-      'password': password,
-      'code': code,
+      'proof': proof,
     }, authenticated: true);
     return AuthenticatorSetup.fromJson(body);
   }
 
-  Future<List<String>> confirmAuthenticatorReplacement(String code) async {
+  Future<List<String>> confirmAuthenticatorSetup(String code) async {
     final body = await _post('/auth/me/authenticator/confirm', {
       'code': code,
     }, authenticated: true);
     return (body['recovery_codes'] as List).cast<String>();
   }
+
+  Future<void> removeAuthenticator(Map<String, dynamic> proof) => _post(
+    '/auth/me/authenticator/remove',
+    {'proof': proof},
+    authenticated: true,
+  );
 
   Future<String?> sessionToken() => _storage.read(_tokenKey);
 

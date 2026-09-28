@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use shopping::domain::auth::{AuthenticatorSetup, MailError, Mailer, OidcProvider};
+use shopping::domain::auth::{AuthenticatorSetup, MailError, Mailer, OidcProvider, Proof};
 use shopping::domain::notification::{ChangeNotifier, ChangeSubscription, UserEvent};
 use shopping::domain::{account, auth, command, debug, item, sharing};
 use shopping::entities::command::{Command, CommandOutcome};
@@ -239,9 +239,19 @@ pub fn auth_handler_with(
         Arc::new(PgAuthRepository::new(pool.clone(), &TEST_REFRESH_TOKEN_KEY).unwrap()),
         mailer,
         oidc_providers,
+        Arc::new(test_webauthn()),
         accounts,
         notifier,
     )
+}
+
+pub const WEB_ORIGIN: &str = "http://localhost:8080";
+
+pub fn test_webauthn() -> webauthn_rs::Webauthn {
+    webauthn_rs::WebauthnBuilder::new("localhost", &WEB_ORIGIN.parse().unwrap())
+        .unwrap()
+        .build()
+        .unwrap()
 }
 
 pub fn totp_code(secret: &str, steps_ahead: u64) -> String {
@@ -283,9 +293,19 @@ pub async fn start_sign_up(
         .await
         .expect("registration must start");
     let code = mailer().last_code_for(email).expect("a code must be sent");
-    auth.confirm_registration_email(registration, &code, PASSWORD)
+    auth.confirm_registration_email(registration, &code, Some(PASSWORD))
         .await
-        .expect("the emailed code must be accepted")
+        .expect("the emailed code must be accepted");
+    auth.start_registration_authenticator(registration)
+        .await
+        .expect("a password account may use an authenticator app")
+}
+
+pub fn password_proof<'a>(user: &'a RegisteredUser, recovery_code: usize) -> Proof<'a> {
+    Proof::Password {
+        password: &user.password,
+        code: &user.recovery_codes[recovery_code],
+    }
 }
 
 pub async fn register(auth: &auth::Handler, name: &str) -> RegisteredUser {
@@ -472,6 +492,12 @@ pub fn test_config() -> shopping::config::Config {
                 .encode(TEST_REFRESH_TOKEN_KEY),
             requests_per_minute: 1000,
             oidc_providers: Vec::new(),
+            passkeys: shopping::config::Passkeys {
+                rp_id: "localhost".to_string(),
+                rp_name: "Shopping (test)".to_string(),
+                origins: vec![WEB_ORIGIN.to_string()],
+                android_apps: Vec::new(),
+            },
         },
         smtp: shopping::config::Smtp {
             host: "localhost".to_string(),

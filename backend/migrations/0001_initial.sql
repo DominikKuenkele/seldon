@@ -25,7 +25,8 @@ CREATE TABLE password_credentials (
 
 CREATE TABLE totp_credentials (
     user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    secret BYTEA NOT NULL,
+    -- NULL while a first authenticator is only pending.
+    secret BYTEA,
     -- A replacement authenticator only takes over once a code from it was confirmed.
     pending_secret BYTEA,
     -- A code is valid for a whole time step; remembering the step blocks replays.
@@ -73,6 +74,8 @@ CREATE TABLE login_challenges (
 -- never sent, so the answers can't tell the two apart.
 CREATE TABLE pending_registrations (
     id UUID PRIMARY KEY,
+    -- Chosen up front: a passkey created during sign-up is bound to it.
+    user_id UUID NOT NULL,
     email TEXT NOT NULL,
     email_code_hash TEXT NOT NULL,
     email_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
@@ -90,6 +93,25 @@ CREATE TABLE password_resets (
     user_id UUID REFERENCES users(id) ON DELETE CASCADE,
     email_code_hash TEXT NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE passkeys (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    credential_id BYTEA NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    credential JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_used_at TIMESTAMPTZ
+);
+
+CREATE INDEX passkeys_user_id_idx ON passkeys (user_id);
+
+-- WebAuthn state between the two requests of one exchange, used at most once.
+CREATE TABLE passkey_ceremonies (
+    id UUID PRIMARY KEY,
+    state JSONB NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL
 );
 

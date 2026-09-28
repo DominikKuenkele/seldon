@@ -5,20 +5,26 @@ use aes_gcm::{
     aead::{Aead, Generate, KeyInit, Nonce},
 };
 use async_trait::async_trait;
-use sqlx::PgPool;
+use serde::{Deserialize, Serialize};
+use sqlx::{PgPool, types::Json};
 use uuid::Uuid;
+use webauthn_rs::prelude::{
+    DiscoverableAuthentication, Passkey, PasskeyAuthentication, PasskeyRegistration,
+};
 
 use crate::{
     domain::{
         auth::{
-            ChallengeRepository, CredentialRepository, OidcIdentityRepository, SessionRepository,
-            UserRepository,
+            ChallengeRepository, CredentialRepository, OidcIdentityRepository, PasskeyRepository,
+            SessionRepository, UserRepository,
         },
         error::StorageError,
     },
+    entities::passkey::{PasskeyCeremony, StoredPasskey},
     entities::user::{
-        DeviceSession, LoginChallenge, NewDirectAccount, OidcIdentity, PasswordLogin,
-        PasswordReset, PendingRegistration, SessionUser, TotpSecret, UserKind, UserProfile,
+        CredentialRemoval, DeviceSession, LoginChallenge, NewDirectAccount, OidcIdentity,
+        PasswordLogin, PasswordReset, PendingRegistration, RemovalOutcome, SessionUser, TotpSecret,
+        UserKind, UserProfile, WaysIn,
     },
     infrastructure::postgres::enums::UserKindColumn,
 };
@@ -141,19 +147,31 @@ impl UserRepository for PgAuthRepository {
             Err(error) => return Err(error.into()),
         }
 
-        sqlx::query("INSERT INTO password_credentials (user_id, password_hash) VALUES ($1, $2)")
+        if let Some(password_hash) = &account.password_hash {
+            sqlx::query(
+                "INSERT INTO password_credentials (user_id, password_hash) VALUES ($1, $2)",
+            )
             .bind(account.user_id)
-            .bind(&account.password_hash)
+            .bind(password_hash)
             .execute(&mut *transaction)
             .await?;
-        sqlx::query(
-            "INSERT INTO totp_credentials (user_id, secret, last_used_step) VALUES ($1, $2, $3)",
-        )
-        .bind(account.user_id)
-        .bind(&account.totp_secret)
-        .bind(account.totp_step as i64)
-        .execute(&mut *transaction)
-        .await?;
+        }
+        if let Some(authenticator) = &account.authenticator {
+            sqlx::query(
+                "INSERT INTO totp_credentials (user_id, secret, last_used_step) \
+                 VALUES ($1, $2, $3)",
+            )
+            .bind(account.user_id)
+            .bind(&authenticator.secret)
+            .bind(authenticator.step as i64)
+            .execute(&mut *transaction)
+            .await?;
+        }
+        if let Some(passkey) = &account.passkey
+            && !insert_passkey(&mut *transaction, passkey).await?
+        {
+            return Ok(false);
+        }
         sqlx::query(
             "INSERT INTO recovery_codes (user_id, code_hash) \
              SELECT $1, code_hash FROM UNNEST($2::TEXT[]) AS code_hash",
@@ -170,13 +188,13 @@ impl UserRepository for PgAuthRepository {
         Ok(true)
     }
 
-    async fn direct_email_taken(&self, email: &str) -> Result<bool, StorageError> {
-        Ok(sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM users WHERE kind = 'direct' AND email = $1)",
+    async fn direct_user_id(&self, email: &str) -> Result<Option<Uuid>, StorageError> {
+        Ok(
+            sqlx::query_scalar("SELECT id FROM users WHERE kind = 'direct' AND email = $1")
+                .bind(email)
+                .fetch_optional(&self.pool)
+                .await?,
         )
-        .bind(email)
-        .fetch_one(&self.pool)
-        .await?)
     }
 
     async fn profile(&self, user_id: Uuid) -> Result<Option<UserProfile>, StorageError> {
@@ -302,7 +320,7 @@ impl CredentialRepository for PgAuthRepository {
     }
 
     async fn totp(&self, user_id: Uuid) -> Result<Option<TotpSecret>, StorageError> {
-        let row: Option<(Vec<u8>, Option<Vec<u8>>)> = sqlx::query_as(
+        let row: Option<(Option<Vec<u8>>, Option<Vec<u8>>)> = sqlx::query_as(
             "SELECT secret, pending_secret FROM totp_credentials WHERE user_id = $1",
         )
         .bind(user_id)
@@ -334,12 +352,85 @@ impl CredentialRepository for PgAuthRepository {
     }
 
     async fn set_pending_totp(&self, user_id: Uuid, secret: &[u8]) -> Result<(), StorageError> {
-        sqlx::query("UPDATE totp_credentials SET pending_secret = $2 WHERE user_id = $1")
-            .bind(user_id)
-            .bind(secret)
-            .execute(&self.pool)
-            .await?;
+        sqlx::query(
+            "INSERT INTO totp_credentials (user_id, pending_secret) VALUES ($1, $2) \
+             ON CONFLICT (user_id) DO UPDATE SET pending_secret = EXCLUDED.pending_secret",
+        )
+        .bind(user_id)
+        .bind(secret)
+        .execute(&self.pool)
+        .await?;
         Ok(())
+    }
+
+    async fn remove_credential(
+        &self,
+        user_id: Uuid,
+        removal: CredentialRemoval,
+        still_allowed: for<'a> fn(&'a WaysIn) -> bool,
+    ) -> Result<RemovalOutcome, StorageError> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE")
+            .bind(user_id)
+            .execute(&mut *transaction)
+            .await?;
+        let (password, authenticator, passkeys): (bool, bool, i64) = sqlx::query_as(
+            "SELECT \
+             EXISTS (SELECT 1 FROM password_credentials WHERE user_id = $1), \
+             EXISTS (SELECT 1 FROM totp_credentials WHERE user_id = $1 AND secret IS NOT NULL), \
+             (SELECT COUNT(*) FROM passkeys WHERE user_id = $1)",
+        )
+        .bind(user_id)
+        .fetch_one(&mut *transaction)
+        .await?;
+        let current = WaysIn {
+            password,
+            authenticator,
+            passkeys: passkeys as usize,
+        };
+
+        let (remaining, delete) = match removal {
+            CredentialRemoval::Password if password => (
+                WaysIn {
+                    password: false,
+                    ..current
+                },
+                sqlx::query("DELETE FROM password_credentials WHERE user_id = $1").bind(user_id),
+            ),
+            CredentialRemoval::Authenticator if authenticator => (
+                WaysIn {
+                    authenticator: false,
+                    ..current
+                },
+                sqlx::query("DELETE FROM totp_credentials WHERE user_id = $1").bind(user_id),
+            ),
+            CredentialRemoval::Passkey(id) => {
+                let owned: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM passkeys WHERE id = $1 AND user_id = $2)",
+                )
+                .bind(id)
+                .bind(user_id)
+                .fetch_one(&mut *transaction)
+                .await?;
+                if !owned {
+                    return Ok(RemovalOutcome::NotFound);
+                }
+                (
+                    WaysIn {
+                        passkeys: current.passkeys - 1,
+                        ..current
+                    },
+                    sqlx::query("DELETE FROM passkeys WHERE id = $1").bind(id),
+                )
+            }
+            _ => return Ok(RemovalOutcome::NotFound),
+        };
+        if !still_allowed(&remaining) {
+            return Ok(RemovalOutcome::WouldLockOut);
+        }
+        delete.execute(&mut *transaction).await?;
+        transaction.commit().await?;
+        Ok(RemovalOutcome::Removed)
     }
 
     async fn use_totp_step(&self, user_id: Uuid, step: u64) -> Result<bool, StorageError> {
@@ -492,6 +583,7 @@ impl SessionRepository for PgAuthRepository {
 }
 
 type PendingRegistrationRow = (
+    Uuid,
     String,
     String,
     bool,
@@ -511,10 +603,11 @@ impl ChallengeRepository for PgAuthRepository {
     ) -> Result<(), StorageError> {
         sqlx::query(
             "INSERT INTO pending_registrations \
-             (id, email, email_code_hash, guest_user_id, device_name, expires_at) \
-             VALUES ($1, $2, $3, $4, $5, NOW() + make_interval(secs => $6))",
+             (id, user_id, email, email_code_hash, guest_user_id, device_name, expires_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, NOW() + make_interval(secs => $7))",
         )
         .bind(registration.id)
+        .bind(registration.user_id)
         .bind(&registration.email)
         .bind(&registration.email_code_hash)
         .bind(registration.guest_user_id)
@@ -530,7 +623,7 @@ impl ChallengeRepository for PgAuthRepository {
         id: Uuid,
     ) -> Result<Option<PendingRegistration>, StorageError> {
         let row: Option<PendingRegistrationRow> = sqlx::query_as(
-            "SELECT email, email_code_hash, email_confirmed, password_hash, totp_secret, \
+            "SELECT user_id, email, email_code_hash, email_confirmed, password_hash, totp_secret, \
              guest_user_id, device_name, attempts \
              FROM pending_registrations WHERE id = $1 AND expires_at > NOW()",
         )
@@ -539,6 +632,7 @@ impl ChallengeRepository for PgAuthRepository {
         .await?;
         Ok(row.map(
             |(
+                user_id,
                 email,
                 email_code_hash,
                 email_confirmed,
@@ -549,6 +643,7 @@ impl ChallengeRepository for PgAuthRepository {
                 attempts,
             )| PendingRegistration {
                 id,
+                user_id,
                 email,
                 email_code_hash,
                 email_confirmed,
@@ -564,18 +659,25 @@ impl ChallengeRepository for PgAuthRepository {
     async fn confirm_registration_email(
         &self,
         id: Uuid,
-        password_hash: &str,
-        totp_secret: &[u8],
+        password_hash: Option<&str>,
     ) -> Result<(), StorageError> {
         sqlx::query(
-            "UPDATE pending_registrations \
-             SET email_confirmed = TRUE, password_hash = $2, totp_secret = $3 WHERE id = $1",
+            "UPDATE pending_registrations SET email_confirmed = TRUE, password_hash = $2 \
+             WHERE id = $1",
         )
         .bind(id)
         .bind(password_hash)
-        .bind(totp_secret)
         .execute(&self.pool)
         .await?;
+        Ok(())
+    }
+
+    async fn set_registration_totp(&self, id: Uuid, secret: &[u8]) -> Result<(), StorageError> {
+        sqlx::query("UPDATE pending_registrations SET totp_secret = $2 WHERE id = $1")
+            .bind(id)
+            .bind(secret)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
@@ -765,4 +867,205 @@ impl OidcIdentityRepository for PgAuthRepository {
             })
             .collect())
     }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum CeremonyJson {
+    SignUp {
+        registration_id: Uuid,
+        state: PasskeyRegistration,
+    },
+    Reauthentication {
+        user_id: Uuid,
+        state: PasskeyAuthentication,
+    },
+    Registration {
+        user_id: Uuid,
+        name: String,
+        state: PasskeyRegistration,
+    },
+    Login {
+        guest_user_id: Option<Uuid>,
+        device_name: String,
+        state: DiscoverableAuthentication,
+    },
+    SecondFactor {
+        login_challenge_id: Uuid,
+        state: PasskeyAuthentication,
+    },
+}
+
+impl From<&PasskeyCeremony> for CeremonyJson {
+    fn from(ceremony: &PasskeyCeremony) -> Self {
+        match ceremony {
+            PasskeyCeremony::SignUp {
+                registration_id,
+                state,
+            } => Self::SignUp {
+                registration_id: *registration_id,
+                state: state.clone(),
+            },
+            PasskeyCeremony::Reauthentication { user_id, state } => Self::Reauthentication {
+                user_id: *user_id,
+                state: state.clone(),
+            },
+            PasskeyCeremony::Registration {
+                user_id,
+                name,
+                state,
+            } => Self::Registration {
+                user_id: *user_id,
+                name: name.clone(),
+                state: state.clone(),
+            },
+            PasskeyCeremony::Login {
+                guest_user_id,
+                device_name,
+                state,
+            } => Self::Login {
+                guest_user_id: *guest_user_id,
+                device_name: device_name.clone(),
+                state: state.clone(),
+            },
+            PasskeyCeremony::SecondFactor {
+                login_challenge_id,
+                state,
+            } => Self::SecondFactor {
+                login_challenge_id: *login_challenge_id,
+                state: state.clone(),
+            },
+        }
+    }
+}
+
+impl From<CeremonyJson> for PasskeyCeremony {
+    fn from(ceremony: CeremonyJson) -> Self {
+        match ceremony {
+            CeremonyJson::SignUp {
+                registration_id,
+                state,
+            } => Self::SignUp {
+                registration_id,
+                state,
+            },
+            CeremonyJson::Reauthentication { user_id, state } => {
+                Self::Reauthentication { user_id, state }
+            }
+            CeremonyJson::Registration {
+                user_id,
+                name,
+                state,
+            } => Self::Registration {
+                user_id,
+                name,
+                state,
+            },
+            CeremonyJson::Login {
+                guest_user_id,
+                device_name,
+                state,
+            } => Self::Login {
+                guest_user_id,
+                device_name,
+                state,
+            },
+            CeremonyJson::SecondFactor {
+                login_challenge_id,
+                state,
+            } => Self::SecondFactor {
+                login_challenge_id,
+                state,
+            },
+        }
+    }
+}
+
+type PasskeyRow = (Uuid, String, Json<Passkey>, i64, Option<i64>);
+
+#[async_trait]
+impl PasskeyRepository for PgAuthRepository {
+    async fn add_passkey(&self, passkey: &StoredPasskey) -> Result<bool, StorageError> {
+        insert_passkey(&self.pool, passkey).await
+    }
+
+    async fn passkeys(&self, user_id: Uuid) -> Result<Vec<StoredPasskey>, StorageError> {
+        let rows: Vec<PasskeyRow> = sqlx::query_as(
+            "SELECT id, name, credential, \
+             (EXTRACT(EPOCH FROM created_at) * 1000)::BIGINT, \
+             (EXTRACT(EPOCH FROM last_used_at) * 1000)::BIGINT \
+             FROM passkeys WHERE user_id = $1 ORDER BY created_at",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(
+                |(id, name, Json(key), created_at_ms, last_used_at_ms)| StoredPasskey {
+                    id,
+                    user_id,
+                    name,
+                    key,
+                    created_at_ms,
+                    last_used_at_ms,
+                },
+            )
+            .collect())
+    }
+
+    async fn save_passkey_use(&self, id: Uuid, key: &Passkey) -> Result<(), StorageError> {
+        sqlx::query("UPDATE passkeys SET credential = $2, last_used_at = NOW() WHERE id = $1")
+            .bind(id)
+            .bind(Json(key))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn create_ceremony(
+        &self,
+        id: Uuid,
+        ceremony: &PasskeyCeremony,
+        ttl: Duration,
+    ) -> Result<(), StorageError> {
+        sqlx::query(
+            "INSERT INTO passkey_ceremonies (id, state, expires_at) \
+             VALUES ($1, $2, NOW() + make_interval(secs => $3))",
+        )
+        .bind(id)
+        .bind(Json(CeremonyJson::from(ceremony)))
+        .bind(seconds(ttl))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn take_ceremony(&self, id: Uuid) -> Result<Option<PasskeyCeremony>, StorageError> {
+        let state: Option<Json<CeremonyJson>> = sqlx::query_scalar(
+            "DELETE FROM passkey_ceremonies WHERE id = $1 AND expires_at > NOW() RETURNING state",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(state.map(|Json(ceremony)| ceremony.into()))
+    }
+}
+
+async fn insert_passkey(
+    executor: impl sqlx::PgExecutor<'_>,
+    passkey: &StoredPasskey,
+) -> Result<bool, StorageError> {
+    let inserted = sqlx::query(
+        "INSERT INTO passkeys (id, user_id, credential_id, name, credential) \
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
+    )
+    .bind(passkey.id)
+    .bind(passkey.user_id)
+    .bind(passkey.key.cred_id().as_ref())
+    .bind(&passkey.name)
+    .bind(Json(&passkey.key))
+    .execute(executor)
+    .await?;
+    Ok(inserted.rows_affected() == 1)
 }

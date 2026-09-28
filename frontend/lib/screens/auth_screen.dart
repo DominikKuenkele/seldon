@@ -7,11 +7,13 @@ import '../l10n/l10n.dart';
 import '../models/auth.dart';
 import '../services/auth_service.dart';
 import '../services/oidc_login.dart';
+import '../widgets/code_field.dart';
 
 enum _Step {
   credentials,
   secondFactor,
   emailCode,
+  chooseMethod,
   passwordReset,
   authenticatorSetup,
   recoveryCodes,
@@ -144,11 +146,26 @@ class _AuthScreenState extends State<AuthScreen> {
     _goTo(_Step.recoveryCodes);
   });
 
+  String? get _chosenPassword =>
+      _passwordController.text.isEmpty ? null : _passwordController.text;
+
   Future<void> _submitEmailCode() => _run(() async {
-    _setup = await _authService.confirmRegistrationEmail(
+    await _authService.confirmRegistrationEmail(
       _registrationId!,
       _codeController.text.trim(),
-      _passwordController.text,
+      _chosenPassword,
+    );
+    _goTo(_Step.chooseMethod);
+  });
+
+  Future<void> _signUpWithPasskey() => _run(() async {
+    _recoveryCodes = await _authService.signUpWithPasskey(_registrationId!);
+    _goTo(_Step.recoveryCodes);
+  });
+
+  Future<void> _signUpWithAuthenticator() => _run(() async {
+    _setup = await _authService.startRegistrationAuthenticator(
+      _registrationId!,
     );
     _goTo(_Step.authenticatorSetup);
   });
@@ -168,7 +185,8 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _submitPasswordReset() async {
-    if (_newPasswordController.text.length < minPasswordLength) {
+    final newPassword = _newPasswordController.text;
+    if (newPassword.isNotEmpty && newPassword.length < minPasswordLength) {
       setState(
         () => _errorMessage = context.l10n.authPasswordTooShort(
           minPasswordLength,
@@ -181,7 +199,7 @@ class _AuthScreenState extends State<AuthScreen> {
         resetId: _resetId!,
         emailCode: _codeController.text.trim(),
         secondFactor: _secondFactorController.text.trim(),
-        newPassword: _newPasswordController.text,
+        newPassword: newPassword.isEmpty ? null : newPassword,
       );
       _finish();
     });
@@ -191,6 +209,16 @@ class _AuthScreenState extends State<AuthScreen> {
     await _authService.discardSignedOutAccount();
     if (mounted) Navigator.of(context).pushReplacementNamed('/');
   }
+
+  Future<void> _signInWithPasskey() => _run(() async {
+    await _authService.signInWithPasskey();
+    _finish();
+  });
+
+  Future<void> _confirmWithPasskey() => _run(() async {
+    await _authService.confirmLoginWithPasskey(_challengeId!);
+    _finish();
+  });
 
   Future<void> _signInWith(OidcProviderInfo provider) => _run(() async {
     await signInWithOidc(provider, auth: _authService);
@@ -234,16 +262,48 @@ class _AuthScreenState extends State<AuthScreen> {
       title: context.l10n.authSecondFactorTitle,
       hint: context.l10n.authSecondFactorHint,
       onSubmit: _submitSecondFactor,
+      acceptsRecoveryCode: true,
+      extra: [
+        const SizedBox(height: 8),
+        TextButton.icon(
+          icon: const Icon(Icons.key, color: Colors.black),
+          onPressed: _isLoading ? null : _confirmWithPasskey,
+          label: Text(context.l10n.authUsePasskey, style: _secondaryStyle),
+        ),
+      ],
     ),
     _Step.emailCode => _buildCodeStep(
       title: context.l10n.authVerifyEmailTitle,
       hint: context.l10n.authVerifyEmailHint(_emailController.text.trim()),
       onSubmit: _submitEmailCode,
     ),
+    _Step.chooseMethod => _buildChooseMethod(),
     _Step.passwordReset => _buildPasswordReset(),
     _Step.authenticatorSetup => _buildAuthenticatorSetup(),
     _Step.recoveryCodes => _buildRecoveryCodes(),
   };
+
+  List<Widget> _buildChooseMethod() {
+    final l10n = context.l10n;
+    return [
+      _title(l10n.authChooseMethodTitle),
+      const SizedBox(height: 12),
+      Text(
+        l10n.authChooseMethodHint,
+        style: _secondaryStyle,
+        textAlign: TextAlign.center,
+      ),
+      const SizedBox(height: 24),
+      _primaryButton(l10n.authCreatePasskey, _signUpWithPasskey),
+      if (_chosenPassword != null) ...[
+        const SizedBox(height: 12),
+        _secondaryButton(
+          l10n.authUseAuthenticatorApp,
+          _isLoading ? null : _signUpWithAuthenticator,
+        ),
+      ],
+    ];
+  }
 
   List<Widget> _buildPasswordReset() {
     final l10n = context.l10n;
@@ -256,22 +316,22 @@ class _AuthScreenState extends State<AuthScreen> {
         textAlign: TextAlign.center,
       ),
       const SizedBox(height: 24),
-      TextField(
+      CodeField(
         controller: _codeController,
         autofocus: true,
         decoration: _inputDecoration(l10n.authEmailCode),
-        autofillHints: const [AutofillHints.oneTimeCode],
       ),
       const SizedBox(height: 16),
-      TextField(
+      CodeField(
         controller: _secondFactorController,
         decoration: _inputDecoration(l10n.authSecondFactorCode),
+        acceptsRecoveryCode: true,
       ),
       const SizedBox(height: 16),
       TextField(
         controller: _newPasswordController,
         obscureText: true,
-        decoration: _inputDecoration(l10n.accountNewPassword),
+        decoration: _inputDecoration(l10n.accountNewPasswordOptional),
         autofillHints: const [AutofillHints.newPassword],
         onSubmitted: (_) => _submitPasswordReset(),
       ),
@@ -308,6 +368,13 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
         const SizedBox(height: 24),
       ],
+      if (_isLogin) ...[
+        _secondaryButton(
+          l10n.authSignInWithPasskey,
+          _isLoading ? null : _signInWithPasskey,
+        ),
+        const SizedBox(height: 12),
+      ],
       for (final provider in _providers) ...[
         _secondaryButton(
           l10n.authSignInWith(provider.displayName),
@@ -315,7 +382,7 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
         const SizedBox(height: 12),
       ],
-      if (_providers.isNotEmpty) ...[
+      if (_isLogin || _providers.isNotEmpty) ...[
         Text(l10n.authOr, textAlign: TextAlign.center, style: _secondaryStyle),
         const SizedBox(height: 12),
       ],
@@ -339,7 +406,9 @@ class _AuthScreenState extends State<AuthScreen> {
             const SizedBox(height: 16),
             TextFormField(
               controller: _passwordController,
-              decoration: _inputDecoration(l10n.authPassword),
+              decoration: _inputDecoration(
+                _isLogin ? l10n.authPassword : l10n.authPasswordOptional,
+              ),
               style: GoogleFonts.prata(fontSize: 16),
               obscureText: true,
               autofillHints: [
@@ -348,10 +417,11 @@ class _AuthScreenState extends State<AuthScreen> {
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _submitCredentials(),
               validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return l10n.authEnterPassword;
-                }
-                if (!_isLogin && value.length < minPasswordLength) {
+                final password = value ?? '';
+                if (_isLogin && password.isEmpty) return l10n.authEnterPassword;
+                if (!_isLogin &&
+                    password.isNotEmpty &&
+                    password.length < minPasswordLength) {
                   return l10n.authPasswordTooShort(minPasswordLength);
                 }
                 return null;
@@ -459,6 +529,7 @@ class _AuthScreenState extends State<AuthScreen> {
     required String title,
     required String hint,
     required Future<void> Function() onSubmit,
+    bool acceptsRecoveryCode = false,
     List<Widget> above = const [],
     List<Widget> extra = const [],
   }) => [
@@ -467,13 +538,13 @@ class _AuthScreenState extends State<AuthScreen> {
     Text(hint, style: _secondaryStyle, textAlign: TextAlign.center),
     const SizedBox(height: 24),
     ...above,
-    TextField(
+    CodeField(
       controller: _codeController,
       autofocus: true,
       decoration: _inputDecoration(context.l10n.authCode),
       style: GoogleFonts.prata(fontSize: 20, letterSpacing: 4),
       textAlign: TextAlign.center,
-      autofillHints: const [AutofillHints.oneTimeCode],
+      acceptsRecoveryCode: acceptsRecoveryCode,
       onSubmitted: (_) => onSubmit(),
     ),
     const SizedBox(height: 24),

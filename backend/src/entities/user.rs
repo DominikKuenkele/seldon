@@ -1,5 +1,7 @@
 use uuid::Uuid;
 
+use crate::entities::passkey::StoredPasskey;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UserKind {
     Anonymous,
@@ -41,13 +43,14 @@ pub struct PasswordLogin {
 
 #[derive(Debug, Clone)]
 pub struct TotpSecret {
-    pub secret: Vec<u8>,
+    pub secret: Option<Vec<u8>>,
     pub pending_secret: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone)]
 pub struct PendingRegistration {
     pub id: Uuid,
+    pub user_id: Uuid,
     pub email: String,
     pub email_code_hash: String,
     pub email_confirmed: bool,
@@ -63,11 +66,45 @@ pub struct NewDirectAccount {
     pub user_id: Uuid,
     pub replaces_guest: bool,
     pub email: String,
-    pub password_hash: String,
-    pub totp_secret: Vec<u8>,
-    pub totp_step: u64,
+    pub password_hash: Option<String>,
+    pub authenticator: Option<ConfirmedTotp>,
+    pub passkey: Option<StoredPasskey>,
     pub recovery_code_hashes: Vec<String>,
     pub registration_id: Uuid,
+}
+
+#[derive(Debug, Clone)]
+pub struct ConfirmedTotp {
+    pub secret: Vec<u8>,
+    pub step: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialRemoval {
+    Password,
+    Authenticator,
+    Passkey(Uuid),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemovalOutcome {
+    Removed,
+    NotFound,
+    WouldLockOut,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WaysIn {
+    pub password: bool,
+    pub authenticator: bool,
+    pub passkeys: usize,
+}
+
+impl WaysIn {
+    /// A passkey is two factors on its own; a password needs the app beside it.
+    pub fn can_sign_in(&self) -> bool {
+        self.passkeys > 0 || (self.password && self.authenticator)
+    }
 }
 
 #[derive(Debug, Clone)]

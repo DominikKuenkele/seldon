@@ -191,9 +191,9 @@
   "accountSaved": "Saved",
   "authSessionEnded": "You were signed out. Sign in again to sync your latest changes.",
   "authDiscardAndContinueAsGuest": "Discard them and continue as guest",
-  "authForgotPassword": "Forgot password?",
-  "authResetTitle": "Reset password",
-  "authResetHint": "If {email} has an account, we sent a code to it. You also need a code from your authenticator, or a recovery code.",
+  "authForgotPassword": "Can't sign in?",
+  "authResetTitle": "Can't sign in?",
+  "authResetHint": "If {email} has an account, we sent a code to it. You also need a code from your authenticator app or one of your recovery codes. Afterwards you can add a new passkey in the settings.",
   "authEmailCode": "Code from the email",
   "authSecondFactorCode": "Authenticator or recovery code",
   "@authResetHint": {
@@ -202,5 +202,25 @@
         "type": "String"
       }
     }
-  }
+  },
+  "authSignInWithPasskey": "Sign in with a passkey",
+  "authUsePasskey": "Use a passkey or security key",
+  "accountPasskeys": "Passkeys and security keys",
+  "accountAddPasskey": "Add a passkey or security key",
+  "accountPasskeyNeverUsed": "Not used yet",
+  "errorPasskeyRejected": "The passkey wasn't accepted",
+  "errorPasskeyUnsupported": "Passkeys aren't available on this device",
+  "authPasswordOptional": "Password (optional)",
+  "authChooseMethodTitle": "How do you want to sign in?",
+  "authChooseMethodHint": "With a passkey, your phone or security key confirms it's you, no password needed. With a password, an authenticator app adds the second step.",
+  "authCreatePasskey": "Create a passkey",
+  "authUseAuthenticatorApp": "Use an authenticator app",
+  "accountNewPasswordOptional": "New password (optional)",
+  "accountSetPassword": "Set a password",
+  "accountRemovePassword": "Remove password",
+  "accountSetUpAuthenticator": "Set up an authenticator app",
+  "accountRemoveAuthenticator": "Remove authenticator app",
+  "errorLastWayIn": "That would leave no way to sign in",
+  "authUseRecoveryCode": "Use a recovery code instead",
+  "authUseAuthenticatorCode": "Use an authenticator code"
 }

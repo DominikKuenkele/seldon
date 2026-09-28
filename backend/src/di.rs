@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use sqlx::PgPool;
+use webauthn_rs::{Webauthn, WebauthnBuilder, prelude::Url};
 
 use crate::{
-    config::Config,
+    config::{Config, Passkeys},
     domain::{
         self,
         auth::{Mailer, OidcProvider},
@@ -75,6 +76,7 @@ impl DIContainer {
             Arc::new(auth_repository),
             mailer,
             oidc_providers,
+            Arc::new(webauthn(&config.auth.passkeys)?),
             account_handler,
             notifier,
         ));
@@ -95,4 +97,16 @@ impl DIContainer {
             sharing_handler,
         })
     }
+}
+
+fn webauthn(config: &Passkeys) -> Result<Webauthn, Box<dyn std::error::Error>> {
+    let mut origins = config.origins.iter().map(|origin| Url::parse(origin));
+    let first = origins
+        .next()
+        .ok_or("auth.passkeys.origins needs at least one origin")??;
+    let mut builder = WebauthnBuilder::new(&config.rp_id, &first)?.rp_name(&config.rp_name);
+    for origin in origins {
+        builder = builder.append_allowed_origin(&origin?);
+    }
+    Ok(builder.build()?)
 }

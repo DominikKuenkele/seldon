@@ -107,11 +107,12 @@ class Device {
 
   Future<void> signUp(User newUser) async {
     final registration = await auth.startRegistration(newUser.email);
-    final setup = await auth.confirmRegistrationEmail(
+    await auth.confirmRegistrationEmail(
       registration,
       await _emailedCode(newUser.email),
       password,
     );
+    final setup = await auth.startRegistrationAuthenticator(registration);
     newUser._recoveryCodes.addAll(
       await auth.confirmRegistration(
         setup.registrationId,

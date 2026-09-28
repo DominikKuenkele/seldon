@@ -3,6 +3,7 @@ pub mod command;
 pub mod item;
 pub mod membership;
 pub mod ordering;
+pub mod passkey;
 pub mod shop;
 pub mod sync;
 pub mod user;

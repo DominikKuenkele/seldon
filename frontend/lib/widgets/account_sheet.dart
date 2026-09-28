@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import '../models/auth.dart';
 import '../models/profile.dart';
 import '../services/auth_service.dart';
+import 'code_field.dart';
 import 'sheet_handle.dart';
 
 class AccountSheet extends StatefulWidget {
@@ -27,19 +28,28 @@ class _AccountSheetState extends State<AccountSheet> {
   final AuthService _authService = AuthService();
 
   List<DeviceSession>? _sessions;
+  AccountSecurity? _security;
   String? _error;
   bool _busy = false;
+
+  bool get _isDirect => widget.profile.kind == AccountKind.direct;
 
   @override
   void initState() {
     super.initState();
-    _loadSessions();
+    _load();
   }
 
-  Future<void> _loadSessions() async {
+  Future<void> _load() async {
     await _run(() async {
       final sessions = await _authService.sessions();
-      if (mounted) setState(() => _sessions = sessions);
+      final security = _isDirect ? await _authService.security() : null;
+      if (mounted) {
+        setState(() {
+          _sessions = sessions;
+          _security = security;
+        });
+      }
     });
   }
 
@@ -52,10 +62,51 @@ class _AccountSheetState extends State<AccountSheet> {
       await action();
       return true;
     } on AuthException catch (e) {
-      if (mounted) setState(() => _error = context.l10n.authError(e.error));
+      if (mounted && e.error != AuthError.cancelled) {
+        setState(() => _error = context.l10n.authError(e.error));
+      }
       return false;
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// A passkey if there is one, else (or if that fails) the password with a
+  /// code; `null` if cancelled.
+  Future<Map<String, dynamic>?> _proveItsYou(String title) async {
+    final security = _security;
+    if (security != null && security.passkeys.isNotEmpty) {
+      try {
+        return await _authService.passkeyProof();
+      } on AuthException catch (e) {
+        if (!security.hasPassword) {
+          if (mounted && e.error != AuthError.cancelled) {
+            setState(() => _error = context.l10n.authError(e.error));
+          }
+          return null;
+        }
+      }
+      if (!mounted) return null;
+    }
+    final l10n = context.l10n;
+    final values = await _askFor([
+      (l10n.authPassword, _Input.password),
+      (l10n.authSecondFactorCode, _Input.secondFactor),
+    ], title: title);
+    return values == null
+        ? null
+        : _authService.passwordProof(values[0], values[1]);
+  }
+
+  Future<void> _change(
+    String title,
+    Future<void> Function(Map<String, dynamic> proof) change,
+  ) async {
+    final proof = await _proveItsYou(title);
+    if (proof == null || !mounted) return;
+    if (await _run(() => change(proof)) && mounted) {
+      _saved();
+      _load();
     }
   }
 
@@ -64,45 +115,33 @@ class _AccountSheetState extends State<AccountSheet> {
         .showSnackBar(SnackBar(content: Text(context.l10n.accountSaved)));
   }
 
-  Future<void> _changePassword() async {
+  Future<void> _setPassword() async {
     final l10n = context.l10n;
-    final values = await _askFor([
-      (l10n.accountCurrentPassword, true),
-      (l10n.authCode, false),
-      (l10n.accountNewPassword, true),
-    ], title: l10n.accountChangePassword);
-    if (values == null) return;
-    final changed = await _run(
-      () => _authService.changePassword(
-        currentPassword: values[0],
-        code: values[1],
-        newPassword: values[2],
-      ),
+    final title = _security!.hasPassword
+        ? l10n.accountChangePassword
+        : l10n.accountSetPassword;
+    final newPassword = await _askFor([
+      (l10n.accountNewPassword, _Input.password),
+    ], title: title);
+    if (newPassword == null || !mounted) return;
+    await _change(
+      title,
+      (proof) => _authService.setPassword(proof, newPassword[0]),
     );
-    if (changed && mounted) {
-      _saved();
-      _loadSessions();
-    }
   }
 
-  Future<void> _replaceAuthenticator() async {
+  Future<void> _setUpAuthenticator() async {
     final l10n = context.l10n;
-    final values = await _askFor([
-      (l10n.authPassword, true),
-      (l10n.authCode, false),
-    ], title: l10n.accountReplaceAuthenticator);
-    if (values == null) return;
+    final proof = await _proveItsYou(l10n.accountSetUpAuthenticator);
+    if (proof == null || !mounted) return;
     AuthenticatorSetup? setup;
     final started = await _run(() async {
-      setup = await _authService.startAuthenticatorReplacement(
-        values[0],
-        values[1],
-      );
+      setup = await _authService.startAuthenticatorSetup(proof);
     });
     if (!started || !mounted) return;
 
     final code = await _askFor(
-      [(l10n.authCode, false)],
+      [(l10n.authCode, _Input.code)],
       title: l10n.authSetupTitle,
       above: [
         Text(l10n.authSetupHint),
@@ -118,13 +157,11 @@ class _AccountSheetState extends State<AccountSheet> {
     if (code == null) return;
     List<String> recoveryCodes = [];
     final confirmed = await _run(() async {
-      recoveryCodes = await _authService.confirmAuthenticatorReplacement(
-        code[0],
-      );
+      recoveryCodes = await _authService.confirmAuthenticatorSetup(code[0]);
     });
     if (confirmed && mounted) {
       await _showRecoveryCodes(recoveryCodes);
-      _loadSessions();
+      _load();
     }
   }
 
@@ -158,9 +195,9 @@ class _AccountSheetState extends State<AccountSheet> {
     ),
   );
 
-  /// One text field per (label, obscured) pair; `null` if cancelled.
+  /// One field per (label, input) pair; `null` if cancelled.
   Future<List<String>?> _askFor(
-    List<(String, bool)> fields, {
+    List<(String, _Input)> fields, {
     required String title,
     List<Widget> above = const [],
   }) async {
@@ -175,11 +212,18 @@ class _AccountSheetState extends State<AccountSheet> {
             children: [
               ...above,
               for (var i = 0; i < fields.length; i++)
-                TextField(
-                  controller: controllers[i],
-                  obscureText: fields[i].$2,
-                  decoration: InputDecoration(labelText: fields[i].$1),
-                ),
+                if (fields[i].$2 == _Input.password)
+                  TextField(
+                    controller: controllers[i],
+                    obscureText: true,
+                    decoration: InputDecoration(labelText: fields[i].$1),
+                  )
+                else
+                  CodeField(
+                    controller: controllers[i],
+                    decoration: InputDecoration(labelText: fields[i].$1),
+                    acceptsRecoveryCode: fields[i].$2 == _Input.secondFactor,
+                  ),
             ],
           ),
         ),
@@ -212,14 +256,12 @@ class _AccountSheetState extends State<AccountSheet> {
 
   Future<void> _signOut(DeviceSession session) async {
     final revoked = await _run(() => _authService.revokeSession(session.id));
-    if (revoked) _loadSessions();
+    if (revoked) _load();
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final profile = widget.profile;
-    final isDirect = profile.kind == AccountKind.direct;
     return Container(
       decoration: const BoxDecoration(
         color: AppStyles.backgroundWhite,
@@ -242,31 +284,14 @@ class _AccountSheetState extends State<AccountSheet> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 4),
-            Text(profile.email ?? '', textAlign: TextAlign.center),
+            Text(widget.profile.email ?? '', textAlign: TextAlign.center),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(_error!, style: const TextStyle(color: Colors.red)),
               ),
-            if (isDirect) ...[
-              ListTile(
-                leading: const Icon(Icons.password),
-                title: Text(l10n.accountChangePassword),
-                onTap: _busy ? null : _changePassword,
-              ),
-              ListTile(
-                leading: const Icon(Icons.phonelink_lock),
-                title: Text(l10n.accountReplaceAuthenticator),
-                onTap: _busy ? null : _replaceAuthenticator,
-              ),
-            ],
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-              child: Text(
-                l10n.accountDevices,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
+            if (_security != null) ..._buildSecurity(_security!),
+            _sectionTitle(l10n.accountDevices),
             if (_sessions == null)
               const Padding(
                 padding: EdgeInsets.all(16),
@@ -309,4 +334,94 @@ class _AccountSheetState extends State<AccountSheet> {
       ),
     );
   }
+
+  List<Widget> _buildSecurity(AccountSecurity security) {
+    final l10n = context.l10n;
+    return [
+      _sectionTitle(l10n.authPassword),
+      ListTile(
+        leading: const Icon(Icons.password),
+        title: Text(
+          security.hasPassword
+              ? l10n.accountChangePassword
+              : l10n.accountSetPassword,
+        ),
+        onTap: _busy ? null : _setPassword,
+      ),
+      if (security.hasPassword)
+        ListTile(
+          leading: const Icon(Icons.remove_circle_outline),
+          title: Text(l10n.accountRemovePassword),
+          onTap: _busy
+              ? null
+              : () => _change(
+                  l10n.accountRemovePassword,
+                  _authService.removePassword,
+                ),
+        ),
+      _sectionTitle(l10n.authUseAuthenticatorApp),
+      ListTile(
+        leading: const Icon(Icons.phonelink_lock),
+        title: Text(
+          security.hasAuthenticator
+              ? l10n.accountReplaceAuthenticator
+              : l10n.accountSetUpAuthenticator,
+        ),
+        onTap: _busy ? null : _setUpAuthenticator,
+      ),
+      if (security.hasAuthenticator)
+        ListTile(
+          leading: const Icon(Icons.remove_circle_outline),
+          title: Text(l10n.accountRemoveAuthenticator),
+          onTap: _busy
+              ? null
+              : () => _change(
+                  l10n.accountRemoveAuthenticator,
+                  _authService.removeAuthenticator,
+                ),
+        ),
+      _sectionTitle(l10n.accountPasskeys),
+      for (final passkey in security.passkeys)
+        ListTile(
+          leading: const Icon(Icons.key),
+          title: Text(passkey.name),
+          subtitle: Text(
+            passkey.lastUsedAt == null
+                ? l10n.accountPasskeyNeverUsed
+                : l10n.accountLastUsed(
+                    MaterialLocalizations.of(context)
+                        .formatMediumDate(passkey.lastUsedAt!),
+                  ),
+          ),
+          trailing: IconButton(
+            icon: const Icon(Icons.delete_outline),
+            tooltip: l10n.remove,
+            onPressed: _busy
+                ? null
+                : () => _change(
+                    l10n.remove,
+                    (proof) => _authService.deletePasskey(passkey.id, proof),
+                  ),
+          ),
+        ),
+      ListTile(
+        leading: const Icon(Icons.add),
+        title: Text(l10n.accountAddPasskey),
+        onTap: _busy
+            ? null
+            : () => _change(
+                l10n.accountAddPasskey,
+                (proof) =>
+                    _authService.addPasskey(proof, AuthService.deviceName()),
+              ),
+      ),
+    ];
+  }
+
+  Widget _sectionTitle(String title) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+    child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+  );
 }
+
+enum _Input { password, code, secondFactor }

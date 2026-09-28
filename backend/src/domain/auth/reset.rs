@@ -10,7 +10,7 @@ pub struct PasswordResetCompletion<'a> {
     pub reset_id: Uuid,
     pub email_code: &'a str,
     pub second_factor: &'a str,
-    pub new_password: &'a str,
+    pub new_password: Option<&'a str>,
     pub device_name: &'a str,
 }
 
@@ -22,11 +22,7 @@ impl Handler {
         device_language: Option<&str>,
     ) -> Result<Uuid, AuthError> {
         let email = normalize_email(email);
-        let user_id = self
-            .repository
-            .password_login(&email)
-            .await?
-            .map(|login| login.user_id);
+        let user_id = self.repository.direct_user_id(&email).await?;
         let code = credentials::new_numeric_code();
         let reset = PasswordReset {
             id: Uuid::new_v4(),
@@ -49,13 +45,16 @@ impl Handler {
     }
 
     /// The emailed code alone isn't enough: a second factor keeps a mailbox
-    /// takeover from becoming an account takeover.
+    /// takeover from becoming an account takeover. Without a new password it just
+    /// signs in, e.g. so a passkey-only account can add a new passkey.
     pub async fn complete_password_reset(
         &self,
         completion: PasswordResetCompletion<'_>,
         guest: Option<SessionUser>,
     ) -> Result<Session, AuthError> {
-        check_password_rules(completion.new_password)?;
+        if let Some(new_password) = completion.new_password {
+            check_password_rules(new_password)?;
+        }
         let reset = self
             .repository
             .password_reset(completion.reset_id)
@@ -81,8 +80,10 @@ impl Handler {
             }
         };
 
-        let hash = credentials::hash_password(completion.new_password).await?;
-        self.repository.set_password(user_id, &hash).await?;
+        if let Some(new_password) = completion.new_password {
+            let hash = credentials::hash_password(new_password).await?;
+            self.repository.set_password(user_id, &hash).await?;
+        }
         self.repository.delete_password_reset(reset.id).await?;
         self.end_other_sessions(user_id, None).await?;
         self.log_into(

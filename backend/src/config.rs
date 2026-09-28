@@ -28,6 +28,24 @@ pub struct Auth {
     pub requests_per_minute: u32,
     #[serde(default)]
     pub oidc_providers: Vec<OidcProviderConfig>,
+    pub passkeys: Passkeys,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Passkeys {
+    /// The domain passkeys are bound to; they can't move to another one later.
+    pub rp_id: String,
+    pub rp_name: String,
+    /// Web origins, plus `android:apk-key-hash:<hash>` for each Android app signature.
+    pub origins: Vec<String>,
+    #[serde(default)]
+    pub android_apps: Vec<AndroidApp>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct AndroidApp {
+    pub package_name: String,
+    pub sha256_cert_fingerprints: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

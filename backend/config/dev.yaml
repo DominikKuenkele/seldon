@@ -17,6 +17,11 @@ auth:
   # Dev only; production needs its own key.
   refresh_token_key: "qgITJKyQaBkDzXZbm/vcdciR1vIrPhk16nMYJSHoFjU="
   requests_per_minute: 120
+  passkeys:
+    rp_id: "localhost"
+    rp_name: "Shopping (dev)"
+    origins:
+      - "http://localhost:8080"
   oidc_providers:
     - id: authentik
       display_name: Authentik

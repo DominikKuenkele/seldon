@@ -101,9 +101,14 @@ coalescing absorbs the echo of this device's own changes.
 - **Everyone starts as a guest:** without a session, `AuthService.ensureSession` (at start
   and on every sync) creates one, and the app opens the shopping screen. `AuthScreen` is
   only reached from the settings ("Create account or sign in") or after a rejected session.
-  Its steps: credentials → second factor (login), or credentials → emailed code →
-  authenticator QR → recovery codes (sign-up), or "Forgot password?" → emailed code +
-  authenticator/recovery code + new password. It also offers each OIDC provider.
+  Its steps: credentials → second factor (login); or email + optional password → emailed
+  code → "passkey or authenticator app" (the app only with a password) → recovery codes
+  (sign-up); or "Can't sign in?" → emailed code + authenticator/recovery code + optional
+  new password. It also offers each OIDC provider,
+  "Sign in with a passkey", and a passkey or security key instead of the code.
+- **Passkeys** go through the `passkeys` plugin (Android Credential Manager, web). On web
+  the plugin needs a global `PasskeyAuthenticator`; `web/passkeys.js` provides it (loaded
+  in `index.html`) instead of the upstream bundle, which is only published on GitHub.
 - **OIDC:** `signInWithOidc` (`lib/services/oidc_login.dart`) runs the provider's page with
   PKCE via `flutter_web_auth_2`, checks `state`, and hands the code to the backend. Redirects:
   `shopping://auth` on Android (`CallbackActivity` in the manifest), `<origin>/auth.html` on
@@ -117,8 +122,9 @@ coalescing absorbs the echo of this device's own changes.
   the same person to sign in again, which then pushes the queued changes. "Discard and
   continue as guest" wipes them. A rejected guest just starts over as a new guest.
 - **Settings:** guests only see "Create account or sign in". Accounts get `AccountSheet`:
-  signed-in devices (sign out others), password and authenticator changes for direct
-  accounts, and logout.
+  signed-in devices (sign out others); for direct accounts password, authenticator app and
+  passkeys (set, change, remove), each confirmed with a passkey if there is one, otherwise
+  password + code; and logout.
 
 ## Sharing
 

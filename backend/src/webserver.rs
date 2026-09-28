@@ -61,6 +61,18 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
             "/register/email",
             post(api::auth::confirm_registration_email),
         )
+        .route(
+            "/register/authenticator",
+            post(api::auth::start_registration_authenticator),
+        )
+        .route(
+            "/register/passkey/start",
+            post(api::auth::start_registration_passkey),
+        )
+        .route(
+            "/register/passkey/finish",
+            post(api::auth::finish_registration_passkey),
+        )
         .route("/register/confirm", post(api::auth::confirm_registration))
         .route("/login", post(api::auth::login))
         .route("/login/confirm", post(api::auth::confirm_login))
@@ -70,6 +82,19 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
             post(api::auth::complete_password_reset),
         )
         .route("/oidc/session", post(api::auth::oidc_session))
+        .route("/passkey/login/start", post(api::auth::start_passkey_login))
+        .route(
+            "/passkey/login/finish",
+            post(api::auth::finish_passkey_login),
+        )
+        .route(
+            "/login/passkey/start",
+            post(api::auth::start_passkey_second_factor),
+        )
+        .route(
+            "/login/passkey/finish",
+            post(api::auth::finish_passkey_second_factor),
+        )
         .route_layer(middleware::from_fn_with_state(
             rate_limiter.clone(),
             crate::api::middleware::rate_limit::rate_limit,
@@ -86,15 +111,34 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
         .route("/me/language", put(api::auth::set_language))
         .route("/me/sessions", get(api::auth::sessions))
         .route("/me/sessions/{id}", delete(api::auth::revoke_session))
-        .route("/me/password", post(api::auth::change_password))
+        .route("/me/security", get(api::auth::account_security))
+        .route(
+            "/me/reauthenticate",
+            post(api::auth::start_reauthentication),
+        )
+        .route("/me/password", post(api::auth::set_password))
+        .route("/me/password/remove", post(api::auth::remove_password))
         .route(
             "/me/authenticator",
-            post(api::auth::start_authenticator_replacement),
+            post(api::auth::start_authenticator_setup),
         )
         .route(
             "/me/authenticator/confirm",
-            post(api::auth::confirm_authenticator_replacement),
+            post(api::auth::confirm_authenticator_setup),
         )
+        .route(
+            "/me/authenticator/remove",
+            post(api::auth::remove_authenticator),
+        )
+        .route(
+            "/me/passkeys/start",
+            post(api::auth::start_passkey_registration),
+        )
+        .route(
+            "/me/passkeys/finish",
+            post(api::auth::finish_passkey_registration),
+        )
+        .route("/me/passkeys/{id}/remove", post(api::auth::delete_passkey))
         .route_layer(middleware::from_fn(
             crate::api::middleware::logging::log_body,
         ))
@@ -171,7 +215,14 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
 
     let cors = cors(&di_container.config.application.web_origins);
 
+    let well_known_router = Router::new()
+        .route("/assetlinks.json", get(api::auth::assetlinks))
+        .with_state(Arc::new(
+            di_container.config.auth.passkeys.android_apps.clone(),
+        ));
+
     Router::new()
+        .nest("/.well-known", well_known_router)
         .nest("/auth", public_auth_router.merge(me_router))
         .nest("/sync", sync_router.merge(sync_events_router))
         .nest("/items", items_router)

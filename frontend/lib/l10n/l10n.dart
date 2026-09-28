@@ -28,6 +28,9 @@ extension LocalizedErrors on AppLocalizations {
     AuthError.notAllowed => errorNotAllowed,
     AuthError.oidcRejected => errorOidcRejected,
     AuthError.oidcUnavailable => errorOidcUnavailable,
+    AuthError.passkeyRejected => errorPasskeyRejected,
+    AuthError.passkeyUnsupported => errorPasskeyUnsupported,
+    AuthError.lastWayIn => errorLastWayIn,
     AuthError.rateLimited => errorRateLimited,
     AuthError.offline => errorOffline,
     AuthError.cancelled ||

@@ -92,34 +92,68 @@ Code: `domain/auth/` (flows), `domain/account.rs` (guest merge and cleanup),
 - **Three kinds of user** (`users.kind`), each with exactly one way in, never linked:
   - `anonymous`: a guest. `POST /auth/guest` creates the user and its session in one
     transaction. Guests can't share (`403 login_required`).
-  - `direct`: email + password + **mandatory** TOTP (`password_credentials`,
-    `totp_credentials`, `recovery_codes`). The email is unique among direct users only and
-    always verified, since sign-up proves it.
+  - `direct`: email-verified (sign-up proves the address), unique among direct users only.
+    It must always be able to sign in (`WaysIn::can_sign_in`): **at least one passkey**
+    (two factors on its own), **or a password plus the authenticator app**. A password with
+    only a passkey also qualifies, via the passkey. Recovery codes always exist.
+    Credentials live in `password_credentials`, `totp_credentials`, `passkeys` and
+    `recovery_codes`.
   - `oidc`: a login at a configured provider (`auth.oidc_providers`), keyed by
     `oidc_identities (issuer, subject)`. Same email as a direct user still means a
     different user.
-- **Direct sign-up** is three steps, and the account only exists after the last one, so an
-  abandoned sign-up never blocks an email:
+- **Direct sign-up**; the account only exists after the last step, so an abandoned sign-up
+  never blocks an email:
   1. `POST /auth/register {email}` always answers `202 {registration_id}`. A new address
      gets a 6-digit code; an address that already has an account gets an "account exists"
      email instead, and its registration waits for a code nobody receives. So only the
-     owner learns whether an account exists (L1).
-  2. `POST /auth/register/email {registration_id, code, password}` returns the
-     authenticator secret + `otpauth://` URL.
-  3. `POST /auth/register/confirm {registration_id, code}` with a TOTP code creates the
-     user, **already email-verified**, in one transaction with its credentials, and returns a
+     owner learns whether an account exists (L1). The user id is chosen here (the guest's
+     own when upgrading), since a passkey made during sign-up is bound to it.
+  2. `POST /auth/register/email {registration_id, code, password?}`. No password means a
+     passkey-only account.
+  3. Either `POST /auth/register/passkey/{start,finish}`, or, only with a password,
+     `POST /auth/register/authenticator` then `POST /auth/register/confirm {code}` with a
+     TOTP code. Both create the user in one transaction with its credentials and return a
      session plus 10 recovery codes (shown once).
-- **Direct login** is always two steps: `POST /auth/login` (password) returns a
-  `challenge_id`, and `POST /auth/login/confirm` takes a TOTP or recovery code. A TOTP
+- **Direct login with a password** is always two steps: `POST /auth/login` returns a
+  `challenge_id`, and `POST /auth/login/confirm` takes a TOTP or recovery code, or
+  `POST /auth/login/passkey/{start,finish}` a passkey. Passkey-only accounts have no
+  password, so a password login fails for them like any wrong password. A TOTP
   time step and each recovery code work once. Unknown emails still spend a password hash,
   so timing doesn't reveal accounts. Five wrong codes end a pending step.
-- **Password reset** needs the emailed code **and** a second factor, so a taken-over
-  mailbox alone can't take over the account. `POST /auth/password-reset {email}` always
+- **"Can't sign in?"** (password reset) needs the emailed code **and** a TOTP or recovery
+  code, so a taken-over mailbox alone can't take over the account. The new password is
+  optional: without one it just signs in, so a passkey-only account that lost its devices
+  can add a new passkey. `POST /auth/password-reset {email}` always
   answers `202 {reset_id}`; only an existing direct account gets a code (`password_resets`,
   `user_id` NULL otherwise). `POST /auth/password-reset/confirm {reset_id, email_code,
-  second_factor, new_password}` sets the password, ends every session and signs this
-  device in. Five wrong tries end the reset. Losing both the authenticator and the
+  second_factor, new_password?}` sets the password if given, ends every session and
+  signs this device in. Five wrong tries end the reset. Losing both the authenticator and the
   recovery codes needs an admin.
+- **Passkeys and FIDO2 keys** (`domain/auth/passkey.rs`, `webauthn-rs`), for direct
+  accounts:
+  - **Passwordless:** `POST /auth/passkey/login/{start,finish}`. Keys are registered as
+    discoverable, so the device finds the account itself; user verification (PIN,
+    biometrics) makes it two factors on its own.
+  - **As the second factor** instead of TOTP, after the password:
+    `POST /auth/login/passkey/{start,finish}` with the login `challenge_id`.
+  - Each exchange keeps the library's state in `passkey_ceremonies`, taken exactly once.
+    The key's signature counter is updated on every use.
+  - **Config** `auth.passkeys`: `rp_id` is the domain the keys are bound to (they can't
+    move later), `origins` the web origins plus `android:apk-key-hash:<hash>` per app
+    signature. `android_apps` feeds `/.well-known/assetlinks.json`, which Android checks at
+    `https://<rp_id>/.well-known/assetlinks.json`. Dev uses `rp_id: localhost`, which
+    browsers allow over http; Android needs the real domain.
+- **Security settings** (`domain/auth/security.rs`): `GET /auth/me/security` shows what the
+  account has. Every change needs a **proof** in the request: `{password, code}` (code: TOTP
+  or recovery code), or `{ceremony_id, credential}` answering `POST /auth/me/reauthenticate`
+  with a passkey. Set or change the password (`POST /auth/me/password`), set up or switch
+  the app (`POST /auth/me/authenticator` + `…/confirm`), add passkeys
+  (`POST /auth/me/passkeys/{start,finish}`), and remove any of them
+  (`…/password/remove`, `…/authenticator/remove`, `…/passkeys/{id}/remove`). A removal
+  that would break the sign-in rule answers `409 last_way_in`; the check and the delete run
+  in one transaction holding the user row's lock (`remove_credential`), so two removals at
+  once can't together lock the account out. Changes end every other
+  session.
 - **OIDC** (the app is a public client with PKCE, like citadel): the device runs the
   provider's login page, then sends the code + verifier to `POST /auth/oidc/session`. The
   backend redeems it, verifies the ID token against the provider's JWKS (issuer,
@@ -351,7 +385,8 @@ not internal call sequences.
 - **Auth (`tests/auth_flows.rs`):** sign-up only completing with a confirmed authenticator,
   no login without a second factor, codes working once, session idle/revocation, password
   and authenticator changes, verified-email sharing, guest upgrade/merge/cleanup, and OIDC
-  users and the daily check against a fake provider. `tests/oidc_adapter.rs` runs the real
+  users and the daily check against a fake provider. `tests/passkeys.rs` drives the real
+  WebAuthn verification with a software authenticator (`webauthn-authenticator-rs`). `tests/oidc_adapter.rs` runs the real
   OIDC adapter against an in-process issuer (signatures, audience, key rotation, refused vs.
   unreachable). `common::register` signs up through the real flow; TOTP codes come from
   `common::totp_code`.

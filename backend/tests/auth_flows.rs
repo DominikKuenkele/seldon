@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use common::{
     PASSWORD, auth_handler, auth_handler_with, command_handler, create_basket, mailer, new_email,
-    register, setup, sharing_handler, start_sign_up, totp_code,
+    password_proof, register, setup, sharing_handler, start_sign_up, totp_code,
 };
 use shopping::{
     domain::auth::{
@@ -78,7 +78,7 @@ async fn signing_up_with_a_taken_email_reveals_nothing() {
     assert_eq!(mailer().codes_sent_to(&existing.email), codes_before);
     let old_code = mailer().last_code_for(&existing.email).unwrap();
     assert!(matches!(
-        auth.confirm_registration_email(registration.unwrap(), &old_code, PASSWORD)
+        auth.confirm_registration_email(registration.unwrap(), &old_code, Some(PASSWORD))
             .await,
         Err(AuthError::InvalidCode)
     ));
@@ -96,13 +96,13 @@ async fn guessing_a_sign_up_code_is_cut_off_after_a_few_tries() {
 
     for _ in 0..5 {
         let _ = auth
-            .confirm_registration_email(registration, "000000", PASSWORD)
+            .confirm_registration_email(registration, "000000", Some(PASSWORD))
             .await;
     }
 
     let code = mailer().last_code_for(&email).unwrap();
     assert!(matches!(
-        auth.confirm_registration_email(registration, &code, PASSWORD)
+        auth.confirm_registration_email(registration, &code, Some(PASSWORD))
             .await,
         Err(AuthError::ExpiredStep)
     ));
@@ -242,14 +242,9 @@ async fn changing_the_password_signs_out_every_other_device() {
         .unwrap();
     let current = auth.verify_session(&user.token).await.unwrap().unwrap();
 
-    auth.change_password(
-        current,
-        PASSWORD,
-        &user.recovery_codes[1],
-        "a brand new passphrase",
-    )
-    .await
-    .unwrap();
+    auth.set_password(current, password_proof(&user, 1), "a brand new passphrase")
+        .await
+        .unwrap();
 
     assert!(auth.verify_session(&user.token).await.unwrap().is_some());
     assert!(auth.verify_session(&other.token).await.unwrap().is_none());
@@ -267,7 +262,7 @@ async fn a_new_authenticator_replaces_the_old_one_only_once_confirmed() {
     let current = auth.verify_session(&user.token).await.unwrap().unwrap();
 
     let replacement = auth
-        .start_authenticator_replacement(current, PASSWORD, &user.recovery_codes[0])
+        .start_authenticator_setup(current, password_proof(&user, 0))
         .await
         .unwrap();
     let challenge = auth
@@ -282,7 +277,7 @@ async fn a_new_authenticator_replaces_the_old_one_only_once_confirmed() {
     );
 
     let recovery_codes = auth
-        .confirm_authenticator_replacement(current, &totp_code(&replacement.secret, 0))
+        .confirm_authenticator_setup(current, &totp_code(&replacement.secret, 0))
         .await
         .unwrap();
     assert_ne!(recovery_codes, user.recovery_codes);
@@ -621,7 +616,7 @@ fn reset<'a>(
         reset_id,
         email_code,
         second_factor,
-        new_password: "a brand new passphrase",
+        new_password: Some("a brand new passphrase"),
         device_name: "phone",
     }
 }

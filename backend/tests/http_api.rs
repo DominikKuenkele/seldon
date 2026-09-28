@@ -61,13 +61,14 @@ async fn post_json(app: &Router, uri: &str, body: Value) -> (StatusCode, Value) 
     (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
 }
 
-/// Signs up through the three HTTP steps; returns (email, session token).
+/// Signs up with a password and an authenticator app over HTTP; returns
+/// (email, session token).
 async fn register(app: &Router) -> (String, String) {
     let email = common::new_email("http");
     let (status, started) = post_json(app, "/auth/register", json!({"email": email})).await;
     assert_eq!(status, StatusCode::ACCEPTED);
     let code = common::mailer().last_code_for(&email).unwrap();
-    let (status, setup) = post_json(
+    let (status, _) = post_json(
         app,
         "/auth/register/email",
         json!({
@@ -75,6 +76,13 @@ async fn register(app: &Router) -> (String, String) {
             "code": code,
             "password": common::PASSWORD,
         }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, setup) = post_json(
+        app,
+        "/auth/register/authenticator",
+        json!({"registration_id": started["registration_id"]}),
     )
     .await;
     assert_eq!(status, StatusCode::OK);

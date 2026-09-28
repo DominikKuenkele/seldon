@@ -377,14 +377,14 @@ class AppLocalizationsDe extends AppLocalizations {
       'Verwerfen und als Gast fortfahren';
 
   @override
-  String get authForgotPassword => 'Passwort vergessen?';
+  String get authForgotPassword => 'Kein Zugang mehr?';
 
   @override
-  String get authResetTitle => 'Passwort zurücksetzen';
+  String get authResetTitle => 'Kein Zugang mehr?';
 
   @override
   String authResetHint(String email) {
-    return 'Hat $email ein Konto, haben wir einen Code dorthin geschickt. Außerdem brauchst du einen Code aus deinem Authenticator oder einen Wiederherstellungscode.';
+    return 'Hat $email ein Konto, haben wir einen Code dorthin geschickt. Außerdem brauchst du einen Code aus deiner Authenticator-App oder einen deiner Wiederherstellungscodes. Danach kannst du in den Einstellungen einen neuen Passkey anlegen.';
   }
 
   @override
@@ -393,4 +393,69 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get authSecondFactorCode =>
       'Authenticator- oder Wiederherstellungscode';
+
+  @override
+  String get authSignInWithPasskey => 'Mit Passkey anmelden';
+
+  @override
+  String get authUsePasskey => 'Passkey oder Sicherheitsschlüssel verwenden';
+
+  @override
+  String get accountPasskeys => 'Passkeys und Sicherheitsschlüssel';
+
+  @override
+  String get accountAddPasskey =>
+      'Passkey oder Sicherheitsschlüssel hinzufügen';
+
+  @override
+  String get accountPasskeyNeverUsed => 'Noch nicht verwendet';
+
+  @override
+  String get errorPasskeyRejected => 'Der Passkey wurde nicht akzeptiert';
+
+  @override
+  String get errorPasskeyUnsupported =>
+      'Passkeys sind auf diesem Gerät nicht verfügbar';
+
+  @override
+  String get authPasswordOptional => 'Passwort (optional)';
+
+  @override
+  String get authChooseMethodTitle => 'Wie möchtest du dich anmelden?';
+
+  @override
+  String get authChooseMethodHint =>
+      'Mit einem Passkey bestätigt dein Handy oder Sicherheitsschlüssel, dass du es bist, ganz ohne Passwort. Mit Passwort kommt eine Authenticator-App als zweiter Schritt dazu.';
+
+  @override
+  String get authCreatePasskey => 'Passkey erstellen';
+
+  @override
+  String get authUseAuthenticatorApp => 'Authenticator-App verwenden';
+
+  @override
+  String get accountNewPasswordOptional => 'Neues Passwort (optional)';
+
+  @override
+  String get accountSetPassword => 'Passwort festlegen';
+
+  @override
+  String get accountRemovePassword => 'Passwort entfernen';
+
+  @override
+  String get accountSetUpAuthenticator => 'Authenticator-App einrichten';
+
+  @override
+  String get accountRemoveAuthenticator => 'Authenticator-App entfernen';
+
+  @override
+  String get errorLastWayIn =>
+      'Dann gäbe es keine Möglichkeit mehr, dich anzumelden';
+
+  @override
+  String get authUseRecoveryCode =>
+      'Stattdessen Wiederherstellungscode verwenden';
+
+  @override
+  String get authUseAuthenticatorCode => 'Authenticator-Code verwenden';
 }

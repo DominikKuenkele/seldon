@@ -374,14 +374,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Discard them and continue as guest';
 
   @override
-  String get authForgotPassword => 'Forgot password?';
+  String get authForgotPassword => 'Can\'t sign in?';
 
   @override
-  String get authResetTitle => 'Reset password';
+  String get authResetTitle => 'Can\'t sign in?';
 
   @override
   String authResetHint(String email) {
-    return 'If $email has an account, we sent a code to it. You also need a code from your authenticator, or a recovery code.';
+    return 'If $email has an account, we sent a code to it. You also need a code from your authenticator app or one of your recovery codes. Afterwards you can add a new passkey in the settings.';
   }
 
   @override
@@ -389,4 +389,66 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authSecondFactorCode => 'Authenticator or recovery code';
+
+  @override
+  String get authSignInWithPasskey => 'Sign in with a passkey';
+
+  @override
+  String get authUsePasskey => 'Use a passkey or security key';
+
+  @override
+  String get accountPasskeys => 'Passkeys and security keys';
+
+  @override
+  String get accountAddPasskey => 'Add a passkey or security key';
+
+  @override
+  String get accountPasskeyNeverUsed => 'Not used yet';
+
+  @override
+  String get errorPasskeyRejected => 'The passkey wasn\'t accepted';
+
+  @override
+  String get errorPasskeyUnsupported =>
+      'Passkeys aren\'t available on this device';
+
+  @override
+  String get authPasswordOptional => 'Password (optional)';
+
+  @override
+  String get authChooseMethodTitle => 'How do you want to sign in?';
+
+  @override
+  String get authChooseMethodHint =>
+      'With a passkey, your phone or security key confirms it\'s you, no password needed. With a password, an authenticator app adds the second step.';
+
+  @override
+  String get authCreatePasskey => 'Create a passkey';
+
+  @override
+  String get authUseAuthenticatorApp => 'Use an authenticator app';
+
+  @override
+  String get accountNewPasswordOptional => 'New password (optional)';
+
+  @override
+  String get accountSetPassword => 'Set a password';
+
+  @override
+  String get accountRemovePassword => 'Remove password';
+
+  @override
+  String get accountSetUpAuthenticator => 'Set up an authenticator app';
+
+  @override
+  String get accountRemoveAuthenticator => 'Remove authenticator app';
+
+  @override
+  String get errorLastWayIn => 'That would leave no way to sign in';
+
+  @override
+  String get authUseRecoveryCode => 'Use a recovery code instead';
+
+  @override
+  String get authUseAuthenticatorCode => 'Use an authenticator code';
 }
