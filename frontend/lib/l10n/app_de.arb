@@ -143,6 +143,13 @@
   "accountChangeEmail": "E-Mail-Adresse ändern",
   "accountNewEmail": "Neue E-Mail-Adresse",
   "accountEmailCodeSent": "Wir haben einen Code an {email} gesendet.",
+  "server": "Server",
+  "serverHint": "Die Adresse des Servers, der deine Listen speichert. Ändere sie nur, wenn du einen eigenen betreibst.",
+  "serverUseDefault": "Standard",
+  "serverInvalid": "Gib eine Adresse ein, die mit https:// beginnt",
+  "serverUnreachable": "Unter dieser Adresse antwortet kein Server dieser App",
+  "serverSwitch": "Wechseln",
+  "serverSwitchWarning": "Beim Wechsel wirst du abgemeldet und die Listen werden von diesem Gerät entfernt. Die Listen eines Kontos bleiben auf dem alten Server, die eines Gasts gehen verloren.",
   "accountDelete": "Konto löschen",
   "accountDeleteWarning": "Damit werden dein Konto, dein Einkaufsverlauf und alle Körbe und Läden gelöscht, die nur du nutzt. Geteilte Körbe und Läden bleiben für die anderen Mitglieder erhalten. Das lässt sich nicht rückgängig machen."
 }

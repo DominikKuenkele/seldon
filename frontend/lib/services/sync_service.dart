@@ -8,11 +8,11 @@ import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
-import '../constants/app_constants.dart';
 import '../generated/shopping_sync.pb.dart';
 import 'auth_service.dart';
 import 'connectivity_service.dart';
 import 'database.dart';
+import 'server_config.dart';
 
 const _uuid = Uuid();
 
@@ -33,7 +33,6 @@ class SyncService {
     database: DatabaseService(),
     auth: AuthService(),
     connectivity: ConnectivityService(),
-    baseUrl: AppConstants.apiBaseUrl,
   );
   factory SyncService() => _instance;
 
@@ -42,7 +41,7 @@ class SyncService {
     required this._database,
     required AuthService auth,
     required this._connectivity,
-    required this.baseUrl,
+    this._baseUrl,
     http.Client? client,
   }) : _authService = auth,
        _client = client ?? http.Client();
@@ -56,7 +55,8 @@ class SyncService {
   static const Duration _fallbackPollInterval = Duration(minutes: 5);
   static const int _maxRebaseRetries = 5;
 
-  final String baseUrl;
+  final String? _baseUrl;
+  String get baseUrl => _baseUrl ?? ServerConfig.url;
   final DatabaseService _database;
   final OnlineStatus _connectivity;
   final AuthService _authService;

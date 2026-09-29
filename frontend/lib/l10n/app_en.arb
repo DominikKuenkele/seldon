@@ -237,6 +237,13 @@
       }
     }
   },
+  "server": "Server",
+  "serverHint": "The address of the server that stores your lists. Only change it if you run your own.",
+  "serverUseDefault": "Default",
+  "serverInvalid": "Enter an address starting with https://",
+  "serverUnreachable": "No server of this app answers at this address",
+  "serverSwitch": "Switch",
+  "serverSwitchWarning": "Switching servers signs you out and removes the lists from this device. Lists of an account stay on the old server; a guest's lists are lost.",
   "accountDelete": "Delete account",
   "accountDeleteWarning": "This deletes your account, your purchase history and every basket and shop that only you use. Shared baskets and shops stay with their other members. This can't be undone."
 }

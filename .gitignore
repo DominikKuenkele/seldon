@@ -7,3 +7,6 @@ Thumbs.db
 .idea/
 *.swp
 *~
+
+# Local dev settings
+.env

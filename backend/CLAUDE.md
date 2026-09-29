@@ -140,7 +140,7 @@ Code: `domain/auth/` (flows), `domain/account.rs` (guest merge and cleanup),
     The key's signature counter is updated on every use.
   - **Config** `auth.passkeys`: `rp_id` is the domain the keys are bound to (they can't
     move later), `origins` the web origins plus `android:apk-key-hash:<hash>` per app
-    signature. `android_apps` feeds `/.well-known/assetlinks.json`, which Android checks at
+    signature (each key the APK is signed with, e.g. yours and F-Droid's). `android_apps` feeds `/.well-known/assetlinks.json`, which Android checks at
     `https://<rp_id>/.well-known/assetlinks.json`. Dev uses `rp_id: localhost`, which
     browsers allow over http; Android needs the real domain.
 - **Security settings** (`domain/auth/security.rs`): `GET /auth/me/security` shows what the

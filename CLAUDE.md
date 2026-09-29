@@ -7,7 +7,9 @@ history. Monorepo: `backend/` (Rust/Axum/Postgres) and `frontend/` (Flutter).
 ## Running it
 
 - `task be:up` — Postgres (Docker) + backend on :3000
-- `task fe:up` — Flutter web dev server on :8080
+- `task fe:up` — Flutter web dev server on :8080 (the backend address comes from
+  `API_URL` in the git-ignored root `.env`, e.g. the machine's LAN IP for a phone;
+  mobile builds require it)
 - `task be:down` / `task fe:down` to stop
 - `task lint` — `cargo fmt --check`, clippy (pedantic, configured under `[lints]` in
   `backend/Cargo.toml`), `cargo deny check` (`backend/deny.toml`; needs

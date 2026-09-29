@@ -2,14 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:passkeys/authenticator.dart';
-import 'package:passkeys/types.dart';
 
-import '../constants/app_constants.dart';
 import '../models/auth.dart';
 import '../models/profile.dart';
 import 'database.dart';
 import 'key_value_store.dart';
+import 'passkey_client.dart';
+import 'server_config.dart';
 import 'locale_service.dart';
 
 enum AuthError {
@@ -62,7 +61,7 @@ Map<String, String> languageHeader() => {
 };
 
 class AuthService {
-  final String baseUrl;
+  final String? _baseUrl;
   final KeyValueStore _storage;
   final DatabaseService _database;
 
@@ -74,11 +73,13 @@ class AuthService {
   static const String debugModeKey = 'debug_mode_enabled';
 
   AuthService({
-    this.baseUrl = AppConstants.apiBaseUrl,
+    this._baseUrl,
     KeyValueStore? storage,
     DatabaseService? database,
   }) : _storage = storage ?? const SecureKeyValueStore(),
        _database = database ?? DatabaseService();
+
+  String get baseUrl => _baseUrl ?? ServerConfig.url;
 
   Future<void> startGuest() async {
     final body = await _post('/auth/guest', {'device_name': deviceName()});
@@ -262,37 +263,29 @@ class AuthService {
   ) async {
     final options = started['options'] as Map<String, dynamic>;
     try {
-      final created = await PasskeyAuthenticator().register(
-        RegisterRequestType.fromJson(
-          options['publicKey'] as Map<String, dynamic>,
-        ),
+      return await PasskeyClient().create(
+        options['publicKey'] as Map<String, dynamic>,
       );
-      return created.toJson();
-    } on Exception catch (error) {
-      throw AuthException(_passkeyError(error));
+    } on PasskeyException catch (error) {
+      throw AuthException(_passkeyError(error.failure));
     }
   }
 
   Future<Map<String, dynamic>> _usePasskey(Map<String, dynamic> started) async {
     final options = started['options'] as Map<String, dynamic>;
     try {
-      final answer = await PasskeyAuthenticator().authenticate(
-        AuthenticateRequestType.fromJson(
-          options['publicKey'] as Map<String, dynamic>,
-        ),
+      return await PasskeyClient().get(
+        options['publicKey'] as Map<String, dynamic>,
       );
-      return answer.toJson();
-    } on Exception catch (error) {
-      throw AuthException(_passkeyError(error));
+    } on PasskeyException catch (error) {
+      throw AuthException(_passkeyError(error.failure));
     }
   }
 
-  static AuthError _passkeyError(Exception error) => switch (error) {
-    PasskeyAuthCancelledException() => AuthError.cancelled,
-    PasskeyUnsupportedException() ||
-    DeviceNotSupportedException() ||
-    DomainNotAssociatedException() => AuthError.passkeyUnsupported,
-    _ => AuthError.passkeyRejected,
+  static AuthError _passkeyError(PasskeyFailure failure) => switch (failure) {
+    PasskeyFailure.cancelled => AuthError.cancelled,
+    PasskeyFailure.unsupported => AuthError.passkeyUnsupported,
+    PasskeyFailure.rejected => AuthError.passkeyRejected,
   };
 
   Future<List<OidcProviderInfo>> oidcProviders() async {

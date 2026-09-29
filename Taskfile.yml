@@ -1,5 +1,9 @@
 version: "3"
 
+# Not in git: API_URL=http://<this machine's LAN IP>:3000, the dev backend as a phone
+# reaches it. Required for mobile runs; the web dev server defaults to localhost:3000.
+dotenv: [".env"]
+
 includes:
   be:
     taskfile: ./backend/Taskfile.yml

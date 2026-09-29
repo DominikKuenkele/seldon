@@ -25,7 +25,6 @@ dependencies:
   flutter_web_auth_2: ^5.1.0
   crypto: ^3.0.7
   qr_flutter: ^4.1.0
-  passkeys: ^2.23.1
   material_ui: ^1.5.0
   url_launcher: ^6.3.2
 

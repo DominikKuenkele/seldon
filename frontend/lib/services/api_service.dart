@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import '../constants/app_constants.dart';
 import '../models/basket.dart';
 import '../models/basket_metadata.dart';
 import '../models/debug_info.dart';
@@ -15,10 +14,11 @@ import 'auth_service.dart';
 import 'device_id_service.dart';
 import 'local_command_repository.dart';
 import 'replica_repository.dart';
+import 'server_config.dart';
 import 'sync_service.dart';
 
 class ApiService {
-  final String baseUrl;
+  final String? _baseUrl;
   final AuthService _authService;
   final SyncService _syncService;
   final ReplicaRepository _replica;
@@ -26,12 +26,14 @@ class ApiService {
   final DeviceIdService _deviceId;
   static const _requestTimeout = Duration(seconds: 3);
 
-  ApiService({this.baseUrl = AppConstants.apiBaseUrl})
+  ApiService({this._baseUrl})
     : _authService = AuthService(),
       _syncService = SyncService(),
       _replica = ReplicaRepository(),
       _commands = LocalCommandRepository(),
       _deviceId = DeviceIdService();
+
+  String get baseUrl => _baseUrl ?? ServerConfig.url;
 
   Future<Map<String, String>> _getHeaders([
     Map<String, String>? additionalHeaders,

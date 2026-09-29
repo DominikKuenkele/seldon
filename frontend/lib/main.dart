@@ -11,11 +11,13 @@ import 'screens/auth_screen.dart';
 import 'screens/shopping_list_screen.dart';
 import 'services/auth_service.dart';
 import 'services/legal_service.dart';
+import 'services/server_config.dart';
 import 'services/locale_service.dart';
 import 'services/sync_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await ServerConfig.load();
   LicenseRegistry.addLicense(() async* {
     final license = await rootBundle.loadString('assets/fonts/OFL.txt');
     yield LicenseEntryWithLineBreaks(['Prata'], license);

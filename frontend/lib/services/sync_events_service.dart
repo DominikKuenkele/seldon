@@ -4,11 +4,11 @@ import 'dart:math';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-import '../constants/app_constants.dart';
 import 'auth_service.dart';
 import 'connectivity_service.dart';
 import 'profile_service.dart';
 import 'sync_service.dart';
+import 'server_config.dart';
 
 /// Only pokes: pulling stays the only data path, so missed messages are harmless.
 class SyncEventsService {
@@ -151,10 +151,10 @@ class SyncEventsService {
   }
 
   Uri _eventsUri() {
-    final base = Uri.parse(AppConstants.apiBaseUrl);
+    final base = Uri.parse(ServerConfig.url);
     return base.replace(
       scheme: base.scheme == 'https' ? 'wss' : 'ws',
-      path: '/sync/events',
+      path: '${base.path}/sync/events',
     );
   }
 }

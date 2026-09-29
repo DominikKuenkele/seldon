@@ -484,6 +484,30 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get server => 'Server';
+
+  @override
+  String get serverHint =>
+      'Die Adresse des Servers, der deine Listen speichert. Ändere sie nur, wenn du einen eigenen betreibst.';
+
+  @override
+  String get serverUseDefault => 'Standard';
+
+  @override
+  String get serverInvalid => 'Gib eine Adresse ein, die mit https:// beginnt';
+
+  @override
+  String get serverUnreachable =>
+      'Unter dieser Adresse antwortet kein Server dieser App';
+
+  @override
+  String get serverSwitch => 'Wechseln';
+
+  @override
+  String get serverSwitchWarning =>
+      'Beim Wechsel wirst du abgemeldet und die Listen werden von diesem Gerät entfernt. Die Listen eines Kontos bleiben auf dem alten Server, die eines Gasts gehen verloren.';
+
+  @override
   String get accountDelete => 'Konto löschen';
 
   @override

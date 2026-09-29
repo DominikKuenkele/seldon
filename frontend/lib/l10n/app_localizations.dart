@@ -956,6 +956,48 @@ abstract class AppLocalizations {
   /// **'We sent a code to {email}.'**
   String accountEmailCodeSent(String email);
 
+  /// No description provided for @server.
+  ///
+  /// In en, this message translates to:
+  /// **'Server'**
+  String get server;
+
+  /// No description provided for @serverHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The address of the server that stores your lists. Only change it if you run your own.'**
+  String get serverHint;
+
+  /// No description provided for @serverUseDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get serverUseDefault;
+
+  /// No description provided for @serverInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an address starting with https://'**
+  String get serverInvalid;
+
+  /// No description provided for @serverUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'No server of this app answers at this address'**
+  String get serverUnreachable;
+
+  /// No description provided for @serverSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch'**
+  String get serverSwitch;
+
+  /// No description provided for @serverSwitchWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching servers signs you out and removes the lists from this device. Lists of an account stay on the old server; a guest\'s lists are lost.'**
+  String get serverSwitchWarning;
+
   /// No description provided for @accountDelete.
   ///
   /// In en, this message translates to:

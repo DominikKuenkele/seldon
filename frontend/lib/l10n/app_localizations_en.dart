@@ -477,6 +477,30 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get server => 'Server';
+
+  @override
+  String get serverHint =>
+      'The address of the server that stores your lists. Only change it if you run your own.';
+
+  @override
+  String get serverUseDefault => 'Default';
+
+  @override
+  String get serverInvalid => 'Enter an address starting with https://';
+
+  @override
+  String get serverUnreachable =>
+      'No server of this app answers at this address';
+
+  @override
+  String get serverSwitch => 'Switch';
+
+  @override
+  String get serverSwitchWarning =>
+      'Switching servers signs you out and removes the lists from this device. Lists of an account stay on the old server; a guest\'s lists are lost.';
+
+  @override
   String get accountDelete => 'Delete account';
 
   @override

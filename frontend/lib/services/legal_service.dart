@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import '../constants/app_constants.dart';
 import 'key_value_store.dart';
+import 'server_config.dart';
 
 /// The operator's imprint and privacy pages by language, cached so they're listed
 /// offline too.
@@ -33,7 +33,7 @@ class LegalService extends ChangeNotifier {
   Future<void> refresh() async {
     try {
       final response = await http
-          .get(Uri.parse('${AppConstants.apiBaseUrl}/legal'))
+          .get(Uri.parse('${ServerConfig.url}/legal'))
           .timeout(const Duration(seconds: 5));
       if (response.statusCode != 200) return;
       _apply(json.decode(response.body) as Map<String, dynamic>);
@@ -42,6 +42,16 @@ class LegalService extends ChangeNotifier {
     } catch (_) {
       // Offline: the cached links stay.
     }
+  }
+
+  /// Another server has another operator, with their own pages.
+  Future<void> forget() async {
+    imprintUrls = {};
+    privacyUrls = {};
+    privacyNoticeSeen = false;
+    await _storage.delete(_cacheKey);
+    await _storage.delete(_noticeSeenKey);
+    notifyListeners();
   }
 
   Future<void> markPrivacyNoticeSeen() async {

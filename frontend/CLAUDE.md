@@ -6,9 +6,10 @@ online-only reads (`GET /items/search`, `DELETE /items/{id}`).
 
 ## Platforms
 
-Android, iOS, and Web all run the exact same code — there is no platform-conditional
-logic anywhere in `lib/` except one spot: `sqflite` (the on-device SQLite package
-everything above is built on) has no web implementation at all, so
+Android, iOS, and Web all run the exact same code. Platform-conditional logic exists in
+only three spots: passkeys (below, "Accounts"), the server choice (mobile only, see
+"Server"), and `sqflite` (the on-device SQLite package everything above is built on),
+which has no web implementation at all, so
 `DatabaseService._initDatabase()` (`lib/services/database.dart`) checks `kIsWeb` and
 swaps in `sqflite_common_ffi_web`'s WASM/IndexedDB-backed `databaseFactory` instead of
 the native one. Every other service (`ReplicaRepository`, `LocalCommandRepository`,
@@ -18,6 +19,28 @@ fe:web:up` will work: `task fe:gen-proto` (see below) plus `task fe:web:setup-sq
 which generates `web/sqlite3.wasm` and `web/sqflite_sw.js` — gitignored (large downloaded
 binaries, not hand-authored source); only needs re-running, with `--force`, if
 `sqflite_common_ffi_web`'s version changes.
+
+## Server
+
+`ServerConfig` (`lib/services/server_config.dart`) decides which backend the app talks to;
+every service reads `ServerConfig.url` per request. The default is the build's
+`--dart-define=API_URL=…`: every mobile build must set it to its operator's server (the
+app refuses to start without one), while web falls back to the page's own origin (the
+single-domain deployment). The dev tasks pass `API_URL` from the git-ignored root `.env`. On mobile, Settings → Server lets people use a self-hosted
+instance: the address is checked against its `GET /legal`, then switching signs out,
+wipes local data (`AuthService.logout`) and forgets the old operator's legal links.
+
+## Android builds
+
+- **No Google Play Services**, so the app can go to F-Droid: passkeys use
+  `androidx.credentials` alone (see "Accounts"), and `./gradlew app:dependencies` must not
+  list `com.google.android.gms`. Check that whenever a plugin is added.
+- **Release signing** comes from `android/key.properties` (git-ignored; `storeFile`,
+  `storePassword`, `keyAlias`, `keyPassword`); without it, release builds use the debug
+  key.
+- The app ID is still `com.example.shopping`. Renaming it later also means updating the
+  Kotlin package, the OIDC redirect scheme (`shopping://`, manifest and
+  `oidc_login.dart`), Authentik's redirect URIs and the server's `android_apps`.
 
 ## Web deployment
 
@@ -126,9 +149,12 @@ coalescing absorbs the echo of this device's own changes.
   (sign-up); or "Can't sign in?" → emailed code + authenticator/recovery code + optional
   new password. It also offers each OIDC provider,
   "Sign in with a passkey", and a passkey or security key instead of the code.
-- **Passkeys** go through the `passkeys` plugin (Android Credential Manager, web). On web
-  the plugin needs a global `PasskeyAuthenticator`; `web/passkeys.js` provides it (loaded
-  in `index.html`) instead of the upstream bundle, which is only published on GitHub.
+- **Passkeys** go through `PasskeyClient` (`lib/services/passkey_client.dart`), which hands
+  the server's WebAuthn options as JSON to the platform: on Android the `shopping/passkeys`
+  method channel (`PasskeyChannel.kt`, Credential Manager without Play Services, so
+  Android 14+ with a credential provider), on web `window.ShoppingPasskeys` from
+  `web/passkeys.js` (loaded in `index.html`). Failures come back as `cancelled`,
+  `unsupported` or `rejected`. iOS has no bridge yet and reports `unsupported`.
 - **OIDC:** `signInWithOidc` (`lib/services/oidc_login.dart`) runs the provider's page with
   PKCE via `flutter_web_auth_2`, checks `state`, and hands the code to the backend. Redirects:
   `shopping://auth` on Android (`CallbackActivity` in the manifest), `<origin>/auth.html` on

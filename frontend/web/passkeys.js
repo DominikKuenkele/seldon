@@ -1,6 +1,8 @@
-// The `passkeys` plugin talks to a global `PasskeyAuthenticator` on web. Its
-// upstream bundle is only published as a GitHub release asset, so we provide
-// the same small interface ourselves instead of loading third-party script.
+// Passkeys on web, answering the same calls as the Android channel: WebAuthn
+// options and results travel as JSON with base64url-encoded binary fields.
+// Failures come back as `{"error": "cancelled" | "unsupported" | "rejected"}`
+// rather than being thrown, since thrown JS values reach Dart differently per
+// compiler.
 (function () {
   function toBuffer(base64url) {
     const base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
@@ -22,43 +24,19 @@
     }));
   }
 
-  function platformError(error) {
-    const cancelled = error && error.name === 'NotAllowedError';
-    return JSON.stringify({
-      code: cancelled ? 'cancelled' : (error && error.name) || 'unknown',
-      message: (error && error.message) || '',
-      details: '',
-    });
+  function failure(error) {
+    const code = !window.PublicKeyCredential
+      ? 'unsupported'
+      : error && error.name === 'NotAllowedError'
+        ? 'cancelled'
+        : 'rejected';
+    return JSON.stringify({ error: code });
   }
 
-  let abortController;
-
-  window.PasskeyAuthenticator = {
-    init() {},
-
-    hasPasskeySupport() {
-      return Boolean(window.PublicKeyCredential);
-    },
-
-    async isUserVerifyingPlatformAuthenticatorAvailable() {
+  window.ShoppingPasskeys = {
+    async create(optionsJson) {
       try {
-        return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-      } catch (_) {
-        return undefined;
-      }
-    },
-
-    async isConditionalMediationAvailable() {
-      try {
-        return await PublicKeyCredential.isConditionalMediationAvailable();
-      } catch (_) {
-        return undefined;
-      }
-    },
-
-    async register(params) {
-      try {
-        const { publicKey } = JSON.parse(params);
+        const publicKey = JSON.parse(optionsJson);
         const credential = await navigator.credentials.create({
           publicKey: {
             ...publicKey,
@@ -81,17 +59,14 @@
           clientExtensionResults: {},
         });
       } catch (error) {
-        throw platformError(error);
+        return failure(error);
       }
     },
 
-    async login(params) {
+    async get(optionsJson) {
       try {
-        abortController = new AbortController();
-        const { publicKey, mediation } = JSON.parse(params);
+        const publicKey = JSON.parse(optionsJson);
         const credential = await navigator.credentials.get({
-          mediation,
-          signal: abortController.signal,
           publicKey: {
             ...publicKey,
             challenge: toBuffer(publicKey.challenge),
@@ -107,17 +82,13 @@
             clientDataJSON: toBase64url(response.clientDataJSON),
             authenticatorData: toBase64url(response.authenticatorData),
             signature: toBase64url(response.signature),
-            userHandle: response.userHandle ? toBase64url(response.userHandle) : '',
+            userHandle: response.userHandle ? toBase64url(response.userHandle) : null,
           },
           clientExtensionResults: {},
         });
       } catch (error) {
-        throw platformError(error);
+        return failure(error);
       }
-    },
-
-    cancelCurrentAuthenticatorOperation() {
-      if (abortController) abortController.abort();
     },
   };
 })();
