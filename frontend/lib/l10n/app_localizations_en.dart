@@ -90,7 +90,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'the item is already in the basket';
 
   @override
-  String get rejectionInvalidItemName => 'the item name is empty';
+  String get rejectionInvalidItemName => 'the item name is empty or too long';
+
+  @override
+  String get rejectionInvalidName => 'the name is empty or too long';
+
+  @override
+  String get rejectionIdConflict => 'it clashed with an existing entry';
 
   @override
   String get rejectionUnknown => 'unknown reason';

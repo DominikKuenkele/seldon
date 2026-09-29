@@ -870,6 +870,7 @@ impl ChallengeRepository for PgAuthRepository {
             "login_challenges",
             "password_resets",
             "email_changes",
+            "passkey_ceremonies",
         ] {
             sqlx::query(&format!("DELETE FROM {table} WHERE expires_at <= NOW()"))
                 .execute(&self.pool)

@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Dev-only values; production brings its own config"
+paths = ['''backend/config/dev\.yaml''']

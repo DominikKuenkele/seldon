@@ -251,8 +251,20 @@ abstract class AppLocalizations {
   /// No description provided for @rejectionInvalidItemName.
   ///
   /// In en, this message translates to:
-  /// **'the item name is empty'**
+  /// **'the item name is empty or too long'**
   String get rejectionInvalidItemName;
+
+  /// No description provided for @rejectionInvalidName.
+  ///
+  /// In en, this message translates to:
+  /// **'the name is empty or too long'**
+  String get rejectionInvalidName;
+
+  /// No description provided for @rejectionIdConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'it clashed with an existing entry'**
+  String get rejectionIdConflict;
 
   /// No description provided for @rejectionUnknown.
   ///

@@ -22,7 +22,7 @@ fn config_file() -> Result<String, &'static str> {
 }
 
 fn init_tracing(log_config: &shopping::config::Tracing) -> Result<(), Box<dyn std::error::Error>> {
-    let env_filter = format!("shopping={0},tower_http=debug", log_config.level);
+    let env_filter = format!("shopping={0},tower_http={0}", log_config.level);
     let env_filter = tracing_subscriber::EnvFilter::try_new(env_filter)?;
 
     let fmt_layer = tracing_subscriber::fmt::layer().with_target(log_config.target);

@@ -495,3 +495,28 @@ async fn a_guest_deletes_itself_without_a_proof() {
         StatusCode::UNAUTHORIZED
     );
 }
+
+#[tokio::test]
+async fn an_oversized_push_is_refused_as_a_whole() {
+    let (app, _) = app().await;
+    let (_, session) = register(&app).await;
+    let commands = (0..501)
+        .map(|_| {
+            envelope(
+                &Uuid::new_v4().to_string(),
+                command_envelope::Command::CreateBasket(CreateBasket {
+                    basket_id: Uuid::new_v4().to_string(),
+                    name: "Spam".to_string(),
+                }),
+            )
+        })
+        .collect();
+
+    let (status, _) = send(
+        &app,
+        protobuf("/sync", &session, PushCommandsRequest { commands }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+}

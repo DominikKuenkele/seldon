@@ -68,7 +68,14 @@ new feature split this way; don't put queries in a domain handler.
   so there are no clock-skew or tie problems. Clients pull their own log with
   `after_cursor` and always receive full snapshots, never diffs.
 - `basket_id`/`shop_id`/`basket_item_id` are client-generated UUIDs (offline-safe, no
-  round-trip needed to mint them). `items.id` is not client-chosen — see below.
+  round-trip needed to mint them). `items.id` is not client-chosen — see below. An id
+  that already exists anywhere (another user's, or deleted) is rejected as `id_conflict`,
+  checked before the insert; the global lock makes that race-free, and the transaction
+  never hits a key violation.
+- **Limits:** basket, shop and item names 1–200 characters (`invalid_name` /
+  `invalid_item_name`), at most 500 commands per push (`413`), 1 MiB per request body,
+  16 KiB per WebSocket message. Guests can push too, so these are what keep an anonymous
+  client from bloating the shared catalog.
 
 ## Language and error codes
 
@@ -183,7 +190,7 @@ Code: `domain/auth/` (flows), `domain/account.rs` (guest merge and cleanup),
   transaction, appends upserts so the account's devices see the moved entities, and deletes
   the guest.
 - **Maintenance** (hourly, started in `webserver::start_webserver`): deletes idle sessions
-  and expired pending steps, deletes guests without sessions (leaving their entities, which
+  and expired pending steps (including unanswered passkey ceremonies), deletes guests without sessions (leaving their entities, which
   soft-deletes what only they had), and refreshes each OIDC identity's refresh token once a
   day. A refused refresh (user disabled or deleted at the provider) ends all their
   sessions; an unreachable provider changes nothing. Refresh tokens are stored AES-GCM
@@ -439,7 +446,9 @@ build needs.
 `tracing` with a configurable `format` (`json`/`compact`/`pretty`/`yaml`) and `level` in
 `config/*.yaml`. `yaml` (`libs/log_format.rs`) is a custom formatter that pretty-prints
 JSON-shaped field values as block scalars instead of one escaped line — used in
-`config/dev.yaml` (`level: debug`, needed to see request/response bodies). Auth endpoints
+`config/dev.yaml` (`level: debug`, needed to see request/response bodies). The level
+applies to `tower_http` too, so request lines (paths with search queries) only show up at
+`debug`. Auth endpoints
 log request/response bodies via `api/middleware/logging.rs`, with passwords, tokens, codes
 and secrets redacted; the protobuf sync
 endpoints log their decoded structs directly in the handler instead, since raw protobuf

@@ -1,0 +1,3 @@
+[[IgnoredVulns]]
+id = "RUSTSEC-2023-0071"
+reason = "rsa only verifies OIDC ID token signatures with public keys; the timing leak needs private-key operations (same as deny.toml)"

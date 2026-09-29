@@ -6,6 +6,15 @@ use crate::domain::{command::BasketItemRepository, error::StorageError};
 
 #[async_trait]
 impl BasketItemRepository for PgCommandUnitOfWork {
+    async fn id_taken(&mut self, basket_item_id: Uuid) -> Result<bool, StorageError> {
+        Ok(
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM basket_items WHERE id = $1)")
+                .bind(basket_item_id)
+                .fetch_one(&mut *self.transaction)
+                .await?,
+        )
+    }
+
     async fn reactivate(
         &mut self,
         user_id: Uuid,

@@ -329,6 +329,9 @@ pub(super) fn check_password_rules(password: &str) -> Result<(), AuthError> {
 }
 
 pub(super) fn is_plausible_email(email: &str) -> bool {
+    if email.len() > 254 {
+        return false;
+    }
     match email.split_once('@') {
         Some((local, domain)) => {
             !local.is_empty() && domain.contains('.') && !email.contains(char::is_whitespace)

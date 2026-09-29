@@ -45,7 +45,9 @@ pub async fn events(
     State(state): State<SyncEventsState>,
     upgrade: WebSocketUpgrade,
 ) -> impl IntoResponse {
-    upgrade.on_upgrade(move |socket| run(socket, state))
+    upgrade
+        .max_message_size(16 * 1024)
+        .on_upgrade(move |socket| run(socket, state))
 }
 
 async fn run(mut socket: WebSocket, state: SyncEventsState) {

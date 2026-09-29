@@ -26,6 +26,7 @@ use crate::{
 mod repository;
 
 const MAX_PULL_LIMIT: u32 = 500;
+pub const MAX_NAME_LENGTH: usize = 200;
 
 pub struct Handler {
     repository: Arc<dyn CommandRepository>,
@@ -126,6 +127,12 @@ async fn apply(
     match command {
         Command::CreateBasket { basket_id, name } => {
             let name = name.trim();
+            if !is_valid_name(name) {
+                return Ok(invalid_name());
+            }
+            if unit.baskets().id_taken(*basket_id).await? {
+                return Ok(id_conflict());
+            }
             unit.baskets().insert(*basket_id, name).await?;
             unit.members()
                 .add(SharedEntity::Basket(*basket_id), user_id)
@@ -158,6 +165,12 @@ async fn apply(
         }
         Command::CreateShop { shop_id, name } => {
             let name = name.trim();
+            if !is_valid_name(name) {
+                return Ok(invalid_name());
+            }
+            if unit.shops().id_taken(*shop_id).await? {
+                return Ok(id_conflict());
+            }
             unit.shops().insert(*shop_id, name).await?;
             unit.members()
                 .add(SharedEntity::Shop(*shop_id), user_id)
@@ -194,10 +207,10 @@ async fn apply(
             expected_basket_version,
         } => {
             let display_name = item_name.trim();
-            if display_name.is_empty() {
+            if !is_valid_name(display_name) {
                 return Ok(CommandOutcome::rejected(
                     RejectionCode::InvalidItemName,
-                    "Item name cannot be empty",
+                    format!("Item name must have 1 to {MAX_NAME_LENGTH} characters"),
                 ));
             }
             let current = unit.baskets().version(*basket_id, user_id).await?;
@@ -207,6 +220,9 @@ async fn apply(
                 return Ok(rejection);
             }
 
+            if unit.basket_items().id_taken(*basket_item_id).await? {
+                return Ok(id_conflict());
+            }
             let item_id = unit
                 .catalog()
                 .upsert(&canonical_name(display_name), display_name)
@@ -342,6 +358,21 @@ pub(crate) async fn append_for_members(
         .await?;
     recipients.extend(members);
     Ok(())
+}
+
+fn is_valid_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().count() <= MAX_NAME_LENGTH
+}
+
+fn invalid_name() -> CommandOutcome {
+    CommandOutcome::rejected(
+        RejectionCode::InvalidName,
+        format!("Name must have 1 to {MAX_NAME_LENGTH} characters"),
+    )
+}
+
+fn id_conflict() -> CommandOutcome {
+    CommandOutcome::rejected(RejectionCode::IdConflict, "This id is already in use")
 }
 
 /// Device clocks can be off, and a future time would break trip splitting.

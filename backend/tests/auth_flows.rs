@@ -827,3 +827,28 @@ async fn an_sso_account_is_deleted_without_a_password() {
 
     assert!(!user_exists(&pool, session.user_id).await);
 }
+
+#[tokio::test]
+async fn abandoned_passkey_ceremonies_are_cleaned_up() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let ceremony = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO passkey_ceremonies (id, state, expires_at) \
+         VALUES ($1, '{}', NOW() - INTERVAL '1 minute')",
+    )
+    .bind(ceremony)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    auth.run_maintenance().await.unwrap();
+
+    let left: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM passkey_ceremonies WHERE id = $1)")
+            .bind(ceremony)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!left);
+}

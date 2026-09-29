@@ -30,3 +30,56 @@ tasks:
       - task: be:test
       - task: fe:test
       - task: test:e2e
+
+  security:
+    desc: >
+      Deterministic security checks: dependency advisories and licenses, secrets in the
+      working tree and git history, and the promises that no Google code ships (Android)
+      or loads (web). Needs cargo-deny, osv-scanner and gitleaks.
+    cmds:
+      - task: security:deps
+      - task: security:secrets
+      - task: security:android
+      - task: security:web
+
+  security:deps:
+    desc: Known vulnerabilities (Rust and Dart lockfiles), licenses and crate sources
+    cmds:
+      - cd backend && cargo deny check
+      - osv-scanner scan source --lockfile backend/Cargo.lock --lockfile frontend/pubspec.lock
+
+  security:secrets:
+    desc: Credentials in git history or in uncommitted changes
+    cmds:
+      - gitleaks git --redact --no-banner .
+      - gitleaks git --pre-commit --redact --no-banner .
+
+  security:android:
+    desc: The Android build must not contain Google Play Services, or F-Droid rejects it
+    dir: frontend
+    cmds:
+      - flutter build apk --config-only > /dev/null
+      - |
+        deps=$(cd android && ./gradlew -q app:dependencies --configuration releaseRuntimeClasspath)
+        if echo "$deps" | grep -iE 'com\.google\.android\.gms|com\.google\.firebase'; then
+          echo "Proprietary Google libraries in the Android build (see above)" >&2
+          exit 1
+        fi
+        echo "No Google Play Services or Firebase in the Android build"
+
+  security:web:
+    desc: The web build must not load anything from Google, which would leak visitors' IPs
+    dir: frontend
+    cmds:
+      - flutter build web --release --no-web-resources-cdn --output build/security-web > /dev/null
+      - |
+        cd build/security-web
+        grep -q '"useLocalCanvasKit":true' flutter_bootstrap.js || { echo "CanvasKit would load from gstatic.com" >&2; exit 1; }
+        grep -q 'fontFallbackBaseUrl' flutter_bootstrap.js || { echo "Fallback fonts would load from fonts.gstatic.com" >&2; exit 1; }
+        # The engine and loader carry Google's URLs as defaults, overridden by the config checked above.
+        if grep -lE 'gstatic\.com|googleapis\.com|googletagmanager|google-analytics' *.html *.json *.js \
+            --exclude=main.dart.js --exclude=flutter.js --exclude=flutter_bootstrap.js; then
+          echo "Google URLs in the files above" >&2
+          exit 1
+        fi
+        echo "The web build loads nothing from Google"

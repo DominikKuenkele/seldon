@@ -54,6 +54,8 @@ extension LocalizedErrors on AppLocalizations {
     'basket_item_not_found' => rejectionItemNotFound,
     'item_already_in_basket' => rejectionItemAlreadyInBasket,
     'invalid_item_name' => rejectionInvalidItemName,
+    'invalid_name' => rejectionInvalidName,
+    'id_conflict' => rejectionIdConflict,
     _ => rejectionUnknown,
   };
 }

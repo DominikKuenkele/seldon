@@ -1,5 +1,7 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../constants/app_constants.dart';
 import '../constants/app_styles.dart';
 import '../l10n/l10n.dart';
 
@@ -64,6 +66,9 @@ class MorphingFab extends StatelessWidget {
         child: TextField(
           controller: controller,
           focusNode: focusNode,
+          inputFormatters: [
+            LengthLimitingTextInputFormatter(AppConstants.maxNameLength),
+          ],
           style: const TextStyle(color: Colors.black),
           decoration: InputDecoration(
             border: InputBorder.none,

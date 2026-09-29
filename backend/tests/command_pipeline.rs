@@ -200,3 +200,100 @@ async fn accepted_commands_notify_the_user_once_rejections_and_replays_do_not() 
         "a rejection changes nothing, so no notification"
     );
 }
+
+#[tokio::test]
+async fn names_longer_than_the_limit_are_rejected() {
+    let (pool, user_id) = setup().await;
+    let handler = command_handler(&pool);
+    let too_long = "x".repeat(201);
+    let basket_id = Uuid::new_v4();
+    create_basket(&handler, user_id, basket_id).await;
+
+    let basket = execute(
+        &handler,
+        user_id,
+        Command::CreateBasket {
+            basket_id: Uuid::new_v4(),
+            name: too_long.clone(),
+        },
+    )
+    .await;
+    let shop = execute(
+        &handler,
+        user_id,
+        Command::CreateShop {
+            shop_id: Uuid::new_v4(),
+            name: "   ".to_string(),
+        },
+    )
+    .await;
+    let item = execute(
+        &handler,
+        user_id,
+        Command::AddBasketItem {
+            basket_id,
+            basket_item_id: Uuid::new_v4(),
+            item_name: too_long,
+            expected_basket_version: 1,
+        },
+    )
+    .await;
+
+    assert_eq!(rejection_code(&basket), Some(RejectionCode::InvalidName));
+    assert_eq!(rejection_code(&shop), Some(RejectionCode::InvalidName));
+    assert_eq!(rejection_code(&item), Some(RejectionCode::InvalidItemName));
+}
+
+#[tokio::test]
+async fn reusing_an_existing_id_is_rejected_instead_of_failing_the_push() {
+    let (pool, user_id) = setup().await;
+    let (_, other_user) = setup().await;
+    let handler = command_handler(&pool);
+    let (basket_id, shop_id, basket_item_id) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    create_basket(&handler, user_id, basket_id).await;
+    create_shop(&handler, user_id, shop_id).await;
+    add_item(&handler, user_id, basket_id, basket_item_id, "Milk", 1).await;
+    let other_basket = Uuid::new_v4();
+    create_basket(&handler, other_user, other_basket).await;
+
+    let basket = execute(
+        &handler,
+        other_user,
+        Command::CreateBasket {
+            basket_id,
+            name: "Mine".to_string(),
+        },
+    )
+    .await;
+    let shop = execute(
+        &handler,
+        other_user,
+        Command::CreateShop {
+            shop_id,
+            name: "Mine".to_string(),
+        },
+    )
+    .await;
+    let item = execute(
+        &handler,
+        other_user,
+        Command::AddBasketItem {
+            basket_id: other_basket,
+            basket_item_id,
+            item_name: "Bread".to_string(),
+            expected_basket_version: 1,
+        },
+    )
+    .await;
+
+    for outcome in [basket, shop, item] {
+        assert_eq!(rejection_code(&outcome), Some(RejectionCode::IdConflict));
+    }
+    let owners: Vec<Uuid> =
+        sqlx::query_scalar("SELECT user_id FROM basket_members WHERE basket_id = $1")
+            .bind(basket_id)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(owners, vec![user_id]);
+}

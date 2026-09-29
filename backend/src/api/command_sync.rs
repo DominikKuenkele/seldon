@@ -30,6 +30,8 @@ use crate::{
     },
 };
 
+const MAX_COMMANDS_PER_PUSH: usize = 500;
+
 pub async fn push(
     State(handler): State<Arc<Handler>>,
     Extension(auth): Extension<AuthState>,
@@ -43,6 +45,9 @@ pub async fn push(
         }
     };
     tracing::debug!(?request, "push request");
+    if request.commands.len() > MAX_COMMANDS_PER_PUSH {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    }
 
     let mut results = Vec::with_capacity(request.commands.len());
     for envelope in request.commands {

@@ -5,7 +5,9 @@ use axum::http::{
     header::{ACCEPT_LANGUAGE, AUTHORIZATION, CONTENT_TYPE},
 };
 use axum::{
-    Router, middleware,
+    Router,
+    extract::DefaultBodyLimit,
+    middleware,
     routing::{delete, get, post, put},
 };
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -13,6 +15,8 @@ use tower_http::trace::{DefaultMakeSpan, DefaultOnRequest, DefaultOnResponse, Tr
 use tracing::Level;
 
 use crate::{api, api::middleware::rate_limit::RateLimiter, di::DIContainer, domain};
+
+const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 
 const MAINTENANCE_INTERVAL: Duration = Duration::from_hours(1);
 
@@ -237,6 +241,7 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
         .nest("/items", items_router)
         .nest("/debug", debug_router)
         .merge(sharing_router)
+        .layer(DefaultBodyLimit::max(MAX_REQUEST_BYTES))
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(DefaultMakeSpan::new().level(Level::DEBUG))

@@ -24,6 +24,15 @@ impl BasketRepository for PgCommandUnitOfWork {
         .await?)
     }
 
+    async fn id_taken(&mut self, basket_id: Uuid) -> Result<bool, StorageError> {
+        Ok(
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM baskets WHERE id = $1)")
+                .bind(basket_id)
+                .fetch_one(&mut *self.transaction)
+                .await?,
+        )
+    }
+
     async fn insert(&mut self, basket_id: Uuid, name: &str) -> Result<(), StorageError> {
         sqlx::query("INSERT INTO baskets (id, name) VALUES ($1, $2)")
             .bind(basket_id)

@@ -15,6 +15,11 @@ history. Monorepo: `backend/` (Rust/Axum/Postgres) and `frontend/` (Flutter).
   `backend/Cargo.toml`), `cargo deny check` (`backend/deny.toml`; needs
   `cargo install cargo-deny`), `dart format` and the analyzer
   (`frontend/analysis_options.yaml`). Keep it clean; it's not in CI yet.
+- `task security` (here: `go-task security`) — dependency advisories (`cargo deny`,
+  `osv-scanner`; accepted ones in `backend/deny.toml` and `backend/osv-scanner.toml`),
+  secrets in git history and pending changes (`gitleaks`, `.gitleaks.toml`), no Google
+  Play Services in the Android build, nothing loaded from Google by the web build.
+  `/review-security` runs it first, then reviews by hand and reports in the chat.
 
 ## Architecture at a glance
 
@@ -35,8 +40,7 @@ password reset, passkeys/FIDO2 keys, Authentik via OIDC, device sessions; see "A
 and sessions" in `backend/CLAUDE.md`.
 
 The ordering feature (shop lists auto-sorted by learned purchase sequence) is built — see
-"Ordering feature" in `backend/CLAUDE.md`. Open security findings from the last review are
-tracked in `SECURITY_REVIEW.md`.
+"Ordering feature" in `backend/CLAUDE.md`.
 
 ## Working conventions
 

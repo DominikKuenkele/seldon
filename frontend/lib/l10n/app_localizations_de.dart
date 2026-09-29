@@ -90,7 +90,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String get rejectionItemAlreadyInBasket => 'der Artikel ist bereits im Korb';
 
   @override
-  String get rejectionInvalidItemName => 'der Artikelname ist leer';
+  String get rejectionInvalidItemName =>
+      'der Artikelname ist leer oder zu lang';
+
+  @override
+  String get rejectionInvalidName => 'der Name ist leer oder zu lang';
+
+  @override
+  String get rejectionIdConflict =>
+      'es gab einen Konflikt mit einem vorhandenen Eintrag';
 
   @override
   String get rejectionUnknown => 'unbekannter Grund';

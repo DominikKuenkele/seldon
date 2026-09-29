@@ -12,10 +12,11 @@ things in each shop and sorts the list accordingly.
 Requires Docker, Rust, Flutter, `protoc` and [Task](https://taskfile.dev).
 
 ```sh
-task be:up   # Postgres + Mailpit in Docker, backend on :3000 (config/dev.yaml)
-task fe:up   # Flutter web dev server on :8080
-task test    # backend, Flutter unit and end-to-end tests
-task lint    # formatting, clippy, cargo-deny and the Dart analyzer
+task be:up     # Postgres + Mailpit in Docker, backend on :3000 (config/dev.yaml)
+task fe:up     # Flutter web dev server on :8080
+task test      # backend, Flutter unit and end-to-end tests
+task lint      # formatting, clippy, cargo-deny and the Dart analyzer
+task security  # advisories, secrets, no Google code or requests (needs osv-scanner, gitleaks)
 ```
 
 For your own deployment, start from `backend/config/prod.yaml` and fill in every

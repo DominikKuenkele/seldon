@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -674,6 +675,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
           content: TextField(
             controller: controller,
             autofocus: true,
+            inputFormatters: [
+              LengthLimitingTextInputFormatter(AppConstants.maxNameLength),
+            ],
             decoration: InputDecoration(
               hintText: hint,
               border: const OutlineInputBorder(),
