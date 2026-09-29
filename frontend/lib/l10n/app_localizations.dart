@@ -913,6 +913,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use an authenticator code'**
   String get authUseAuthenticatorCode;
+
+  /// No description provided for @legalImprint.
+  ///
+  /// In en, this message translates to:
+  /// **'Legal notice'**
+  String get legalImprint;
+
+  /// No description provided for @legalPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy policy'**
+  String get legalPrivacy;
+
+  /// No description provided for @ok.
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get ok;
+
+  /// No description provided for @privacyNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Your lists are stored on our server, so they sync between your devices. Learn more in the privacy policy.'**
+  String get privacyNotice;
+
+  /// No description provided for @accountChangeEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Change email'**
+  String get accountChangeEmail;
+
+  /// No description provided for @accountNewEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'New email'**
+  String get accountNewEmail;
+
+  /// No description provided for @accountEmailCodeSent.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a code to {email}.'**
+  String accountEmailCodeSent(String email);
+
+  /// No description provided for @accountDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account'**
+  String get accountDelete;
+
+  /// No description provided for @accountDeleteWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes your account, your purchase history and every basket and shop that only you use. Shared baskets and shops stay with their other members. This can\'t be undone.'**
+  String get accountDeleteWarning;
 }
 
 class _AppLocalizationsDelegate

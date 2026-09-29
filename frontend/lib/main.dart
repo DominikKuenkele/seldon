@@ -1,5 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'constants/app_constants.dart';
 import 'constants/app_styles.dart';
@@ -7,13 +10,20 @@ import 'l10n/l10n.dart';
 import 'screens/auth_screen.dart';
 import 'screens/shopping_list_screen.dart';
 import 'services/auth_service.dart';
+import 'services/legal_service.dart';
 import 'services/locale_service.dart';
 import 'services/sync_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    final license = await rootBundle.loadString('assets/fonts/OFL.txt');
+    yield LicenseEntryWithLineBreaks(['Prata'], license);
+  });
 
   await LocaleService().loadCached();
+  await LegalService().loadCached();
+  unawaited(LegalService().refresh());
   await SyncService().initialize();
 
   runApp(const MainApp());
@@ -47,18 +57,19 @@ class MainApp extends StatelessWidget {
           secondary: Colors.black87,
         ),
         useMaterial3: true,
-        textTheme: GoogleFonts.prataTextTheme().copyWith(
-          bodyLarge: GoogleFonts.prata(fontSize: 18, color: Colors.black),
-          bodyMedium: GoogleFonts.prata(fontSize: 16, color: Colors.black),
-          bodySmall: GoogleFonts.prata(fontSize: 14, color: Colors.black),
-          labelLarge: GoogleFonts.prata(fontSize: 16, color: Colors.black),
-          labelMedium: GoogleFonts.prata(fontSize: 14, color: Colors.black),
-          titleLarge: GoogleFonts.prata(
+        fontFamily: 'Prata',
+        textTheme: const TextTheme(
+          bodyLarge: TextStyle(fontSize: 18, color: Colors.black),
+          bodyMedium: TextStyle(fontSize: 16, color: Colors.black),
+          bodySmall: TextStyle(fontSize: 14, color: Colors.black),
+          labelLarge: TextStyle(fontSize: 16, color: Colors.black),
+          labelMedium: TextStyle(fontSize: 14, color: Colors.black),
+          titleLarge: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.w600,
             color: Colors.black,
           ),
-          titleMedium: GoogleFonts.prata(fontSize: 18, color: Colors.black),
+          titleMedium: TextStyle(fontSize: 18, color: Colors.black),
         ),
         scaffoldBackgroundColor: Colors.white,
         appBarTheme: const AppBarTheme(

@@ -83,6 +83,19 @@ impl Mailer for SmtpMailer {
     ) -> Result<(), MailError> {
         self.send(to, password_reset_text(code, language)).await
     }
+
+    async fn send_email_change_code(
+        &self,
+        to: &str,
+        code: &str,
+        language: Option<&str>,
+    ) -> Result<(), MailError> {
+        self.send(to, email_change_code_text(code, language)).await
+    }
+
+    async fn send_email_changed(&self, to: &str, language: Option<&str>) -> Result<(), MailError> {
+        self.send(to, email_changed_text(language)).await
+    }
 }
 
 fn is_german(language: Option<&str>) -> bool {
@@ -123,6 +136,46 @@ fn account_exists_text(language: Option<&str>) -> (String, String) {
             "You already have an account".to_string(),
             "Someone tried to create a new account with this email address. You already have \
              one: sign in to the app instead. If this wasn't you, you can ignore this email."
+                .to_string(),
+        )
+    }
+}
+
+fn email_change_code_text(code: &str, language: Option<&str>) -> (String, String) {
+    if is_german(language) {
+        (
+            format!("Code für deine neue E-Mail-Adresse: {code}"),
+            format!(
+                "Gib diesen Code in der App ein, um diese E-Mail-Adresse für dein Konto zu \
+                 verwenden:\n\n{code}\n\nDer Code ist 30 Minuten gültig. Warst du das nicht, \
+                 kannst du diese E-Mail ignorieren."
+            ),
+        )
+    } else {
+        (
+            format!("Code for your new email address: {code}"),
+            format!(
+                "Enter this code in the app to use this email address for your account:\n\n\
+                 {code}\n\nThe code is valid for 30 minutes. If this wasn't you, you can ignore \
+                 this email."
+            ),
+        )
+    }
+}
+
+fn email_changed_text(language: Option<&str>) -> (String, String) {
+    if is_german(language) {
+        (
+            "Deine E-Mail-Adresse wurde geändert".to_string(),
+            "Dein Konto verwendet ab jetzt eine andere E-Mail-Adresse, die Anmeldungen auf \
+             anderen Geräten wurden beendet. Warst du das nicht, wende dich sofort an den Betreiber der App."
+                .to_string(),
+        )
+    } else {
+        (
+            "Your email address was changed".to_string(),
+            "Your account now uses a different email address, and your other devices were \
+             signed out. If this wasn't you, contact the operator of the app right away."
                 .to_string(),
         )
     }

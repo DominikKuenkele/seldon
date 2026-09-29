@@ -437,4 +437,43 @@ void main() {
       },
     );
   });
+
+  group('accounts', () {
+    test('deleting an account leaves shared baskets to the others and starts over as a guest', () async {
+      final (alice, alicePhone) = await registered('alice');
+      final (bob, bobPhone) = await registered('bob');
+      final shared = await alicePhone.createBasket('Family');
+      await alicePhone.addItem(shared, 'Milk');
+      await alicePhone.settle();
+      await alicePhone.share('baskets', shared, bob);
+      await bobPhone.settle();
+      expect(await bobPhone.memberCountOf(shared), 2);
+
+      await alicePhone.deleteAccount(alice);
+      await settleAll([alicePhone, bobPhone]);
+
+      expect(await alicePhone.visibleBasketCount(), 0);
+      expect(await alicePhone.auth.needsSignInAgain(), isFalse);
+      expect((await alicePhone.auth.cachedProfile()).isGuest, isTrue);
+      expect(await bobPhone.itemsOf(shared), ['Milk']);
+      expect(await bobPhone.memberCountOf(shared), 1);
+    });
+
+    test('an email change signs the other devices out, and they sign back in with the new address', () async {
+      final (user, phone) = await registered('mover');
+      final tablet = await secondDevice(user);
+      final basket = await phone.createBasket('Weekly');
+      await settleAll([phone, tablet]);
+
+      await phone.changeEmail(user, User.freshEmail('moved'));
+      await tablet.addItem(basket, 'Milk');
+      expect(await tablet.sync.sync(force: true), isFalse);
+      expect(await tablet.auth.needsSignInAgain(), isTrue);
+      expect(await tablet.pendingCommands(), 1);
+
+      await tablet.signIn(user);
+      await settleAll([phone, tablet]);
+      expect(await phone.itemsOf(basket), ['Milk']);
+    });
+  });
 }

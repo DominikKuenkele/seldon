@@ -458,4 +458,35 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get authUseAuthenticatorCode => 'Authenticator-Code verwenden';
+
+  @override
+  String get legalImprint => 'Impressum';
+
+  @override
+  String get legalPrivacy => 'Datenschutzerklärung';
+
+  @override
+  String get ok => 'OK';
+
+  @override
+  String get privacyNotice =>
+      'Deine Listen werden auf unserem Server gespeichert, damit sie zwischen deinen Geräten synchronisiert werden. Mehr dazu in der Datenschutzerklärung.';
+
+  @override
+  String get accountChangeEmail => 'E-Mail-Adresse ändern';
+
+  @override
+  String get accountNewEmail => 'Neue E-Mail-Adresse';
+
+  @override
+  String accountEmailCodeSent(String email) {
+    return 'Wir haben einen Code an $email gesendet.';
+  }
+
+  @override
+  String get accountDelete => 'Konto löschen';
+
+  @override
+  String get accountDeleteWarning =>
+      'Damit werden dein Konto, dein Einkaufsverlauf und alle Körbe und Läden gelöscht, die nur du nutzt. Geteilte Körbe und Läden bleiben für die anderen Mitglieder erhalten. Das lässt sich nicht rückgängig machen.';
 }

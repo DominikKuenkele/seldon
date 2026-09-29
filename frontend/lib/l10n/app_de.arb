@@ -135,5 +135,14 @@
   "accountRemoveAuthenticator": "Authenticator-App entfernen",
   "errorLastWayIn": "Dann gäbe es keine Möglichkeit mehr, dich anzumelden",
   "authUseRecoveryCode": "Stattdessen Wiederherstellungscode verwenden",
-  "authUseAuthenticatorCode": "Authenticator-Code verwenden"
+  "authUseAuthenticatorCode": "Authenticator-Code verwenden",
+  "legalImprint": "Impressum",
+  "legalPrivacy": "Datenschutzerklärung",
+  "ok": "OK",
+  "privacyNotice": "Deine Listen werden auf unserem Server gespeichert, damit sie zwischen deinen Geräten synchronisiert werden. Mehr dazu in der Datenschutzerklärung.",
+  "accountChangeEmail": "E-Mail-Adresse ändern",
+  "accountNewEmail": "Neue E-Mail-Adresse",
+  "accountEmailCodeSent": "Wir haben einen Code an {email} gesendet.",
+  "accountDelete": "Konto löschen",
+  "accountDeleteWarning": "Damit werden dein Konto, dein Einkaufsverlauf und alle Körbe und Läden gelöscht, die nur du nutzt. Geteilte Körbe und Läden bleiben für die anderen Mitglieder erhalten. Das lässt sich nicht rückgängig machen."
 }

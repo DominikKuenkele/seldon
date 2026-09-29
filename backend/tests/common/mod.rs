@@ -150,6 +150,7 @@ pub async fn precedences(pool: &PgPool, user_id: Uuid, shop_id: Uuid) -> Vec<(Uu
 #[derive(Default)]
 pub struct RecordingMailer {
     sent: Mutex<Vec<(String, Option<String>)>>,
+    email_change_notices: Mutex<Vec<String>>,
 }
 
 impl RecordingMailer {
@@ -178,6 +179,14 @@ impl RecordingMailer {
             .unwrap()
             .iter()
             .any(|(to, code)| to == email && code.is_none())
+    }
+
+    pub fn told_email_changed(&self, email: &str) -> bool {
+        self.email_change_notices
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|to| to == email)
     }
 
     fn record(&self, to: &str, code: Option<&str>) {
@@ -216,6 +225,24 @@ impl Mailer for RecordingMailer {
         _language: Option<&str>,
     ) -> Result<(), MailError> {
         self.record(to, Some(code));
+        Ok(())
+    }
+
+    async fn send_email_change_code(
+        &self,
+        to: &str,
+        code: &str,
+        _language: Option<&str>,
+    ) -> Result<(), MailError> {
+        self.record(to, Some(code));
+        Ok(())
+    }
+
+    async fn send_email_changed(&self, to: &str, _language: Option<&str>) -> Result<(), MailError> {
+        self.email_change_notices
+            .lock()
+            .unwrap()
+            .push(to.to_string());
         Ok(())
     }
 }
@@ -497,6 +524,7 @@ pub fn test_config() -> shopping::config::Config {
             format: "compact".to_string(),
             target: false,
         },
+        legal: shopping::config::Legal::default(),
         ordering: shopping::config::Ordering {
             half_life_trips: None,
         },

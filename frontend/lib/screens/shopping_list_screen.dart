@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../constants/app_constants.dart';
 import '../constants/app_styles.dart';
@@ -14,6 +15,7 @@ import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/debug_service.dart';
+import '../services/legal_service.dart';
 import '../services/locale_service.dart';
 import '../services/profile_service.dart';
 import '../services/sync_events_service.dart';
@@ -23,6 +25,7 @@ import '../widgets/bottom_action_bar.dart';
 import '../widgets/debug_sheet.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/selection_sheet.dart';
+import '../widgets/legal_links.dart';
 import '../widgets/share_sheet.dart';
 import '../widgets/sheet_handle.dart';
 import '../widgets/shopping_item_card.dart';
@@ -78,6 +81,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _initializeAnimation();
     _setupSyncListener();
     _debugService.addListener(_onDebugChanged);
+    LegalService().addListener(_showPrivacyNoticeOnce);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _showPrivacyNoticeOnce(),
+    );
     refreshProfile();
     _syncEvents.start();
     // Only while visible: the OS suspends backgrounded apps anyway.
@@ -93,6 +100,33 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
   void _onDebugChanged() {
     if (mounted) setState(() {});
+  }
+
+  /// Guests are created silently on first start, so this is where they first learn
+  /// that their lists are stored on the server.
+  void _showPrivacyNoticeOnce() {
+    final legal = LegalService();
+    if (!mounted || legal.privacyNoticeSeen) return;
+    final language = Localizations.localeOf(context).languageCode;
+    final privacyUrl = pickLegalUrl(legal.privacyUrls, language);
+    if (privacyUrl == null) return;
+    unawaited(legal.markPrivacyNoticeSeen());
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showMaterialBanner(
+      MaterialBanner(
+        content: Text(context.l10n.privacyNotice),
+        actions: [
+          TextButton(
+            onPressed: () => launchUrl(Uri.parse(privacyUrl)),
+            child: Text(context.l10n.legalPrivacy),
+          ),
+          TextButton(
+            onPressed: messenger.hideCurrentMaterialBanner,
+            child: Text(context.l10n.ok),
+          ),
+        ],
+      ),
+    );
   }
 
   void _setupSyncListener() {
@@ -145,6 +179,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _rejectionSubscription?.cancel();
     _authenticationFailureSubscription?.cancel();
     _debugService.removeListener(_onDebugChanged);
+    LegalService().removeListener(_showPrivacyNoticeOnce);
     _lifecycleListener.dispose();
     _syncEvents.stop();
     _textController.removeListener(_onSearchChanged);
@@ -1147,7 +1182,15 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
               color: AppStyles.primaryBlack,
             ),
             title: Text(context.l10n.about),
-            onTap: () => Navigator.pop(context),
+            onTap: () {
+              Navigator.pop(context);
+              showAboutDialog(
+                context: context,
+                applicationName: context.l10n.appTitle,
+                applicationLegalese: AppConstants.legalese,
+                children: const [SizedBox(height: 16), LegalLinks()],
+              );
+            },
           ),
           if (profile.isGuest)
             ListTile(

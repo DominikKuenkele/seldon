@@ -28,6 +28,11 @@ tasks:
       - flutter pub get
       - flutter run -d web-server --web-port 8080
 
+  web:build:
+    desc: Build the web app for deployment, served without any Google CDN
+    cmds:
+      - flutter build web --release --no-web-resources-cdn
+
   web:down:
     desc: Stop any running Flutter web-server process
     cmds:

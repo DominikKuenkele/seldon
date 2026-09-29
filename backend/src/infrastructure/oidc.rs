@@ -47,6 +47,8 @@ struct IdTokenClaims {
 
 impl HttpOidcProvider {
     pub fn new(config: OidcProviderConfig) -> Self {
+        // Fails only when another provider installed it already.
+        let _ = rustls::crypto::ring::default_provider().install_default();
         Self {
             config,
             http: reqwest::Client::new(),

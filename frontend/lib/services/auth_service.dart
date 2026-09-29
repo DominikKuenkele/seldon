@@ -387,6 +387,31 @@ class AuthService {
     authenticated: true,
   );
 
+  Future<String> startEmailChange(
+    Map<String, dynamic> proof,
+    String email,
+  ) async {
+    final body = await _post('/auth/me/email', {
+      'proof': proof,
+      'email': email,
+    }, authenticated: true);
+    return body['change_id'] as String;
+  }
+
+  Future<void> confirmEmailChange(String changeId, String code) async {
+    await _post('/auth/me/email/confirm', {
+      'change_id': changeId,
+      'code': code,
+    }, authenticated: true);
+    await fetchProfile();
+  }
+
+  /// Only direct accounts send a [proof]; the others confirm in the app instead.
+  Future<void> deleteAccount(Map<String, dynamic>? proof) async {
+    await _post('/auth/me/delete', {'proof': proof}, authenticated: true);
+    await _clearAccountState();
+  }
+
   Future<String?> sessionToken() => _storage.read(_tokenKey);
 
   /// Nobody has to sign up first: without a session the device becomes a guest.

@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../l10n/l10n.dart';
@@ -8,6 +7,7 @@ import '../models/auth.dart';
 import '../services/auth_service.dart';
 import '../services/oidc_login.dart';
 import '../widgets/code_field.dart';
+import '../widgets/legal_links.dart';
 
 enum _Step {
   credentials,
@@ -247,6 +247,10 @@ class _AuthScreenState extends State<AuthScreen> {
                 children: [
                   ..._buildStep(),
                   if (_errorMessage != null) _buildError(_errorMessage!),
+                  if (_step == _Step.credentials) ...[
+                    const SizedBox(height: 24),
+                    const LegalLinks(),
+                  ],
                 ],
               ),
             ),
@@ -345,7 +349,7 @@ class _AuthScreenState extends State<AuthScreen> {
     return [
       Text(
         l10n.appHeader,
-        style: GoogleFonts.prata(
+        style: TextStyle(
           fontSize: 48,
           fontWeight: FontWeight.w600,
           color: Colors.black,
@@ -356,7 +360,7 @@ class _AuthScreenState extends State<AuthScreen> {
       const SizedBox(height: 8),
       Text(
         _isLogin ? l10n.authWelcomeBack : l10n.authCreateAccount,
-        style: GoogleFonts.prata(fontSize: 16, color: Colors.grey[600]),
+        style: TextStyle(fontSize: 16, color: Colors.grey[600]),
         textAlign: TextAlign.center,
       ),
       const SizedBox(height: 40),
@@ -393,7 +397,7 @@ class _AuthScreenState extends State<AuthScreen> {
             TextFormField(
               controller: _emailController,
               decoration: _inputDecoration(l10n.authEmail),
-              style: GoogleFonts.prata(fontSize: 16),
+              style: TextStyle(fontSize: 16),
               keyboardType: TextInputType.emailAddress,
               autofillHints: const [AutofillHints.email],
               textInputAction: TextInputAction.next,
@@ -409,7 +413,7 @@ class _AuthScreenState extends State<AuthScreen> {
               decoration: _inputDecoration(
                 _isLogin ? l10n.authPassword : l10n.authPasswordOptional,
               ),
-              style: GoogleFonts.prata(fontSize: 16),
+              style: TextStyle(fontSize: 16),
               obscureText: true,
               autofillHints: [
                 _isLogin ? AutofillHints.password : AutofillHints.newPassword,
@@ -449,7 +453,7 @@ class _AuthScreenState extends State<AuthScreen> {
           onPressed: _isLoading ? null : _discardAndContinueAsGuest,
           child: Text(
             l10n.authDiscardAndContinueAsGuest,
-            style: GoogleFonts.prata(color: Colors.red[700], fontSize: 14),
+            style: TextStyle(color: Colors.red[700], fontSize: 14),
           ),
         )
       else
@@ -542,7 +546,7 @@ class _AuthScreenState extends State<AuthScreen> {
       controller: _codeController,
       autofocus: true,
       decoration: _inputDecoration(context.l10n.authCode),
-      style: GoogleFonts.prata(fontSize: 20, letterSpacing: 4),
+      style: TextStyle(fontSize: 20, letterSpacing: 4),
       textAlign: TextAlign.center,
       acceptsRecoveryCode: acceptsRecoveryCode,
       onSubmitted: (_) => onSubmit(),
@@ -555,11 +559,11 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _title(String text) => Text(
     text,
     textAlign: TextAlign.center,
-    style: GoogleFonts.prata(fontSize: 24, fontWeight: FontWeight.w600),
+    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
   );
 
   TextStyle get _secondaryStyle =>
-      GoogleFonts.prata(color: Colors.grey[700], fontSize: 14);
+      TextStyle(color: Colors.grey[700], fontSize: 14);
 
   Widget _primaryButton(String label, Future<void> Function() onPressed) =>
       SizedBox(
@@ -585,10 +589,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 )
               : Text(
                   label,
-                  style: GoogleFonts.prata(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                 ),
         ),
       );
@@ -602,7 +603,7 @@ class _AuthScreenState extends State<AuthScreen> {
         side: const BorderSide(color: Colors.black, width: 2),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
-      child: Text(label, style: GoogleFonts.prata(fontSize: 16)),
+      child: Text(label, style: TextStyle(fontSize: 16)),
     ),
   );
 
@@ -616,13 +617,13 @@ class _AuthScreenState extends State<AuthScreen> {
     ),
     child: Text(
       message,
-      style: GoogleFonts.prata(color: Colors.red[900], fontSize: 14),
+      style: TextStyle(color: Colors.red[900], fontSize: 14),
     ),
   );
 
   InputDecoration _inputDecoration(String label) => InputDecoration(
     labelText: label,
-    labelStyle: GoogleFonts.prata(color: Colors.grey[700]),
+    labelStyle: TextStyle(color: Colors.grey[700]),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
       borderSide: const BorderSide(color: Colors.black, width: 2),

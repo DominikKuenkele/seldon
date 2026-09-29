@@ -154,6 +154,17 @@ Code: `domain/auth/` (flows), `domain/account.rs` (guest merge and cleanup),
   in one transaction holding the user row's lock (`remove_credential`), so two removals at
   once can't together lock the account out. Changes end every other
   session.
+- **Changing the email** (direct accounts, `domain/auth/security.rs`):
+  `POST /auth/me/email {proof, email}` answers `202 {change_id}` and emails a code to the
+  new address, or an "account exists" email if a direct account already has it, like
+  sign-up (L1). `POST /auth/me/email/confirm {change_id, code}` switches it, tells the old
+  address, and ends every other session. Pending changes live in `email_changes`.
+- **Deleting an account** (`domain/auth/deletion.rs`): `POST /auth/me/delete {proof?}`.
+  Direct accounts need a proof; OIDC accounts and guests have nothing to prove it with, so
+  the app confirms instead. It goes through `account::Handler::delete_user`, the same path
+  as guest cleanup: the user leaves every basket and shop (whatever only they had is
+  deleted, the others see the new member count), then the user row goes, cascading to
+  credentials, sessions, purchase history and their change log.
 - **OIDC** (the app is a public client with PKCE, like citadel): the device runs the
   provider's login page, then sends the code + verifier to `POST /auth/oidc/session`. The
   backend redeems it, verifies the ID token against the provider's JWKS (issuer,
@@ -186,6 +197,11 @@ Code: `domain/auth/` (flows), `domain/account.rs` (guest merge and cleanup),
   `Authorization`, `Content-Type` and `Accept-Language` headers (a wildcard never covers
   `Authorization`). Dev allows the Flutter dev server on `localhost:8080`; the mobile apps
   don't need CORS.
+- **Legal pages:** `legal.imprint_urls` and `legal.privacy_urls` in the config are the
+  operator's own pages by language, since every deployment has its own Impressum and
+  privacy policy. `GET /legal` (public) hands them to the app, which picks its display
+  language, then English, then any. Templates for the Impressum, the privacy policy (German and English)
+  and the Art. 30 record are in `docs/legal/`; update them when stored data or retention changes.
 - **Local dev:** `docker compose up` also starts Mailpit (SMTP :1025, inbox at
   http://localhost:8025). `task be:auth:up` starts a dev Authentik on :9000 (admin
   `akadmin`/`akadmin`), provisioned by `authentik/blueprints/shopping.yaml` with the public
@@ -400,8 +416,9 @@ not internal call sequences.
 - **Domain integration (`tests/*.rs`):** command pipeline, sharing, ordering, search and
   debug views, driven through the real handlers and Postgres.
 - **HTTP (`tests/http_api.rs`):** the real router in-process (`webserver::router`, via
-  `tower::ServiceExt::oneshot`). Covers auth, rate limiting, debug gating, sharing
-  authorization and protobuf push/pull.
+  `tower::ServiceExt::oneshot`). Covers auth (including the email change and
+  account deletion routes), rate limiting, debug gating, sharing authorization, the legal
+  links and protobuf push/pull.
 - **WebSocket (`tests/sync_events.rs`):** the router on a local port with real sockets.
   Covers auth, which users get `changed`/`profile_changed`, and that ending a session
   closes its socket.

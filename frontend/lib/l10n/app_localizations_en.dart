@@ -451,4 +451,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authUseAuthenticatorCode => 'Use an authenticator code';
+
+  @override
+  String get legalImprint => 'Legal notice';
+
+  @override
+  String get legalPrivacy => 'Privacy policy';
+
+  @override
+  String get ok => 'OK';
+
+  @override
+  String get privacyNotice =>
+      'Your lists are stored on our server, so they sync between your devices. Learn more in the privacy policy.';
+
+  @override
+  String get accountChangeEmail => 'Change email';
+
+  @override
+  String get accountNewEmail => 'New email';
+
+  @override
+  String accountEmailCodeSent(String email) {
+    return 'We sent a code to $email.';
+  }
+
+  @override
+  String get accountDelete => 'Delete account';
+
+  @override
+  String get accountDeleteWarning =>
+      'This deletes your account, your purchase history and every basket and shop that only you use. Shared baskets and shops stay with their other members. This can\'t be undone.';
 }

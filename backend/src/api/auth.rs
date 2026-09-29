@@ -81,6 +81,28 @@ pub struct ProvenRequest {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct DeleteAccountRequest {
+    pub proof: Option<ProofRequest>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct StartEmailChangeRequest {
+    pub proof: ProofRequest,
+    pub email: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct EmailChangeStartedResponse {
+    pub change_id: Uuid,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ConfirmEmailChangeRequest {
+    pub change_id: Uuid,
+    pub code: String,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct SetPasswordRequest {
     pub proof: ProofRequest,
     pub new_password: String,
@@ -691,6 +713,51 @@ pub async fn set_password(
                 auth.session,
                 request.proof.as_proof(),
                 &request.new_password,
+            )
+            .await,
+    )
+}
+
+pub async fn start_email_change(
+    State(handler): State<Arc<Handler>>,
+    Extension(auth): Extension<AuthState>,
+    headers: HeaderMap,
+    Json(request): Json<StartEmailChangeRequest>,
+) -> Response {
+    let started = handler
+        .start_email_change(
+            auth.session,
+            request.proof.as_proof(),
+            &request.email,
+            device_language(&headers),
+        )
+        .await
+        .map(|change_id| EmailChangeStartedResponse { change_id });
+    respond(StatusCode::ACCEPTED, started)
+}
+
+pub async fn confirm_email_change(
+    State(handler): State<Arc<Handler>>,
+    Extension(auth): Extension<AuthState>,
+    Json(request): Json<ConfirmEmailChangeRequest>,
+) -> Response {
+    no_content(
+        handler
+            .confirm_email_change(auth.session, request.change_id, &request.code)
+            .await,
+    )
+}
+
+pub async fn delete_account(
+    State(handler): State<Arc<Handler>>,
+    Extension(auth): Extension<AuthState>,
+    Json(request): Json<DeleteAccountRequest>,
+) -> Response {
+    no_content(
+        handler
+            .delete_account(
+                auth.session,
+                request.proof.as_ref().map(ProofRequest::as_proof),
             )
             .await,
     )

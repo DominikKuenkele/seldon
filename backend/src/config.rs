@@ -1,4 +1,4 @@
-use std::num::NonZeroU32;
+use std::{collections::BTreeMap, num::NonZeroU32};
 
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +28,15 @@ pub struct Ordering {
     /// After how many newer trips a trip counts half; unset never forgets.
     #[serde(default)]
     pub half_life_trips: Option<NonZeroU32>,
+}
+
+/// Pages of whoever runs this instance, by language; the app links to them.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct Legal {
+    #[serde(default)]
+    pub imprint_urls: BTreeMap<String, String>,
+    #[serde(default)]
+    pub privacy_urls: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -93,6 +102,8 @@ pub struct Config {
     pub postgres: Postgres,
     pub tracing: Tracing,
     pub ordering: Ordering,
+    #[serde(default)]
+    pub legal: Legal,
     pub auth: Auth,
     pub smtp: Smtp,
 }

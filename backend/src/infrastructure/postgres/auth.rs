@@ -22,9 +22,9 @@ use crate::{
     },
     entities::passkey::{PasskeyCeremony, StoredPasskey},
     entities::user::{
-        CredentialRemoval, DeviceSession, LoginChallenge, NewDirectAccount, OidcIdentity,
-        PasswordLogin, PasswordReset, PendingRegistration, RemovalOutcome, SessionUser, TotpSecret,
-        UserKind, UserProfile, WaysIn,
+        CredentialRemoval, DeviceSession, EmailChange, LoginChallenge, NewDirectAccount,
+        OidcIdentity, PasswordLogin, PasswordReset, PendingRegistration, RemovalOutcome,
+        SessionUser, TotpSecret, UserKind, UserProfile, WaysIn,
     },
     infrastructure::postgres::enums::UserKindColumn,
 };
@@ -243,6 +243,21 @@ impl UserRepository for PgAuthRepository {
             .execute(&self.pool)
             .await?;
         Ok(())
+    }
+
+    async fn change_direct_email(&self, user_id: Uuid, email: &str) -> Result<bool, StorageError> {
+        let result = sqlx::query(
+            "UPDATE users SET email = $2, email_verified = TRUE WHERE id = $1 AND kind = 'direct'",
+        )
+        .bind(user_id)
+        .bind(email)
+        .execute(&self.pool)
+        .await;
+        match result {
+            Ok(updated) => Ok(updated.rows_affected() == 1),
+            Err(error) if is_unique_violation(&error) => Ok(false),
+            Err(error) => Err(error.into()),
+        }
     }
 
     async fn create_guest(
@@ -795,11 +810,66 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
+    async fn create_email_change(
+        &self,
+        change: &EmailChange,
+        ttl: Duration,
+    ) -> Result<(), StorageError> {
+        sqlx::query(
+            "INSERT INTO email_changes (id, user_id, email, email_code_hash, expires_at) \
+             VALUES ($1, $2, $3, $4, NOW() + make_interval(secs => $5))",
+        )
+        .bind(change.id)
+        .bind(change.user_id)
+        .bind(&change.email)
+        .bind(&change.email_code_hash)
+        .bind(seconds(ttl))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn email_change(&self, id: Uuid) -> Result<Option<EmailChange>, StorageError> {
+        let row: Option<(Uuid, String, String, i32)> = sqlx::query_as(
+            "SELECT user_id, email, email_code_hash, attempts FROM email_changes \
+             WHERE id = $1 AND expires_at > NOW()",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(
+            row.map(|(user_id, email, email_code_hash, attempts)| EmailChange {
+                id,
+                user_id,
+                email,
+                email_code_hash,
+                attempts,
+            }),
+        )
+    }
+
+    async fn count_email_change_attempt(&self, id: Uuid) -> Result<(), StorageError> {
+        sqlx::query("UPDATE email_changes SET attempts = attempts + 1 WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn delete_email_change(&self, id: Uuid) -> Result<(), StorageError> {
+        sqlx::query("DELETE FROM email_changes WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     async fn delete_expired(&self) -> Result<(), StorageError> {
         for table in [
             "pending_registrations",
             "login_challenges",
             "password_resets",
+            "email_changes",
         ] {
             sqlx::query(&format!("DELETE FROM {table} WHERE expires_at <= NOW()"))
                 .execute(&self.pool)

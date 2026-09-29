@@ -696,3 +696,134 @@ async fn guessing_reset_codes_is_cut_off_after_a_few_tries() {
         Err(AuthError::ExpiredStep)
     ));
 }
+
+#[tokio::test]
+async fn an_email_change_needs_proof_and_the_code_sent_to_the_new_address() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let user = register(&auth, "mover").await;
+    let other = auth
+        .complete_login(
+            auth.login(&user.email, PASSWORD, "tablet", None)
+                .await
+                .unwrap(),
+            &user.recovery_codes[0],
+        )
+        .await
+        .unwrap();
+    let current = auth.verify_session(&user.token).await.unwrap().unwrap();
+    let new_address = new_email("moved");
+
+    let change_id = auth
+        .start_email_change(current, password_proof(&user, 1), &new_address, None)
+        .await
+        .unwrap();
+    assert!(matches!(
+        auth.confirm_email_change(current, change_id, "000000")
+            .await,
+        Err(AuthError::InvalidCode)
+    ));
+    let code = mailer().last_code_for(&new_address).unwrap();
+    auth.confirm_email_change(current, change_id, &code)
+        .await
+        .unwrap();
+
+    let profile = auth.profile(user.user_id).await.unwrap().unwrap();
+    assert_eq!(profile.email.as_deref(), Some(new_address.as_str()));
+    assert!(mailer().told_email_changed(&user.email));
+    assert!(auth.verify_session(&other.token).await.unwrap().is_none());
+    assert!(matches!(
+        auth.login(&user.email, PASSWORD, "laptop", None).await,
+        Err(AuthError::InvalidCredentials)
+    ));
+    assert!(
+        auth.login(&new_address, PASSWORD, "laptop", None)
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn changing_to_a_taken_email_reveals_nothing() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let user = register(&auth, "copycat").await;
+    let taken = register(&auth, "original").await;
+    let current = auth.verify_session(&user.token).await.unwrap().unwrap();
+    let codes_before = mailer().codes_sent_to(&taken.email);
+
+    let change_id = auth
+        .start_email_change(current, password_proof(&user, 0), &taken.email, None)
+        .await
+        .unwrap();
+
+    assert_eq!(mailer().codes_sent_to(&taken.email), codes_before);
+    assert!(mailer().warned_about_existing_account(&taken.email));
+    assert!(matches!(
+        auth.confirm_email_change(current, change_id, "000000")
+            .await,
+        Err(AuthError::InvalidCode)
+    ));
+}
+
+#[tokio::test]
+async fn deleting_an_account_removes_it_and_leaves_shared_baskets_to_the_others() {
+    let (pool, friend) = setup().await;
+    let auth = auth_handler(&pool);
+    let commands = command_handler(&pool);
+    let user = register(&auth, "leaving").await;
+    let (own, shared) = (Uuid::new_v4(), Uuid::new_v4());
+    create_basket(&commands, user.user_id, own).await;
+    create_basket(&commands, user.user_id, shared).await;
+    sharing_handler(&pool)
+        .add(
+            user.user_id,
+            SharedEntity::Basket(shared),
+            &common::email_of(friend),
+        )
+        .await
+        .unwrap();
+    let current = auth.verify_session(&user.token).await.unwrap().unwrap();
+
+    auth.delete_account(current, Some(password_proof(&user, 0)))
+        .await
+        .unwrap();
+
+    assert!(!user_exists(&pool, user.user_id).await);
+    assert!(auth.verify_session(&user.token).await.unwrap().is_none());
+    assert_eq!(visible_baskets(&pool, friend).await, vec![shared]);
+    let own_deleted: bool =
+        sqlx::query_scalar("SELECT deleted_at IS NOT NULL FROM baskets WHERE id = $1")
+            .bind(own)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(own_deleted);
+}
+
+#[tokio::test]
+async fn a_direct_account_is_only_deleted_with_proof() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let user = register(&auth, "careful").await;
+    let current = auth.verify_session(&user.token).await.unwrap().unwrap();
+
+    assert!(matches!(
+        auth.delete_account(current, None).await,
+        Err(AuthError::NotAllowed)
+    ));
+    assert!(user_exists(&pool, user.user_id).await);
+}
+
+#[tokio::test]
+async fn an_sso_account_is_deleted_without_a_password() {
+    let (pool, _) = setup().await;
+    let provider = FakeProvider::new(&format!("{}@example.test", Uuid::new_v4()));
+    let auth = oidc_handler(&pool, provider);
+    let session = auth.oidc_login(oidc_login("phone"), None).await.unwrap();
+    let current = auth.verify_session(&session.token).await.unwrap().unwrap();
+
+    auth.delete_account(current, None).await.unwrap();
+
+    assert!(!user_exists(&pool, session.user_id).await);
+}

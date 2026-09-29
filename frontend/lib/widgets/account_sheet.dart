@@ -29,6 +29,7 @@ class _AccountSheetState extends State<AccountSheet> {
 
   List<DeviceSession>? _sessions;
   AccountSecurity? _security;
+  late String? _email = widget.profile.email;
   String? _error;
   bool _busy = false;
 
@@ -165,6 +166,71 @@ class _AccountSheetState extends State<AccountSheet> {
     }
   }
 
+  Future<void> _changeEmail() async {
+    final l10n = context.l10n;
+    final title = l10n.accountChangeEmail;
+    final newEmail = await _askFor([
+      (l10n.accountNewEmail, _Input.email),
+    ], title: title);
+    if (newEmail == null || !mounted) return;
+    final proof = await _proveItsYou(title);
+    if (proof == null || !mounted) return;
+    String? changeId;
+    final started = await _run(() async {
+      changeId = await _authService.startEmailChange(proof, newEmail[0]);
+    });
+    if (!started || !mounted) return;
+
+    final code = await _askFor(
+      [(l10n.authCode, _Input.code)],
+      title: title,
+      above: [Text(l10n.accountEmailCodeSent(newEmail[0].trim()))],
+    );
+    if (code == null || !mounted) return;
+    final confirmed = await _run(
+      () => _authService.confirmEmailChange(changeId!, code[0]),
+    );
+    if (confirmed && mounted) {
+      setState(() => _email = newEmail[0].trim().toLowerCase());
+      _saved();
+      await _load();
+    }
+  }
+
+  Future<void> _deleteAccount() async {
+    final l10n = context.l10n;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.accountDelete),
+        content: Text(l10n.accountDeleteWarning),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(
+              l10n.accountDelete,
+              style: const TextStyle(color: Colors.red),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    Map<String, dynamic>? proof;
+    if (_isDirect) {
+      proof = await _proveItsYou(l10n.accountDelete);
+      if (proof == null || !mounted) return;
+    }
+    final deleted = await _run(() => _authService.deleteAccount(proof));
+    if (!deleted || !mounted) return;
+    Navigator.of(context).pop();
+    widget.onLoggedOut();
+  }
+
   Future<void> _showRecoveryCodes(List<String> codes) => showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -216,6 +282,13 @@ class _AccountSheetState extends State<AccountSheet> {
                   TextField(
                     controller: controllers[i],
                     obscureText: true,
+                    decoration: InputDecoration(labelText: fields[i].$1),
+                  )
+                else if (fields[i].$2 == _Input.email)
+                  TextField(
+                    controller: controllers[i],
+                    keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
                     decoration: InputDecoration(labelText: fields[i].$1),
                   )
                 else
@@ -284,7 +357,7 @@ class _AccountSheetState extends State<AccountSheet> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 4),
-            Text(widget.profile.email ?? '', textAlign: TextAlign.center),
+            Text(_email ?? '', textAlign: TextAlign.center),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.all(16),
@@ -322,6 +395,14 @@ class _AccountSheetState extends State<AccountSheet> {
                 ),
             const SizedBox(height: 8),
             ListTile(
+              leading: const Icon(Icons.delete_forever, color: Colors.red),
+              title: Text(
+                l10n.accountDelete,
+                style: const TextStyle(color: Colors.red),
+              ),
+              onTap: _busy ? null : _deleteAccount,
+            ),
+            ListTile(
               leading: const Icon(Icons.logout, color: Colors.red),
               title: Text(
                 l10n.logout,
@@ -338,6 +419,12 @@ class _AccountSheetState extends State<AccountSheet> {
   List<Widget> _buildSecurity(AccountSecurity security) {
     final l10n = context.l10n;
     return [
+      _sectionTitle(l10n.authEmail),
+      ListTile(
+        leading: const Icon(Icons.alternate_email),
+        title: Text(l10n.accountChangeEmail),
+        onTap: _busy ? null : _changeEmail,
+      ),
       _sectionTitle(l10n.authPassword),
       ListTile(
         leading: const Icon(Icons.password),
@@ -424,4 +511,4 @@ class _AccountSheetState extends State<AccountSheet> {
   );
 }
 
-enum _Input { password, code, secondFactor }
+enum _Input { email, password, code, secondFactor }

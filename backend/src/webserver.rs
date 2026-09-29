@@ -116,6 +116,9 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
             "/me/reauthenticate",
             post(api::auth::start_reauthentication),
         )
+        .route("/me/email", post(api::auth::start_email_change))
+        .route("/me/email/confirm", post(api::auth::confirm_email_change))
+        .route("/me/delete", post(api::auth::delete_account))
         .route("/me/password", post(api::auth::set_password))
         .route("/me/password/remove", post(api::auth::remove_password))
         .route(
@@ -222,8 +225,13 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
             di_container.config.auth.passkeys.android_apps.clone(),
         ));
 
+    let legal_router = Router::new()
+        .route("/legal", get(api::legal::legal))
+        .with_state(Arc::new(di_container.config.legal.clone()));
+
     Router::new()
         .nest("/.well-known", well_known_router)
+        .merge(legal_router)
         .nest("/auth", public_auth_router.merge(me_router))
         .nest("/sync", sync_router.merge(sync_events_router))
         .nest("/items", items_router)

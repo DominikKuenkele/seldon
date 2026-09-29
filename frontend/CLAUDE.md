@@ -19,13 +19,25 @@ which generates `web/sqlite3.wasm` and `web/sqflite_sw.js` — gitignored (large
 binaries, not hand-authored source); only needs re-running, with `--force`, if
 `sqflite_common_ffi_web`'s version changes.
 
+## Web deployment
+
+Build with `task fe:web:build` (`--no-web-resources-cdn`), so CanvasKit is served from our
+own origin instead of `www.gstatic.com`. `web/flutter_bootstrap.js` points
+`fontFallbackBaseUrl` at our origin too, where nothing is hosted: Flutter would otherwise
+fetch fonts for missing glyphs (emoji, other scripts) from `fonts.gstatic.com`. Such glyphs
+render as boxes instead. Either request would send visitors' IPs to Google without consent.
+
 ## Material
 
 The UI imports `package:material_ui/material_ui.dart` (Flutter's standalone Material
 package), never `package:flutter/material.dart`. The two are separate copies, and mixing
-them fails with errors like "`TextTheme` can't be assigned to `TextTheme?`";
-`google_fonts` 9 already uses `material_ui`. Localizations come from
-`GlobalMaterialLocalizations.delegates` of `material_ui`, not `flutter_localizations`.
+them fails with errors like "`TextTheme` can't be assigned to `TextTheme?`".
+Localizations come from `GlobalMaterialLocalizations.delegates` of `material_ui`, not
+`flutter_localizations`.
+
+The Prata font is bundled (`assets/fonts`, set as the theme's `fontFamily`, its OFL license
+registered in `main`) instead of using `google_fonts`, which fetched it from Google at
+runtime: that leaked users' IPs and showed a fallback font on an offline first start.
 
 ## Generated protobuf bindings
 
@@ -129,10 +141,20 @@ coalescing absorbs the echo of this device's own changes.
   Lists and unsynced changes stay, syncing pauses (no silent guest), and `AuthScreen` asks
   the same person to sign in again, which then pushes the queued changes. "Discard and
   continue as guest" wipes them. A rejected guest just starts over as a new guest.
+- **Legal links:** `LegalService` fetches the operator's imprint and privacy URLs by
+  language from `GET /legal` at start and caches them, so they're listed offline too.
+  `pickLegalUrl` takes the displayed language, then English, then any. `LegalLinks` shows
+  them in Settings → About and on the auth screen's first step. About also opens Flutter's
+  license page, which lists every package from the build's `NOTICES` plus the Prata font.
 - **Settings:** guests only see "Create account or sign in". Accounts get `AccountSheet`:
-  signed-in devices (sign out others); for direct accounts password, authenticator app and
-  passkeys (set, change, remove), each confirmed with a passkey if there is one, otherwise
-  password + code; and logout.
+  signed-in devices (sign out others); for direct accounts email (change: new address →
+  proof → emailed code), password, authenticator app and passkeys (set, change, remove),
+  each confirmed with a passkey if there is one, otherwise password + code; deleting the
+  account (a warning, plus a proof for direct accounts), which then starts over as a new
+  guest; and logout.
+- **Privacy notice:** guests are created without any screen, so `ShoppingListScreen` shows
+  a one-time banner linking the privacy policy once its URL is known
+  (`LegalService.privacyNoticeSeen`).
 
 ## Sharing
 
@@ -219,8 +241,10 @@ views. Purely UI gating — the server enforces access on its own.
     sign in with the user's recovery codes, since a TOTP code works only once.
   - The scenarios cover offline edits on several devices and users, conflicts and
     rebasing, deletes and member removal racing offline edits, leaving and re-sharing,
-    the shared shop order, app restarts mid-push, an unreliable network, and guests
-    signing up or merging into an existing account with queued offline edits.
+    the shared shop order, app restarts mid-push, an unreliable network, guests
+    signing up or merging into an existing account with queued offline edits, deleting an
+    account (shared baskets stay with the others, the device starts over as a guest), and
+    changing the email (other devices sign back in with the new address).
   - Each device's HTTP goes through a `FaultyClient` (`test/support/faulty_client.dart`),
     so a scenario can make the next push or pull fail: unreachable, response lost after
     the server applied it, a server error, a garbled body, a 401, or held open while the

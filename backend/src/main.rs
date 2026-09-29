@@ -1,19 +1,9 @@
-use clap::Parser;
 use shopping::{config::Config, di::DIContainer, webserver};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
-#[derive(Parser, Debug)]
-#[command(name = "shopping")]
-#[command(about = "Shopping application", long_about = None)]
-struct Args {
-    #[arg(short, long)]
-    config_file: String,
-}
-
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args = Args::parse();
-    let config = Config::load(&args.config_file)?;
+    let config = Config::load(&config_file()?)?;
 
     init_tracing(&config.tracing)?;
 
@@ -21,6 +11,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     webserver::start_webserver(di_container).await?;
     Ok(())
+}
+
+fn config_file() -> Result<String, &'static str> {
+    let mut args = std::env::args().skip(1);
+    match (args.next().as_deref(), args.next(), args.next()) {
+        (Some("--config-file" | "-c"), Some(path), None) => Ok(path),
+        _ => Err("usage: shopping --config-file <path>"),
+    }
 }
 
 fn init_tracing(log_config: &shopping::config::Tracing) -> Result<(), Box<dyn std::error::Error>> {

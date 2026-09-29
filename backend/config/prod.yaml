@@ -12,6 +12,14 @@ tracing:
   target: false
   format: "json"
 
+legal:
+  # By language; the app falls back to English, then to any page listed.
+  imprint_urls:
+    de: "https://CHANGE_ME/impressum.html"
+  privacy_urls:
+    de: "https://CHANGE_ME/datenschutz.html"
+    en: "https://CHANGE_ME/privacy.html"
+
 ordering:
   half_life_trips: 20
 

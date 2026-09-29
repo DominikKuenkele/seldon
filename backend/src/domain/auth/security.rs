@@ -2,14 +2,19 @@ use uuid::Uuid;
 use webauthn_rs::prelude::RequestChallengeResponse;
 
 use super::{
-    AuthError, AuthenticatorSetup, Handler, PasskeyOptions, PasskeySummary, Proof,
+    AuthError, AuthenticatorSetup, EMAIL_CODE_TTL, Handler, MAX_CODE_ATTEMPTS, PasskeyOptions,
+    PasskeySummary, Proof,
     credentials::{self, check_totp},
-    direct::check_password_rules,
+    direct::{check_password_rules, is_plausible_email},
+    normalize_email,
     passkey::CEREMONY_TTL,
 };
-use crate::entities::{
-    passkey::PasskeyCeremony,
-    user::{CredentialRemoval, RemovalOutcome, SessionUser, WaysIn},
+use crate::{
+    domain::notification::UserEvent,
+    entities::{
+        passkey::PasskeyCeremony,
+        user::{CredentialRemoval, EmailChange, RemovalOutcome, SessionUser, UserKind, WaysIn},
+    },
 };
 
 pub struct AccountSecurity {
@@ -177,6 +182,101 @@ impl Handler {
     ) -> Result<bool, AuthError> {
         self.prove(user, proof).await?;
         self.remove(user, CredentialRemoval::Passkey(passkey_id))
+            .await
+    }
+
+    pub async fn start_email_change(
+        &self,
+        user: SessionUser,
+        proof: Proof<'_>,
+        email: &str,
+        device_language: Option<&str>,
+    ) -> Result<Uuid, AuthError> {
+        let email = normalize_email(email);
+        if !is_plausible_email(&email) {
+            return Err(AuthError::InvalidEmail);
+        }
+        let is_direct = self
+            .repository
+            .profile(user.user_id)
+            .await?
+            .is_some_and(|profile| profile.kind == UserKind::Direct);
+        if !is_direct {
+            return Err(AuthError::NotAllowed);
+        }
+        self.prove(user, proof).await?;
+
+        let code = credentials::new_numeric_code();
+        let change = EmailChange {
+            id: Uuid::new_v4(),
+            user_id: user.user_id,
+            email_code_hash: credentials::hash_code(&code),
+            attempts: 0,
+            email,
+        };
+        self.repository
+            .create_email_change(&change, EMAIL_CODE_TTL)
+            .await?;
+        let sent = if self
+            .repository
+            .direct_user_id(&change.email)
+            .await?
+            .is_some()
+        {
+            self.mailer
+                .send_account_exists(&change.email, device_language)
+                .await
+        } else {
+            self.mailer
+                .send_email_change_code(&change.email, &code, device_language)
+                .await
+        };
+        if let Err(error) = sent {
+            tracing::error!("Sending the email change code failed: {error:?}");
+        }
+        Ok(change.id)
+    }
+
+    pub async fn confirm_email_change(
+        &self,
+        user: SessionUser,
+        change_id: Uuid,
+        code: &str,
+    ) -> Result<(), AuthError> {
+        let change = self
+            .repository
+            .email_change(change_id)
+            .await?
+            .filter(|change| change.user_id == user.user_id && change.attempts < MAX_CODE_ATTEMPTS)
+            .ok_or(AuthError::ExpiredStep)?;
+        if change.email_code_hash != credentials::hash_code(code.trim()) {
+            self.repository
+                .count_email_change_attempt(change_id)
+                .await?;
+            return Err(AuthError::InvalidCode);
+        }
+        let old_profile = self.repository.profile(user.user_id).await?;
+        let changed = self
+            .repository
+            .change_direct_email(user.user_id, &change.email)
+            .await?;
+        self.repository.delete_email_change(change_id).await?;
+        if !changed {
+            return Err(AuthError::EmailTaken);
+        }
+
+        if let Some(profile) = old_profile
+            && let Some(old_email) = profile.email
+            && let Err(error) = self
+                .mailer
+                .send_email_changed(&old_email, profile.language.as_deref())
+                .await
+        {
+            tracing::error!("Sending the email change notice failed: {error:?}");
+        }
+        self.notifier
+            .publish(user.user_id, UserEvent::ProfileChanged);
+        self.end_other_sessions(user.user_id, Some(user.session_id))
             .await
     }
 

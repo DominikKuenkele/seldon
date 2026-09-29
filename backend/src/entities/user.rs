@@ -108,6 +108,15 @@ impl WaysIn {
 }
 
 #[derive(Debug, Clone)]
+pub struct EmailChange {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub email: String,
+    pub email_code_hash: String,
+    pub attempts: i32,
+}
+
+#[derive(Debug, Clone)]
 pub struct PasswordReset {
     pub id: Uuid,
     pub user_id: Option<Uuid>,

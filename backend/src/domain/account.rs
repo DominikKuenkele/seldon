@@ -46,22 +46,22 @@ impl Handler {
         Ok(())
     }
 
-    pub async fn delete_guest(&self, guest_id: Uuid) -> Result<(), StorageError> {
+    pub async fn delete_user(&self, user_id: Uuid) -> Result<(), StorageError> {
         let entities = {
             let mut unit = self.repository.begin().await?;
-            let entities = unit.accounts().memberships(guest_id).await?;
+            let entities = unit.accounts().memberships(user_id).await?;
             unit.commit().await?;
             entities
         };
         for entity in entities {
-            match self.sharing.remove(guest_id, entity, guest_id).await {
+            match self.sharing.remove(user_id, entity, user_id).await {
                 Ok(()) | Err(SharingError::NotFound) => {}
                 Err(SharingError::Storage(error)) => return Err(error),
                 Err(other) => unreachable!("leaving never fails with {other:?}"),
             }
         }
         let mut unit = self.repository.begin().await?;
-        unit.accounts().delete_user(guest_id).await?;
+        unit.accounts().delete_user(user_id).await?;
         unit.commit().await
     }
 }

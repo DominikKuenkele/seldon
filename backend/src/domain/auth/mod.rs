@@ -15,13 +15,15 @@ use crate::{
     },
     entities::passkey::{PasskeyCeremony, StoredPasskey},
     entities::user::{
-        CredentialRemoval, DeviceSession, LoginChallenge, NewDirectAccount, OidcClaims,
-        OidcIdentity, OidcProviderInfo, PasswordLogin, PasswordReset, PendingRegistration,
-        RemovalOutcome, SessionUser, TotpSecret, UserKind, UserProfile, WaysIn,
+        CredentialRemoval, DeviceSession, EmailChange, LoginChallenge, NewDirectAccount,
+        OidcClaims, OidcIdentity, OidcProviderInfo, PasswordLogin, PasswordReset,
+        PendingRegistration, RemovalOutcome, SessionUser, TotpSecret, UserKind, UserProfile,
+        WaysIn,
     },
 };
 
 mod credentials;
+mod deletion;
 mod direct;
 mod oidc;
 mod passkey;
@@ -72,7 +74,7 @@ pub trait UserRepository: Send + Sync {
         email: Option<&str>,
         email_verified: bool,
     ) -> Result<(), StorageError>;
-    /// Together with its session, so cleanup never sees a guest without one.
+    async fn change_direct_email(&self, user_id: Uuid, email: &str) -> Result<bool, StorageError>;
     async fn create_guest(
         &self,
         user_id: Uuid,
@@ -177,6 +179,15 @@ pub trait ChallengeRepository: Send + Sync {
     async fn count_password_reset_attempt(&self, id: Uuid) -> Result<(), StorageError>;
     async fn delete_password_reset(&self, id: Uuid) -> Result<(), StorageError>;
 
+    async fn create_email_change(
+        &self,
+        change: &EmailChange,
+        ttl: Duration,
+    ) -> Result<(), StorageError>;
+    async fn email_change(&self, id: Uuid) -> Result<Option<EmailChange>, StorageError>;
+    async fn count_email_change_attempt(&self, id: Uuid) -> Result<(), StorageError>;
+    async fn delete_email_change(&self, id: Uuid) -> Result<(), StorageError>;
+
     async fn delete_expired(&self) -> Result<(), StorageError>;
 }
 
@@ -245,6 +256,13 @@ pub trait Mailer: Send + Sync {
         code: &str,
         language: Option<&str>,
     ) -> Result<(), MailError>;
+    async fn send_email_change_code(
+        &self,
+        to: &str,
+        code: &str,
+        language: Option<&str>,
+    ) -> Result<(), MailError>;
+    async fn send_email_changed(&self, to: &str, language: Option<&str>) -> Result<(), MailError>;
 }
 
 #[derive(Debug)]
@@ -435,7 +453,7 @@ impl Handler {
             .await?;
         self.repository.delete_expired().await?;
         for guest_id in self.repository.abandoned_guests().await? {
-            self.accounts.delete_guest(guest_id).await?;
+            self.accounts.delete_user(guest_id).await?;
         }
         self.check_oidc_identities().await
     }

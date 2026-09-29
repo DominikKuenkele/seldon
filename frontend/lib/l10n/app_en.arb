@@ -222,5 +222,21 @@
   "accountRemoveAuthenticator": "Remove authenticator app",
   "errorLastWayIn": "That would leave no way to sign in",
   "authUseRecoveryCode": "Use a recovery code instead",
-  "authUseAuthenticatorCode": "Use an authenticator code"
+  "authUseAuthenticatorCode": "Use an authenticator code",
+  "legalImprint": "Legal notice",
+  "legalPrivacy": "Privacy policy",
+  "ok": "OK",
+  "privacyNotice": "Your lists are stored on our server, so they sync between your devices. Learn more in the privacy policy.",
+  "accountChangeEmail": "Change email",
+  "accountNewEmail": "New email",
+  "accountEmailCodeSent": "We sent a code to {email}.",
+  "@accountEmailCodeSent": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "accountDelete": "Delete account",
+  "accountDeleteWarning": "This deletes your account, your purchase history and every basket and shop that only you use. Shared baskets and shops stay with their other members. This can't be undone."
 }

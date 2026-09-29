@@ -63,9 +63,13 @@ async fn post_json(app: &Router, uri: &str, body: Value) -> (StatusCode, Value) 
     (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
 }
 
-/// Signs up with a password and an authenticator app over HTTP; returns
-/// (email, session token).
 async fn register(app: &Router) -> (String, String) {
+    let (email, token, _) = register_with_recovery_codes(app).await;
+    (email, token)
+}
+
+/// Signs up with a password and an authenticator app over HTTP.
+async fn register_with_recovery_codes(app: &Router) -> (String, String, Vec<String>) {
     let email = common::new_email("http");
     let (status, started) = post_json(app, "/auth/register", json!({"email": email})).await;
     assert_eq!(status, StatusCode::ACCEPTED);
@@ -98,7 +102,27 @@ async fn register(app: &Router) -> (String, String) {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
-    (email, registered["token"].as_str().unwrap().to_string())
+    let recovery_codes = registered["recovery_codes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|code| code.as_str().unwrap().to_string())
+        .collect();
+    (
+        email,
+        registered["token"].as_str().unwrap().to_string(),
+        recovery_codes,
+    )
+}
+
+async fn post_authenticated(
+    app: &Router,
+    uri: &str,
+    session: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let (status, body) = send(app, json_request("POST", uri, Some(session), body)).await;
+    (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
 }
 
 fn envelope(command_id: &str, command: command_envelope::Command) -> CommandEnvelope {
@@ -375,5 +399,99 @@ async fn only_the_configured_web_app_may_call_from_a_browser() {
         !foreign
             .headers()
             .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+    );
+}
+
+#[tokio::test]
+async fn legal_pages_of_the_operator_are_public() {
+    let (pool, _) = common::setup().await;
+    let mut config = common::test_config();
+    config.legal.imprint_urls.insert(
+        "de".to_string(),
+        "https://example.test/impressum".to_string(),
+    );
+    let app = shopping::webserver::router(&common::di_with(pool, config, common::mailer()));
+
+    let (status, body) = send(&app, get("/legal", None)).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap(),
+        json!({"imprint_urls": {"de": "https://example.test/impressum"}, "privacy_urls": {}})
+    );
+}
+
+#[tokio::test]
+async fn the_email_is_changed_with_a_proof_and_the_emailed_code() {
+    let (app, _) = app().await;
+    let (_, session, recovery_codes) = register_with_recovery_codes(&app).await;
+    let new_email = common::new_email("http-moved");
+
+    let (status, started) = post_authenticated(
+        &app,
+        "/auth/me/email",
+        &session,
+        json!({
+            "proof": {"password": common::PASSWORD, "code": recovery_codes[0]},
+            "email": new_email,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let code = common::mailer().last_code_for(&new_email).unwrap();
+    let (status, _) = post_authenticated(
+        &app,
+        "/auth/me/email/confirm",
+        &session,
+        json!({"change_id": started["change_id"], "code": code}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, me) = send(&app, get("/auth/me", Some(&session))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&me).unwrap()["email"],
+        json!(new_email)
+    );
+}
+
+#[tokio::test]
+async fn an_account_is_deleted_only_with_a_proof() {
+    let (app, _) = app().await;
+    let (_, session, recovery_codes) = register_with_recovery_codes(&app).await;
+
+    let (status, body) = post_authenticated(&app, "/auth/me/delete", &session, json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body, json!({"error": "not_allowed"}));
+
+    let (status, _) = post_authenticated(
+        &app,
+        "/auth/me/delete",
+        &session,
+        json!({"proof": {"password": common::PASSWORD, "code": recovery_codes[0]}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        send(&app, get("/auth/me", Some(&session))).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn a_guest_deletes_itself_without_a_proof() {
+    let (app, _) = app().await;
+    let (status, guest) = post_json(&app, "/auth/guest", json!({"device_name": "phone"})).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let session = guest["token"].as_str().unwrap();
+
+    let (status, _) =
+        post_authenticated(&app, "/auth/me/delete", session, json!({"proof": null})).await;
+
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        send(&app, get("/auth/me", Some(session))).await.0,
+        StatusCode::UNAUTHORIZED
     );
 }

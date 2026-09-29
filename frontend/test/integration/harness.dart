@@ -24,7 +24,7 @@ const password = 'secret password';
 class User {
   User._(this.email);
 
-  final String email;
+  String email;
   final List<Device> devices = [];
   final List<String> _recoveryCodes = [];
 
@@ -36,9 +36,11 @@ class User {
     return (user, device);
   }
 
-  static User newUser(String name) {
+  static User newUser(String name) => User._(freshEmail(name));
+
+  static String freshEmail(String name) {
     final suffix = Random().nextInt(1 << 32).toRadixString(16);
-    return User._('$name-$suffix@e2e.test');
+    return '$name-$suffix@e2e.test';
   }
 
   Future<Device> addDevice() async {
@@ -138,6 +140,26 @@ class Device {
     );
     _belongsTo(existing);
   }
+
+  Future<void> changeEmail(User owner, String newEmail) async {
+    final changeId = await auth.startEmailChange(
+      _passwordProof(owner),
+      newEmail,
+    );
+    await auth.confirmEmailChange(changeId, await _emailedCode(newEmail));
+    owner.email = newEmail;
+  }
+
+  Future<void> deleteAccount(User owner) async {
+    await auth.deleteAccount(_passwordProof(owner));
+    user = null;
+    owner.devices.remove(this);
+  }
+
+  Map<String, dynamic> _passwordProof(User owner) => {
+    'password': password,
+    'code': owner._nextRecoveryCode(),
+  };
 
   void _belongsTo(User owner) {
     user = owner;
@@ -246,6 +268,17 @@ class Device {
     final basket = await replica.getBasket(basketId);
     return basket!.items.map((item) => item.name).toList();
   }
+
+  Future<int?> memberCountOf(String basketId) async {
+    final visible = await replica.listBaskets();
+    return visible
+        .where((basket) => basket.id == basketId)
+        .firstOrNull
+        ?.memberCount;
+  }
+
+  Future<int> visibleBasketCount() async =>
+      (await replica.listBaskets()).length;
 
   Future<bool> seesShop(String shopId) async =>
       (await replica.listShops()).any((shop) => shop.id == shopId);
