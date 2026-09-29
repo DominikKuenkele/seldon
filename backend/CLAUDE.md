@@ -340,8 +340,12 @@ already-solved result (see `frontend/CLAUDE.md`); no graph logic runs on-device.
   reverse precedence outweighs the current one, and keep the order with the fewest
   conflicts (`graph::conflicts`: total weight of precedences the order breaks). The
   nodes are every item ever consumed at the shop, sorted by id, so the fixed seeds give
-  the same order across restarts. There's no aging yet: an old trip counts as much as
-  a new one.
+  the same order across restarts.
+- **Decay** (`ordering.half_life_trips`, 20): a trip counts half once that many newer
+  trips at the shop followed it, so a changed route takes over after about that many
+  consistent trips. `graph::decay_rate` turns it into a per-trip factor. Leaving it out
+  never forgets; the tests do that so expected weights stay whole numbers. Weights and
+  conflicts are therefore decimals.
 - **Consumption time.** `consumption_history.consumed_at` is when the shopper ticked the
   item off, taken from the command's `client_timestamp_ms`, so an offline trip pushed
   later still splits correctly. It falls back to server time when missing or in the
@@ -356,7 +360,7 @@ already-solved result (see `frontend/CLAUDE.md`); no graph logic runs on-device.
   jump-start ordering) needs no identity mapping. Not built; not asked for yet.
 - Tests: `domain/graph.rs` unit-tests trip splitting, pair counting and the solver
   (a permutation, determinism, a 30-item route learned from partial trips, the majority
-  outweighing a detour). `backend/tests/graph_ordering.rs` covers the plumbing (trips per
+  outweighing a detour, recent trips outweighing a faded habit). `backend/tests/graph_ordering.rs` covers the plumbing (trips per
   shopper, basket and shop, the pause, node-set completeness, the order reaching pulls).
 
 ## Debug views

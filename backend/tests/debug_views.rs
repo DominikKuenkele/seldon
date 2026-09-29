@@ -62,14 +62,14 @@ async fn shop_graph_exposes_order_precedences_and_conflicts() {
 
     let graph = debug.shop_graph(user_id, shop_id).await.unwrap().unwrap();
 
-    let edges: Vec<(Uuid, Uuid, i32)> = graph
+    let edges: Vec<(Uuid, Uuid, f64)> = graph
         .edges
         .iter()
         .map(|edge| (edge.before_item_id, edge.after_item_id, edge.weight))
         .collect();
     assert_eq!(
         edges,
-        vec![(apples_id, bread_id, 2), (bread_id, apples_id, 1)]
+        vec![(apples_id, bread_id, 2.0), (bread_id, apples_id, 1.0)]
     );
 
     let nodes: Vec<(Uuid, Option<i32>, Option<&str>)> = graph
@@ -84,7 +84,7 @@ async fn shop_graph_exposes_order_precedences_and_conflicts() {
             (bread_id, Some(1), Some("Bread"))
         ]
     );
-    assert_eq!(graph.conflicts, 1, "the one bread-first trip is violated");
+    assert_eq!(graph.conflicts, 1.0, "the one bread-first trip is violated");
 
     let consumptions = debug
         .basket_consumptions(user_id, basket_id)

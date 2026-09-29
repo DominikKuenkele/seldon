@@ -13,6 +13,9 @@ tracing:
   target: true
   format: "yaml"
 
+ordering:
+  half_life_trips: 20
+
 auth:
   # Dev only; production needs its own key.
   refresh_token_key: "qgITJKyQaBkDzXZbm/vcdciR1vIrPhk16nMYJSHoFjU="

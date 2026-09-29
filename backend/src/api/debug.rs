@@ -20,7 +20,7 @@ pub struct ShopGraphResponse {
     pub shop_id: Uuid,
     pub nodes: Vec<GraphNodeResponse>,
     pub edges: Vec<GraphEdgeResponse>,
-    pub conflicts: i32,
+    pub conflicts: f64,
 }
 
 #[derive(Debug, Serialize)]
@@ -34,7 +34,7 @@ pub struct GraphNodeResponse {
 pub struct GraphEdgeResponse {
     pub before_item_id: Uuid,
     pub after_item_id: Uuid,
-    pub weight: i32,
+    pub weight: f64,
 }
 
 #[derive(Debug, Serialize)]

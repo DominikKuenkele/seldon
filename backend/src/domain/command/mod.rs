@@ -30,13 +30,19 @@ const MAX_PULL_LIMIT: u32 = 500;
 pub struct Handler {
     repository: Arc<dyn CommandRepository>,
     notifier: Arc<dyn ChangeNotifier>,
+    decay_rate: f64,
 }
 
 impl Handler {
-    pub fn new(repository: Arc<dyn CommandRepository>, notifier: Arc<dyn ChangeNotifier>) -> Self {
+    pub fn new(
+        repository: Arc<dyn CommandRepository>,
+        notifier: Arc<dyn ChangeNotifier>,
+        decay_rate: f64,
+    ) -> Self {
         Self {
             repository,
             notifier,
+            decay_rate,
         }
     }
 
@@ -58,7 +64,15 @@ impl Handler {
         }
 
         let mut recipients = HashSet::new();
-        let outcome = apply(unit.as_mut(), user_id, command_id, command, &mut recipients).await?;
+        let outcome = apply(
+            unit.as_mut(),
+            user_id,
+            command_id,
+            command,
+            &mut recipients,
+            self.decay_rate,
+        )
+        .await?;
         unit.processed_commands()
             .record_outcome(user_id, command_id, &outcome)
             .await?;
@@ -109,6 +123,7 @@ async fn apply(
     command_id: Uuid,
     command: &Command,
     recipients: &mut HashSet<Uuid>,
+    decay_rate: f64,
 ) -> Result<CommandOutcome, StorageError> {
     match command {
         Command::CreateBasket { basket_id, name } => {
@@ -271,7 +286,7 @@ async fn apply(
                 )
                 .await?;
             append_basket_upsert(unit, user_id, command_id, *basket_id, recipients).await?;
-            resolve_shop_order(unit, user_id, command_id, *shop_id, recipients).await?;
+            resolve_shop_order(unit, user_id, command_id, *shop_id, recipients, decay_rate).await?;
         }
     }
     Ok(CommandOutcome::Accepted)
@@ -283,9 +298,10 @@ async fn resolve_shop_order(
     command_id: Uuid,
     shop_id: Uuid,
     recipients: &mut HashSet<Uuid>,
+    decay_rate: f64,
 ) -> Result<(), StorageError> {
     let consumptions = unit.ordering().shop_consumptions(shop_id).await?;
-    let ordered_item_ids = graph::learned_order(&consumptions);
+    let ordered_item_ids = graph::learned_order(&consumptions, decay_rate);
 
     let version = unit.shops().increment_version(shop_id, user_id).await?;
     let member_count = unit.members().ids(SharedEntity::Shop(shop_id)).await?.len() as i32;

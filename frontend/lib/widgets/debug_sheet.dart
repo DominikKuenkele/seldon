@@ -112,14 +112,14 @@ class _DebugSheetState extends State<DebugSheet> {
           Iterable<GraphEdge> edges,
           String Function(GraphEdge) id,
         ) => edges
-            .map((e) => '${names[id(e)] ?? _short(id(e))}×${e.weight}')
+            .map((e) => '${names[id(e)] ?? _short(id(e))}×${e.weight.toStringAsFixed(2)}')
             .join(', ');
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'conflicts ${graph.conflicts} · ${graph.nodes.length} items · '
+              'conflicts ${graph.conflicts.toStringAsFixed(2)} · ${graph.nodes.length} items · '
               '${graph.edges.length} pairs',
               style: _mono,
             ),

@@ -1,3 +1,5 @@
+use std::num::NonZeroU32;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -19,6 +21,13 @@ pub struct Tracing {
     pub level: String,
     pub format: String,
     pub target: bool,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Ordering {
+    /// After how many newer trips a trip counts half; unset never forgets.
+    #[serde(default)]
+    pub half_life_trips: Option<NonZeroU32>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -83,6 +92,7 @@ pub struct Config {
     pub application: Application,
     pub postgres: Postgres,
     pub tracing: Tracing,
+    pub ordering: Ordering,
     pub auth: Auth,
     pub smtp: Smtp,
 }

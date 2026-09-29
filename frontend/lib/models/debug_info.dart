@@ -1,7 +1,7 @@
 class ShopGraph {
   final List<GraphNode> nodes;
   final List<GraphEdge> edges;
-  final int conflicts;
+  final double conflicts;
 
   ShopGraph({
     required this.nodes,
@@ -17,7 +17,7 @@ class ShopGraph {
       edges: (json['edges'] as List<dynamic>)
           .map((edge) => GraphEdge.fromJson(edge as Map<String, dynamic>))
           .toList(),
-      conflicts: json['conflicts'] as int? ?? 0,
+      conflicts: (json['conflicts'] as num?)?.toDouble() ?? 0,
     );
   }
 }
@@ -41,7 +41,7 @@ class GraphNode {
 class GraphEdge {
   final String beforeItemId;
   final String afterItemId;
-  final int weight;
+  final double weight;
 
   GraphEdge({
     required this.beforeItemId,
@@ -53,7 +53,7 @@ class GraphEdge {
     return GraphEdge(
       beforeItemId: json['before_item_id'].toString(),
       afterItemId: json['after_item_id'].toString(),
-      weight: json['weight'] as int? ?? 0,
+      weight: (json['weight'] as num?)?.toDouble() ?? 0,
     );
   }
 }

@@ -1,5 +1,6 @@
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
+    num::NonZeroU32,
     time::Duration,
 };
 
@@ -13,10 +14,19 @@ const RANDOM_STARTS: u64 = 20;
 
 pub const TRIP_GAP: Duration = Duration::from_secs(45 * 60);
 
-pub type Weights = HashMap<(Uuid, Uuid), i32>;
+pub type Weights = BTreeMap<(Uuid, Uuid), f64>;
 
-pub fn trips(consumptions: &[ShopConsumption]) -> Vec<Vec<Uuid>> {
-    let mut trips: Vec<Vec<Uuid>> = Vec::new();
+pub fn decay_rate(half_life_trips: Option<NonZeroU32>) -> f64 {
+    half_life_trips.map_or(1.0, |trips| 0.5f64.powf(1.0 / f64::from(trips.get())))
+}
+
+pub struct Trip {
+    pub started_at_ms: i64,
+    pub items: Vec<Uuid>,
+}
+
+pub fn trips(consumptions: &[ShopConsumption]) -> Vec<Trip> {
+    let mut trips: Vec<Trip> = Vec::new();
     let mut previous: Option<&ShopConsumption> = None;
     for consumption in consumptions {
         let continues_trip = previous.is_some_and(|previous| {
@@ -26,21 +36,29 @@ pub fn trips(consumptions: &[ShopConsumption]) -> Vec<Vec<Uuid>> {
                     <= TRIP_GAP.as_millis() as u64
         });
         match trips.last_mut() {
-            Some(trip) if continues_trip => trip.push(consumption.item_id),
-            _ => trips.push(vec![consumption.item_id]),
+            Some(trip) if continues_trip => trip.items.push(consumption.item_id),
+            _ => trips.push(Trip {
+                started_at_ms: consumption.consumed_at_ms,
+                items: vec![consumption.item_id],
+            }),
         }
         previous = Some(consumption);
     }
     trips
 }
 
-pub fn weights(trips: &[Vec<Uuid>]) -> Weights {
+pub fn weights(trips: &[Trip], decay_rate: f64) -> Weights {
+    let mut chronological: Vec<&Trip> = trips.iter().collect();
+    chronological.sort_by_key(|trip| trip.started_at_ms);
+    let newest = chronological.len().saturating_sub(1);
+
     let mut weights = Weights::new();
-    for trip in trips {
-        for (index, &before) in trip.iter().enumerate() {
-            for &after in &trip[index + 1..] {
+    for (index, trip) in chronological.into_iter().enumerate() {
+        let trip_weight = decay_rate.powi((newest - index) as i32);
+        for (position, &before) in trip.items.iter().enumerate() {
+            for &after in &trip.items[position + 1..] {
                 if before != after {
-                    *weights.entry((before, after)).or_default() += 1;
+                    *weights.entry((before, after)).or_default() += trip_weight;
                 }
             }
         }
@@ -59,19 +77,23 @@ pub fn edges(weights: &Weights) -> Vec<PrecedenceEdge> {
             },
         )
         .collect();
-    edges.sort_by_key(|edge| (-edge.weight, edge.before_item_id, edge.after_item_id));
+    edges.sort_by(|a, b| {
+        b.weight
+            .total_cmp(&a.weight)
+            .then((a.before_item_id, a.after_item_id).cmp(&(b.before_item_id, b.after_item_id)))
+    });
     edges
 }
 
-pub fn learned_order(consumptions: &[ShopConsumption]) -> Vec<Uuid> {
+pub fn learned_order(consumptions: &[ShopConsumption], decay_rate: f64) -> Vec<Uuid> {
     // Fixed-seed shuffles need a stable input order.
     let nodes: BTreeSet<Uuid> = consumptions.iter().map(|c| c.item_id).collect();
     let nodes: Vec<Uuid> = nodes.into_iter().collect();
-    solve(&weights(&trips(consumptions)), &nodes)
+    solve(&weights(&trips(consumptions), decay_rate), &nodes)
 }
 
 pub fn solve(weights: &Weights, nodes: &[Uuid]) -> Vec<Uuid> {
-    let mut best: Option<(i32, Vec<Uuid>)> = None;
+    let mut best: Option<(f64, Vec<Uuid>)> = None;
     for seed in 0..RANDOM_STARTS {
         let mut order = nodes.to_vec();
         order.shuffle(&mut SmallRng::seed_from_u64(seed));
@@ -85,7 +107,7 @@ pub fn solve(weights: &Weights, nodes: &[Uuid]) -> Vec<Uuid> {
 }
 
 fn swap_neighbours_while_it_helps(weights: &Weights, order: &mut [Uuid]) {
-    let weight = |before, after| weights.get(&(before, after)).copied().unwrap_or(0);
+    let weight = |before, after| weights.get(&(before, after)).copied().unwrap_or(0.0);
     loop {
         let mut swapped = false;
         for index in 0..order.len().saturating_sub(1) {
@@ -101,7 +123,7 @@ fn swap_neighbours_while_it_helps(weights: &Weights, order: &mut [Uuid]) {
     }
 }
 
-pub fn conflicts(weights: &Weights, order: &[Uuid]) -> i32 {
+pub fn conflicts(weights: &Weights, order: &[Uuid]) -> f64 {
     let position: HashMap<Uuid, usize> = order
         .iter()
         .enumerate()
@@ -125,6 +147,17 @@ mod tests {
 
     fn items(count: usize) -> Vec<Uuid> {
         (0..count).map(|_| Uuid::new_v4()).collect()
+    }
+
+    fn in_order(trips: &[Vec<Uuid>]) -> Vec<Trip> {
+        trips
+            .iter()
+            .enumerate()
+            .map(|(index, items)| Trip {
+                started_at_ms: index as i64,
+                items: items.clone(),
+            })
+            .collect()
     }
 
     fn as_passed(nodes: &[Uuid]) -> Vec<Uuid> {
@@ -154,26 +187,30 @@ mod tests {
             consumption(bob, basket, i[4], 93),
         ];
 
-        assert_eq!(
-            trips(&consumptions),
-            vec![vec![i[0], i[1]], vec![i[2]], vec![i[3], i[4]]]
-        );
+        let items: Vec<Vec<Uuid>> = trips(&consumptions)
+            .into_iter()
+            .map(|trip| trip.items)
+            .collect();
+        assert_eq!(items, vec![vec![i[0], i[1]], vec![i[2]], vec![i[3], i[4]]]);
     }
 
     #[test]
     fn every_pair_in_a_trip_counts_not_just_neighbours() {
         let i = items(3);
-        let weights = weights(&[vec![i[0], i[1], i[2]], vec![i[0], i[2]]]);
+        let weights = weights(&in_order(&[vec![i[0], i[1], i[2]], vec![i[0], i[2]]]), 1.0);
 
-        assert_eq!(weights[&(i[0], i[2])], 2);
-        assert_eq!(weights[&(i[0], i[1])], 1);
+        assert_eq!(weights[&(i[0], i[2])], 2.0);
+        assert_eq!(weights[&(i[0], i[1])], 1.0);
         assert_eq!(weights.get(&(i[2], i[0])), None);
     }
 
     #[test]
     fn places_every_item_exactly_once() {
         let nodes = items(9);
-        let weights = weights(&[vec![nodes[3], nodes[1]], vec![nodes[6], nodes[2], nodes[8]]]);
+        let weights = weights(
+            &in_order(&[vec![nodes[3], nodes[1]], vec![nodes[6], nodes[2], nodes[8]]]),
+            0.98,
+        );
 
         let mut order = solve(&weights, &as_passed(&nodes));
 
@@ -196,7 +233,10 @@ mod tests {
                 })
                 .collect();
 
-            assert_eq!(solve(&weights(&trips), &as_passed(&route)), route);
+            assert_eq!(
+                solve(&weights(&in_order(&trips), 0.98), &as_passed(&route)),
+                route
+            );
         }
     }
 
@@ -208,13 +248,44 @@ mod tests {
         detour.swap(1, 4);
         trips.push(detour);
 
-        assert_eq!(solve(&weights(&trips), &as_passed(&route)), route);
+        assert_eq!(
+            solve(&weights(&in_order(&trips), 0.98), &as_passed(&route)),
+            route
+        );
+    }
+
+    #[test]
+    fn recent_trips_outweigh_older_habits_as_they_fade() {
+        let (first, second) = (Uuid::new_v4(), Uuid::new_v4());
+        let old_habit = vec![first, second];
+        let new_habit = vec![second, first];
+        let history = in_order(&[
+            old_habit.clone(),
+            old_habit.clone(),
+            old_habit,
+            new_habit.clone(),
+            new_habit,
+        ]);
+        let nodes = as_passed(&[first, second]);
+
+        assert_eq!(solve(&weights(&history, 1.0), &nodes), vec![first, second]);
+        assert_eq!(solve(&weights(&history, 0.5), &nodes), vec![second, first]);
+    }
+
+    #[test]
+    fn a_trip_counts_half_after_its_half_life() {
+        let rate = decay_rate(NonZeroU32::new(20));
+        assert!((rate.powi(20) - 0.5).abs() < 1e-12);
+        assert_eq!(decay_rate(None), 1.0);
     }
 
     #[test]
     fn same_history_gives_the_same_order() {
         let nodes = items(8);
-        let weights = weights(&[vec![nodes[5], nodes[0], nodes[3]], vec![nodes[7], nodes[3]]]);
+        let weights = weights(
+            &in_order(&[vec![nodes[5], nodes[0], nodes[3]], vec![nodes[7], nodes[3]]]),
+            0.98,
+        );
 
         assert_eq!(solve(&weights, &nodes), solve(&weights, &nodes));
     }

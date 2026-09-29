@@ -43,12 +43,18 @@ pub async fn setup() -> (PgPool, Uuid) {
     (pool, user_id)
 }
 
+pub const TEST_DECAY_RATE: f64 = 1.0;
+
 pub fn command_handler(pool: &PgPool) -> command::Handler {
     command_handler_with(pool, Arc::new(InProcessChangeNotifier::new()))
 }
 
 pub fn command_handler_with(pool: &PgPool, notifier: Arc<dyn ChangeNotifier>) -> command::Handler {
-    command::Handler::new(Arc::new(PgCommandRepository::new(pool.clone())), notifier)
+    command::Handler::new(
+        Arc::new(PgCommandRepository::new(pool.clone())),
+        notifier,
+        TEST_DECAY_RATE,
+    )
 }
 
 #[derive(Default)]
@@ -92,7 +98,10 @@ pub fn item_handler(pool: &PgPool) -> item::Handler {
 }
 
 pub fn debug_handler(pool: &PgPool) -> debug::Handler {
-    debug::Handler::new(Arc::new(PgOrderingInsightsRepository::new(pool.clone())))
+    debug::Handler::new(
+        Arc::new(PgOrderingInsightsRepository::new(pool.clone())),
+        TEST_DECAY_RATE,
+    )
 }
 
 pub fn sharing_handler(pool: &PgPool) -> sharing::Handler {
@@ -122,7 +131,7 @@ pub async fn basket_version(pool: &PgPool, basket_id: Uuid) -> i64 {
         .unwrap()
 }
 
-pub async fn precedences(pool: &PgPool, user_id: Uuid, shop_id: Uuid) -> Vec<(Uuid, Uuid, i32)> {
+pub async fn precedences(pool: &PgPool, user_id: Uuid, shop_id: Uuid) -> Vec<(Uuid, Uuid, f64)> {
     let graph = debug_handler(pool)
         .shop_graph(user_id, shop_id)
         .await
@@ -133,7 +142,7 @@ pub async fn precedences(pool: &PgPool, user_id: Uuid, shop_id: Uuid) -> Vec<(Uu
         .iter()
         .map(|edge| (edge.before_item_id, edge.after_item_id, edge.weight))
         .collect();
-    precedences.sort();
+    precedences.sort_by_key(|&(before, after, _)| (before, after));
     precedences
 }
 
@@ -486,6 +495,9 @@ pub fn test_config() -> shopping::config::Config {
             level: "info".to_string(),
             format: "compact".to_string(),
             target: false,
+        },
+        ordering: shopping::config::Ordering {
+            half_life_trips: None,
         },
         auth: shopping::config::Auth {
             refresh_token_key: base64::engine::general_purpose::STANDARD

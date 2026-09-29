@@ -12,6 +12,9 @@ tracing:
   target: false
   format: "json"
 
+ordering:
+  half_life_trips: 20
+
 auth:
   # `head -c 32 /dev/urandom | base64`
   refresh_token_key: "CHANGE_ME"

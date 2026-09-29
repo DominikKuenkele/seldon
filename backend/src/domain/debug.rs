@@ -34,11 +34,15 @@ pub trait OrderingInsightsRepository: Send + Sync {
 
 pub struct Handler {
     repository: Arc<dyn OrderingInsightsRepository>,
+    decay_rate: f64,
 }
 
 impl Handler {
-    pub fn new(repository: Arc<dyn OrderingInsightsRepository>) -> Self {
-        Self { repository }
+    pub fn new(repository: Arc<dyn OrderingInsightsRepository>, decay_rate: f64) -> Self {
+        Self {
+            repository,
+            decay_rate,
+        }
     }
 
     pub async fn shop_graph(
@@ -52,7 +56,7 @@ impl Handler {
 
         let ordered_ids = self.repository.current_order(user_id, shop_id).await?;
         let consumptions = self.repository.shop_consumptions(shop_id).await?;
-        let weights = graph::weights(&graph::trips(&consumptions));
+        let weights = graph::weights(&graph::trips(&consumptions), self.decay_rate);
         let conflicts = graph::conflicts(&weights, &ordered_ids);
 
         let mut unordered: BTreeSet<Uuid> = consumptions.iter().map(|c| c.item_id).collect();

@@ -56,7 +56,7 @@ async fn trips_with_different_baskets_at_one_shop_reinforce_the_same_precedence(
 
     assert_eq!(
         precedences(&pool, user_id, shop_id).await,
-        vec![(apples_id, bread_id, 2)]
+        vec![(apples_id, bread_id, 2.0)]
     );
 }
 
@@ -174,10 +174,10 @@ async fn members_shopping_one_basket_together_are_separate_trips() {
 
     let item = |i: usize| item_id_for(&pool, &names[i]);
     let mut expected = vec![
-        (item(0).await, item(1).await, 1),
-        (item(2).await, item(3).await, 1),
+        (item(0).await, item(1).await, 1.0),
+        (item(2).await, item(3).await, 1.0),
     ];
-    expected.sort();
+    expected.sort_by_key(|&(before, after, _)| (before, after));
     assert_eq!(
         precedences(&pool, alice, shop).await,
         expected,
@@ -249,7 +249,7 @@ async fn a_long_pause_starts_a_new_trip() {
 
     let q = item_id_for(&pool, &names[1]).await;
     let r = item_id_for(&pool, &names[2]).await;
-    assert_eq!(precedences(&pool, user_id, shop).await, vec![(q, r, 1)]);
+    assert_eq!(precedences(&pool, user_id, shop).await, vec![(q, r, 1.0)]);
 }
 
 #[tokio::test]

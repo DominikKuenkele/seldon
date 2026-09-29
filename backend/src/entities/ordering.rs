@@ -1,18 +1,18 @@
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PrecedenceEdge {
     pub before_item_id: Uuid,
     pub after_item_id: Uuid,
-    pub weight: i32,
+    pub weight: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ShopGraph {
     pub shop_id: Uuid,
     pub nodes: Vec<GraphNode>,
     pub edges: Vec<PrecedenceEdge>,
-    pub conflicts: i32,
+    pub conflicts: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

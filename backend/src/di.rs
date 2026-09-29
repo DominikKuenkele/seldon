@@ -55,9 +55,11 @@ impl DIContainer {
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let notifier = Arc::new(InProcessChangeNotifier::new());
         let command_repository = Arc::new(PgCommandRepository::new(pool.clone()));
+        let decay_rate = domain::graph::decay_rate(config.ordering.half_life_trips);
         let command_sync_handler = Arc::new(domain::command::Handler::new(
             command_repository.clone(),
             notifier.clone(),
+            decay_rate,
         ));
         let sharing_handler = Arc::new(domain::sharing::Handler::new(
             command_repository.clone(),
@@ -84,9 +86,10 @@ impl DIContainer {
         let item_handler = Arc::new(domain::item::Handler::new(Arc::new(PgItemRepository::new(
             pool.clone(),
         ))));
-        let debug_handler = Arc::new(domain::debug::Handler::new(Arc::new(
-            PgOrderingInsightsRepository::new(pool),
-        )));
+        let debug_handler = Arc::new(domain::debug::Handler::new(
+            Arc::new(PgOrderingInsightsRepository::new(pool)),
+            decay_rate,
+        ));
 
         Ok(Self {
             config: Arc::new(config),
