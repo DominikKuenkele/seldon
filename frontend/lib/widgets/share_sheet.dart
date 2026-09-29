@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
@@ -86,7 +88,7 @@ class _ShareSheetState extends State<ShareSheet> {
     if (added) {
       _emailController.clear();
       // Pulls the new member count for the share icon.
-      SyncService().sync();
+      unawaited(SyncService().sync());
       await _load();
     }
   }
@@ -135,7 +137,7 @@ class _ShareSheetState extends State<ShareSheet> {
     );
     if (!removed) return;
     // Pulls the delete when leaving.
-    SyncService().sync();
+    unawaited(SyncService().sync());
     if (isSelf) {
       if (mounted) Navigator.of(context).pop();
     } else {

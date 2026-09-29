@@ -62,9 +62,9 @@ impl BasketRepository for PgCommandUnitOfWork {
     }
 
     async fn snapshot(&mut self, basket_id: Uuid) -> Result<BasketSnapshot, StorageError> {
-        let (name, version, member_count): (String, i64, i64) = sqlx::query_as(
+        let (name, version, member_count): (String, i64, i32) = sqlx::query_as(
             "SELECT name, version, \
-             (SELECT COUNT(*) FROM basket_members m WHERE m.basket_id = b.id) \
+             (SELECT COUNT(*)::INT FROM basket_members m WHERE m.basket_id = b.id) \
              FROM baskets b WHERE id = $1",
         )
         .bind(basket_id)
@@ -89,7 +89,7 @@ impl BasketRepository for PgCommandUnitOfWork {
                     name,
                 })
                 .collect(),
-            member_count: member_count as i32,
+            member_count,
         })
     }
 }

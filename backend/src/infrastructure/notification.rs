@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use async_trait::async_trait;
@@ -27,7 +27,7 @@ impl InProcessChangeNotifier {
 
 impl ChangeNotifier for InProcessChangeNotifier {
     fn publish(&self, user_id: Uuid, event: UserEvent) {
-        let mut channels = self.channels.lock().unwrap_or_else(|e| e.into_inner());
+        let mut channels = self.channels.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(sender) = channels.get(&user_id)
             && sender.send(event).is_err()
         {
@@ -36,7 +36,7 @@ impl ChangeNotifier for InProcessChangeNotifier {
     }
 
     fn subscribe(&self, user_id: Uuid) -> Box<dyn ChangeSubscription> {
-        let mut channels = self.channels.lock().unwrap_or_else(|e| e.into_inner());
+        let mut channels = self.channels.lock().unwrap_or_else(PoisonError::into_inner);
         channels.retain(|_, sender| sender.receiver_count() > 0);
         let receiver = channels
             .entry(user_id)

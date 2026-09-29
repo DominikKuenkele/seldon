@@ -31,11 +31,9 @@ class ConnectivityService implements OnlineStatus {
     final result = await _connectivity.checkConnectivity();
     _updateOnlineStatus(result);
 
-    _connectivitySubscription = _connectivity.onConnectivityChanged.listen((
-      List<ConnectivityResult> result,
-    ) {
-      _updateOnlineStatus(result);
-    });
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+      _updateOnlineStatus,
+    );
   }
 
   void _updateOnlineStatus(List<ConnectivityResult> results) {

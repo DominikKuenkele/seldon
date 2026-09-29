@@ -5,7 +5,7 @@ use uuid::Uuid;
 use super::{AuthError, Handler, OidcError, OidcProvider, Session};
 use crate::entities::user::{OidcIdentity, OidcProviderInfo, SessionUser, UserKind};
 
-const IDENTITY_CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+const IDENTITY_CHECK_INTERVAL: Duration = Duration::from_hours(24);
 
 pub struct OidcLogin<'a> {
     pub provider_id: &'a str,
@@ -25,7 +25,7 @@ impl Handler {
                     tracing::warn!(
                         provider = provider.id(),
                         "OIDC provider unavailable: {error:?}"
-                    )
+                    );
                 }
             }
         }
@@ -149,6 +149,6 @@ impl Handler {
             .find(|provider| {
                 provider.issuer().trim_end_matches('/') == issuer.trim_end_matches('/')
             })
-            .map(|provider| provider.as_ref())
+            .map(AsRef::as_ref)
     }
 }

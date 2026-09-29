@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 mod common;
 
 use std::{
@@ -96,8 +98,8 @@ async fn add_until_accepted(
             CommandOutcome::Rejected {
                 code: RejectionCode::VersionConflict,
                 ..
-            } => continue,
-            other => panic!("unexpected {other:?}"),
+            } => {}
+            other @ CommandOutcome::Rejected { .. } => panic!("unexpected {other:?}"),
         }
     }
 }

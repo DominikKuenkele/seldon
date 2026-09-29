@@ -321,10 +321,10 @@ void main() {
 
   group('unreliable network', () {
     final pushFaults = {
-      'never reaches the server': () => Unreachable(),
-      'loses its response': () => ResponseLost(),
+      'never reaches the server': Unreachable.new,
+      'loses its response': ResponseLost.new,
       'gets a server error': () => ServerAnswers(500),
-      'gets a garbled response': () => GarbledResponse(),
+      'gets a garbled response': GarbledResponse.new,
     };
     for (final MapEntry(key: failure, value: fault) in pushFaults.entries) {
       test('a push that $failure is delivered later, exactly once', () async {
@@ -345,9 +345,9 @@ void main() {
     }
 
     final pullFaults = {
-      'never reaches the server': () => Unreachable(),
+      'never reaches the server': Unreachable.new,
       'gets a server error': () => ServerAnswers(500),
-      'gets a garbled response': () => GarbledResponse(),
+      'gets a garbled response': GarbledResponse.new,
     };
     for (final MapEntry(key: failure, value: fault) in pullFaults.entries) {
       test('a pull that $failure changes nothing and is retried', () async {

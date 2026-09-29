@@ -84,7 +84,10 @@ async fn shop_graph_exposes_order_precedences_and_conflicts() {
             (bread_id, Some(1), Some("Bread"))
         ]
     );
-    assert_eq!(graph.conflicts, 1.0, "the one bread-first trip is violated");
+    assert!(
+        (graph.conflicts - 1.0).abs() < f64::EPSILON,
+        "the one bread-first trip is violated"
+    );
 
     let consumptions = debug
         .basket_consumptions(user_id, basket_id)

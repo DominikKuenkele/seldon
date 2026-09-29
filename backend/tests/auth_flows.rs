@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 mod common;
 
 use std::sync::{Arc, Mutex};
@@ -449,7 +451,7 @@ impl FakeProvider {
 
 #[async_trait]
 impl OidcProvider for FakeProvider {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "fake"
     }
 

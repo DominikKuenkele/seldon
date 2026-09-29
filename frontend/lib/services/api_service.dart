@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -53,8 +54,10 @@ class ApiService {
           .timeout(const Duration(seconds: 10));
       _checkAuthError(response);
       if (response.statusCode == 200) {
-        final List<dynamic> data = json.decode(response.body);
-        return data.map((item) => Item.fromJson(item)).toList();
+        final data = json.decode(response.body) as List<dynamic>;
+        return data
+            .map((item) => Item.fromJson(item as Map<String, dynamic>))
+            .toList();
       }
       return [];
     } catch (e) {
@@ -85,7 +88,7 @@ class ApiService {
         headers: await _getHeaders(),
       ),
     );
-    final List<dynamic> data = json.decode(response.body);
+    final data = json.decode(response.body) as List<dynamic>;
     return data
         .map((row) => Member.fromJson(row as Map<String, dynamic>))
         .toList();
@@ -99,7 +102,7 @@ class ApiService {
         headers: await _getHeaders(),
       ),
     );
-    final List<dynamic> data = json.decode(response.body);
+    final data = json.decode(response.body) as List<dynamic>;
     return data
         .map((row) => Member.fromJson(row as Map<String, dynamic>))
         .toList();
@@ -162,7 +165,9 @@ class ApiService {
     if (response.statusCode != 200) {
       throw Exception('status ${response.statusCode}');
     }
-    return ShopGraph.fromJson(json.decode(response.body));
+    return ShopGraph.fromJson(
+      json.decode(response.body) as Map<String, dynamic>,
+    );
   }
 
   Future<List<Consumption>> getBasketConsumptions(String basketId) async {
@@ -176,7 +181,7 @@ class ApiService {
     if (response.statusCode != 200) {
       throw Exception('status ${response.statusCode}');
     }
-    final List<dynamic> data = json.decode(response.body);
+    final data = json.decode(response.body) as List<dynamic>;
     return data
         .map((row) => Consumption.fromJson(row as Map<String, dynamic>))
         .toList();
@@ -193,14 +198,14 @@ class ApiService {
   Future<String> createBasket(String name) async {
     final deviceId = await _deviceId.getDeviceId();
     final basketId = await _commands.createBasket(name, deviceId: deviceId);
-    _syncService.sync();
+    unawaited(_syncService.sync());
     return basketId;
   }
 
   Future<void> deleteBasket(String basketId) async {
     final deviceId = await _deviceId.getDeviceId();
     await _commands.deleteBasket(basketId: basketId, deviceId: deviceId);
-    _syncService.sync();
+    unawaited(_syncService.sync());
   }
 
   Future<void> addItemToBasket(String basketId, String itemName) async {
@@ -210,7 +215,7 @@ class ApiService {
       name: itemName,
       deviceId: deviceId,
     );
-    _syncService.sync();
+    unawaited(_syncService.sync());
   }
 
   Future<void> removeItemFromBasket(String basketId, String itemId) async {
@@ -220,7 +225,7 @@ class ApiService {
       basketItemId: itemId,
       deviceId: deviceId,
     );
-    _syncService.sync();
+    unawaited(_syncService.sync());
   }
 
   Future<void> consumeItem(
@@ -235,7 +240,7 @@ class ApiService {
       shopId: shopId,
       deviceId: deviceId,
     );
-    _syncService.sync();
+    unawaited(_syncService.sync());
   }
 
   Future<List<ShopMetadata>> listShops() => _replica.listShops();
@@ -243,14 +248,14 @@ class ApiService {
   Future<String> createShop(String name) async {
     final deviceId = await _deviceId.getDeviceId();
     final shopId = await _commands.createShop(name, deviceId: deviceId);
-    _syncService.sync();
+    unawaited(_syncService.sync());
     return shopId;
   }
 
   Future<void> deleteShop(String shopId) async {
     final deviceId = await _deviceId.getDeviceId();
     await _commands.deleteShop(shopId: shopId, deviceId: deviceId);
-    _syncService.sync();
+    unawaited(_syncService.sync());
   }
 }
 

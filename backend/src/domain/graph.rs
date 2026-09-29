@@ -12,7 +12,7 @@ use crate::entities::ordering::{PrecedenceEdge, ShopConsumption};
 
 const RANDOM_STARTS: u64 = 20;
 
-pub const TRIP_GAP: Duration = Duration::from_secs(45 * 60);
+pub const TRIP_GAP: Duration = Duration::from_mins(45);
 
 pub type Weights = BTreeMap<(Uuid, Uuid), f64>;
 
@@ -32,8 +32,8 @@ pub fn trips(consumptions: &[ShopConsumption]) -> Vec<Trip> {
         let continues_trip = previous.is_some_and(|previous| {
             previous.user_id == consumption.user_id
                 && previous.basket_id == consumption.basket_id
-                && previous.consumed_at_ms.abs_diff(consumption.consumed_at_ms)
-                    <= TRIP_GAP.as_millis() as u64
+                && u128::from(previous.consumed_at_ms.abs_diff(consumption.consumed_at_ms))
+                    <= TRIP_GAP.as_millis()
         });
         match trips.last_mut() {
             Some(trip) if continues_trip => trip.items.push(consumption.item_id),
@@ -54,7 +54,8 @@ pub fn weights(trips: &[Trip], decay_rate: f64) -> Weights {
 
     let mut weights = Weights::new();
     for (index, trip) in chronological.into_iter().enumerate() {
-        let trip_weight = decay_rate.powi((newest - index) as i32);
+        let trips_since = i32::try_from(newest - index).unwrap_or(i32::MAX);
+        let trip_weight = decay_rate.powi(trips_since);
         for (position, &before) in trip.items.iter().enumerate() {
             for &after in &trip.items[position + 1..] {
                 if before != after {
@@ -142,6 +143,7 @@ pub fn conflicts(weights: &Weights, order: &[Uuid]) -> f64 {
 }
 
 #[cfg(test)]
+#[allow(clippy::float_cmp)]
 mod tests {
     use super::*;
 
@@ -152,9 +154,9 @@ mod tests {
     fn in_order(trips: &[Vec<Uuid>]) -> Vec<Trip> {
         trips
             .iter()
-            .enumerate()
-            .map(|(index, items)| Trip {
-                started_at_ms: index as i64,
+            .zip(0..)
+            .map(|(items, started_at_ms)| Trip {
+                started_at_ms,
                 items: items.clone(),
             })
             .collect()

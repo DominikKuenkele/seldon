@@ -2,6 +2,7 @@ import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:protobuf/protobuf.dart';
 import 'package:shopping/generated/shopping_sync.pb.dart';
 import 'package:shopping/services/auth_service.dart';
 import 'package:shopping/services/local_command_repository.dart';
@@ -65,8 +66,8 @@ class AlwaysOutdatedServer {
     ),
   );
 
-  http.Response _protobuf(dynamic message) =>
-      http.Response.bytes(message.writeToBuffer() as List<int>, 200);
+  http.Response _protobuf(GeneratedMessage message) =>
+      http.Response.bytes(message.writeToBuffer(), 200);
 }
 
 void main() {

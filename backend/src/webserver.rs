@@ -14,7 +14,7 @@ use tracing::Level;
 
 use crate::{api, api::middleware::rate_limit::RateLimiter, di::DIContainer, domain};
 
-const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60 * 60);
+const MAINTENANCE_INTERVAL: Duration = Duration::from_hours(1);
 
 pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn std::error::Error>> {
     let addr = SocketAddr::from(([0, 0, 0, 0], di_container.config.application.port));

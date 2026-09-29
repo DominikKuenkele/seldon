@@ -163,7 +163,7 @@ impl UserRepository for PgAuthRepository {
             )
             .bind(account.user_id)
             .bind(&authenticator.secret)
-            .bind(authenticator.step as i64)
+            .bind(authenticator.step.cast_signed())
             .execute(&mut *transaction)
             .await?;
         }
@@ -345,7 +345,7 @@ impl CredentialRepository for PgAuthRepository {
         )
         .bind(user_id)
         .bind(secret)
-        .bind(used_step as i64)
+        .bind(used_step.cast_signed())
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -386,7 +386,7 @@ impl CredentialRepository for PgAuthRepository {
         let current = WaysIn {
             password,
             authenticator,
-            passkeys: passkeys as usize,
+            passkeys: usize::try_from(passkeys).unwrap_or_default(),
         };
 
         let (remaining, delete) = match removal {
@@ -439,7 +439,7 @@ impl CredentialRepository for PgAuthRepository {
              WHERE user_id = $1 AND (last_used_step IS NULL OR last_used_step < $2)",
         )
         .bind(user_id)
-        .bind(step as i64)
+        .bind(step.cast_signed())
         .execute(&self.pool)
         .await?;
         Ok(updated.rows_affected() == 1)

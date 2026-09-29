@@ -34,9 +34,9 @@ pub use passkey::{PasskeyOptions, PasskeySummary};
 pub use reset::PasswordResetCompletion;
 pub use security::AccountSecurity;
 
-const SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(90 * 24 * 60 * 60);
-const PENDING_STEP_TTL: Duration = Duration::from_secs(10 * 60);
-const EMAIL_CODE_TTL: Duration = Duration::from_secs(30 * 60);
+const SESSION_IDLE_TIMEOUT: Duration = Duration::from_hours(90 * 24);
+const PENDING_STEP_TTL: Duration = Duration::from_mins(10);
+const EMAIL_CODE_TTL: Duration = Duration::from_mins(30);
 const MAX_CODE_ATTEMPTS: i32 = 5;
 const MAX_DEVICE_NAME_LENGTH: usize = 100;
 

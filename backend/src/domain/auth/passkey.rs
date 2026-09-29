@@ -14,7 +14,7 @@ use crate::entities::{
     user::SessionUser,
 };
 
-pub(super) const CEREMONY_TTL: Duration = Duration::from_secs(5 * 60);
+pub(super) const CEREMONY_TTL: Duration = Duration::from_mins(5);
 const MAX_PASSKEY_NAME_LENGTH: usize = 50;
 
 pub struct PasskeyOptions<T> {

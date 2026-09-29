@@ -95,7 +95,7 @@ async fn run(mut socket: WebSocket, state: SyncEventsState) {
                 send(&mut socket, ServerMessage::Heartbeat).await
             }
             incoming = socket.recv() => match incoming {
-                None | Some(Err(_)) | Some(Ok(Message::Close(_))) => break,
+                None | Some(Err(_) | Ok(Message::Close(_))) => break,
                 Some(Ok(_)) => Ok(()),
             },
         };

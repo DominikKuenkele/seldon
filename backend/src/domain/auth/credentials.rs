@@ -47,7 +47,7 @@ pub(super) fn new_recovery_codes() -> Vec<String> {
 pub(super) fn normalize_recovery_code(code: &str) -> String {
     let compact: String = code
         .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
+        .filter(char::is_ascii_alphanumeric)
         .map(|c| c.to_ascii_lowercase())
         .collect();
     match compact.len() {

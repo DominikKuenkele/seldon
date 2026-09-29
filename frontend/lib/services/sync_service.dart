@@ -129,14 +129,14 @@ class SyncService {
       final sessionToken = await _authService.ensureSession();
       if (sessionToken == null) return false;
 
-      _notifySyncStatus();
+      unawaited(_notifySyncStatus());
       final pushed = await _push(sessionToken);
       final succeeded = pushed && await _pull(sessionToken);
       _recordAttemptResult(succeeded);
       return succeeded;
     } finally {
       _isSyncing = false;
-      _notifySyncStatus();
+      unawaited(_notifySyncStatus());
       if (_syncAgainRequested) {
         _syncAgainRequested = false;
         unawaited(sync());

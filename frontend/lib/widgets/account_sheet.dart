@@ -106,7 +106,7 @@ class _AccountSheetState extends State<AccountSheet> {
     if (proof == null || !mounted) return;
     if (await _run(() => change(proof)) && mounted) {
       _saved();
-      _load();
+      await _load();
     }
   }
 
@@ -161,7 +161,7 @@ class _AccountSheetState extends State<AccountSheet> {
     });
     if (confirmed && mounted) {
       await _showRecoveryCodes(recoveryCodes);
-      _load();
+      await _load();
     }
   }
 
@@ -256,7 +256,7 @@ class _AccountSheetState extends State<AccountSheet> {
 
   Future<void> _signOut(DeviceSession session) async {
     final revoked = await _run(() => _authService.revokeSession(session.id));
-    if (revoked) _load();
+    if (revoked) await _load();
   }
 
   @override

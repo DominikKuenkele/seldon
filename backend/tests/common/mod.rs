@@ -1,5 +1,6 @@
 // Not every test binary uses every helper.
 #![allow(dead_code)]
+#![allow(clippy::unwrap_used)]
 
 use std::sync::{Arc, Mutex};
 
@@ -310,7 +311,7 @@ pub async fn start_sign_up(
         .expect("a password account may use an authenticator app")
 }
 
-pub fn password_proof<'a>(user: &'a RegisteredUser, recovery_code: usize) -> Proof<'a> {
+pub fn password_proof(user: &RegisteredUser, recovery_code: usize) -> Proof<'_> {
     Proof::Password {
         password: &user.password,
         code: &user.recovery_codes[recovery_code],
@@ -476,7 +477,7 @@ pub async fn shop_order(pool: &PgPool, shop_id: Uuid) -> Vec<(Uuid, i32)> {
         .unwrap_or_default()
         .into_iter()
         .enumerate()
-        .map(|(position, item_id)| (item_id, position as i32))
+        .map(|(position, item_id)| (item_id, i32::try_from(position).unwrap()))
         .collect()
 }
 

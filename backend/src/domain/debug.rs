@@ -70,7 +70,7 @@ impl Handler {
         let nodes = ordered_ids
             .iter()
             .enumerate()
-            .map(|(position, item_id)| (*item_id, Some(position as i32)))
+            .map(|(position, item_id)| (*item_id, i32::try_from(position).ok()))
             .chain(unordered.into_iter().map(|item_id| (item_id, None)))
             .map(|(item_id, position)| GraphNode {
                 item_id,

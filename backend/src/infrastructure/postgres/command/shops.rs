@@ -67,9 +67,9 @@ impl ShopRepository for PgCommandUnitOfWork {
     }
 
     async fn snapshot(&mut self, shop_id: Uuid) -> Result<ShopSnapshot, StorageError> {
-        let (name, version, member_count): (String, i64, i64) = sqlx::query_as(
+        let (name, version, member_count): (String, i64, i32) = sqlx::query_as(
             "SELECT name, version, \
-             (SELECT COUNT(*) FROM shop_members m WHERE m.shop_id = s.id) \
+             (SELECT COUNT(*)::INT FROM shop_members m WHERE m.shop_id = s.id) \
              FROM shops s WHERE id = $1",
         )
         .bind(shop_id)
@@ -88,7 +88,7 @@ impl ShopRepository for PgCommandUnitOfWork {
             name,
             version,
             ordered_item_ids: order.and_then(|Json(order)| order).unwrap_or_default(),
-            member_count: member_count as i32,
+            member_count,
         })
     }
 }

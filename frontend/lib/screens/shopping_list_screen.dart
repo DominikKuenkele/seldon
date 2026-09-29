@@ -335,11 +335,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     final shopId = currentShopId;
 
     setState(() => consumedItems[itemId] = true);
-    await Future.delayed(const Duration(milliseconds: 800));
+    await Future<void>.delayed(const Duration(milliseconds: 800));
     if (!mounted) return;
 
     setState(() => slidingItems[itemId] = true);
-    await Future.delayed(const Duration(milliseconds: 300));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
 
     try {
@@ -373,7 +373,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
     final basketId = currentBasketId;
     setState(() => deletingItems[itemId] = true);
-    await Future.delayed(const Duration(milliseconds: 300));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
 
     try {
@@ -633,7 +633,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       },
     );
 
-    await Future.delayed(const Duration(milliseconds: 100));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
     controller.dispose();
     return result;
   }
@@ -668,7 +668,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   Future<void> _showBottomSheet(String type) async {
     final canShare = !(await _authService.cachedProfile()).isGuest;
     if (!mounted) return;
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
@@ -718,7 +718,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
   void _showShareSheet(String collection, String id, String name) {
     Navigator.of(context).pop();
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -776,7 +776,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   void _showAccountSheet(Profile profile) {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -826,7 +826,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   void _showDebugSheet() {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,

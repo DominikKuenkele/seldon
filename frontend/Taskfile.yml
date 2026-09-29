@@ -38,6 +38,12 @@ tasks:
     cmds:
       - flutter analyze
 
+  lint:
+    desc: Check formatting and analyzer lints
+    cmds:
+      - dart format --output=none --set-exit-if-changed lib test
+      - flutter analyze --fatal-infos
+
   test:
     desc: Run Flutter tests
     cmds:

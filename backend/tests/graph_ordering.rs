@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use std::collections::HashSet;
 
 mod common;
@@ -125,7 +127,7 @@ async fn pull_changes_reflects_the_updated_shop_order_after_a_consume() {
         .iter()
         .filter_map(|c| match &c.entity {
             ChangedEntity::Shop { snapshot, .. } => Some(snapshot),
-            _ => None,
+            ChangedEntity::Basket { .. } => None,
         })
         .next_back()
         .expect("a shop change must have been recorded")
@@ -138,7 +140,9 @@ fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
-        .as_millis() as i64
+        .as_millis()
+        .try_into()
+        .unwrap()
 }
 
 /// Unique per run: the catalog is global and shared with other tests.
@@ -161,9 +165,9 @@ async fn members_shopping_one_basket_together_are_separate_trips() {
 
     let names = [unique("a1"), unique("a2"), unique("b1"), unique("b2")];
     let mut ids = Vec::new();
-    for (index, name) in names.iter().enumerate() {
+    for (expected_version, name) in (1..).zip(&names) {
         let id = Uuid::new_v4();
-        add_item(&handler, alice, basket, id, name, index as i64 + 1).await;
+        add_item(&handler, alice, basket, id, name, expected_version).await;
         ids.push(id);
     }
     let (a1, a2, b1, b2) = (ids[0], ids[1], ids[2], ids[3]);
@@ -217,9 +221,9 @@ async fn a_long_pause_starts_a_new_trip() {
     create_basket(&handler, user_id, basket).await;
     let names = [unique("p"), unique("q"), unique("r")];
     let mut ids = Vec::new();
-    for (index, name) in names.iter().enumerate() {
+    for (expected_version, name) in (1..).zip(&names) {
         let id = Uuid::new_v4();
-        add_item(&handler, user_id, basket, id, name, index as i64 + 1).await;
+        add_item(&handler, user_id, basket, id, name, expected_version).await;
         ids.push(id);
     }
 

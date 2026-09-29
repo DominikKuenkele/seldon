@@ -150,9 +150,11 @@ class Device {
         Uri.parse('$mailUrl/api/v1/search')
             .replace(queryParameters: {'query': 'to:"$email"'}),
       );
-      final messages = (jsonDecode(response.body)['messages'] as List?) ?? [];
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final messages = (body['messages'] as List?) ?? [];
       if (messages.isNotEmpty) {
-        final subject = messages.first['Subject'] as String;
+        final message = messages.first as Map<String, dynamic>;
+        final subject = message['Subject'] as String;
         return RegExp(r'\d{6}').firstMatch(subject)!.group(0)!;
       }
       await Future<void>.delayed(const Duration(milliseconds: 100));

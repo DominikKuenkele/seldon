@@ -97,18 +97,16 @@ impl Handler {
         after_cursor: i64,
         limit: u32,
     ) -> Result<ChangesPage, StorageError> {
-        let limit = limit.clamp(1, MAX_PULL_LIMIT) as usize;
+        let limit = limit.clamp(1, MAX_PULL_LIMIT);
         let mut changes = self
             .repository
-            .changes_after(user_id, after_cursor, limit as i64 + 1)
+            .changes_after(user_id, after_cursor, i64::from(limit) + 1)
             .await?;
+        let limit = limit as usize;
 
         let has_more = changes.len() > limit;
         changes.truncate(limit);
-        let next_cursor = changes
-            .last()
-            .map(|change| change.cursor)
-            .unwrap_or(after_cursor);
+        let next_cursor = changes.last().map_or(after_cursor, |change| change.cursor);
         Ok(ChangesPage {
             changes,
             next_cursor,
@@ -304,7 +302,8 @@ async fn resolve_shop_order(
     let ordered_item_ids = graph::learned_order(&consumptions, decay_rate);
 
     let version = unit.shops().increment_version(shop_id, user_id).await?;
-    let member_count = unit.members().ids(SharedEntity::Shop(shop_id)).await?.len() as i32;
+    let member_count = i32::try_from(unit.members().ids(SharedEntity::Shop(shop_id)).await?.len())
+        .unwrap_or(i32::MAX);
     let snapshot = ShopSnapshot {
         id: shop_id,
         name: unit.shops().name(shop_id).await?,
@@ -349,7 +348,7 @@ pub(crate) async fn append_for_members(
 fn consumed_at_or_now(consumed_at_ms: i64) -> i64 {
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis() as i64)
+        .map(|elapsed| i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
         .unwrap_or_default();
     if consumed_at_ms <= 0 || consumed_at_ms > now_ms {
         now_ms

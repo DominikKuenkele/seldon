@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 mod common;
 
 use std::{net::SocketAddr, time::Duration};
@@ -59,7 +61,7 @@ async fn next_event(socket: &mut Socket) -> Option<String> {
                 let event: Value = serde_json::from_str(&text).unwrap();
                 return event["type"].as_str().map(str::to_string);
             }
-            Ok(Some(Ok(Message::Ping(_) | Message::Pong(_)))) => continue,
+            Ok(Some(Ok(Message::Ping(_) | Message::Pong(_)))) => {}
             _ => return None,
         }
     }
@@ -168,8 +170,8 @@ async fn ending_a_session_ends_its_live_updates() {
     let closed = tokio::time::timeout(QUIET, async {
         loop {
             match socket.next().await {
-                None | Some(Ok(Message::Close(_))) | Some(Err(_)) => return true,
-                Some(Ok(_)) => continue,
+                None | Some(Ok(Message::Close(_)) | Err(_)) => return true,
+                Some(Ok(_)) => {}
             }
         }
     })
