@@ -10,6 +10,7 @@ use crate::{
 
 #[async_trait]
 impl AccountRepository for PgCommandUnitOfWork {
+    #[tracing::instrument(skip_all, name = "db.accounts.is_guest")]
     async fn is_guest(&mut self, user_id: Uuid) -> Result<bool, StorageError> {
         let kind: Option<UserKindColumn> =
             sqlx::query_scalar("SELECT kind FROM users WHERE id = $1")
@@ -19,6 +20,7 @@ impl AccountRepository for PgCommandUnitOfWork {
         Ok(kind == Some(UserKindColumn::Anonymous))
     }
 
+    #[tracing::instrument(skip_all, name = "db.accounts.memberships")]
     async fn memberships(&mut self, user_id: Uuid) -> Result<Vec<SharedEntity>, StorageError> {
         let baskets: Vec<Uuid> =
             sqlx::query_scalar("SELECT basket_id FROM basket_members WHERE user_id = $1")
@@ -37,6 +39,7 @@ impl AccountRepository for PgCommandUnitOfWork {
             .collect())
     }
 
+    #[tracing::instrument(skip_all, name = "db.accounts.transfer_history")]
     async fn transfer_history(&mut self, from: Uuid, to: Uuid) -> Result<(), StorageError> {
         sqlx::query("UPDATE consumption_history SET user_id = $2 WHERE user_id = $1")
             .bind(from)
@@ -55,6 +58,7 @@ impl AccountRepository for PgCommandUnitOfWork {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.accounts.delete_user")]
     async fn delete_user(&mut self, user_id: Uuid) -> Result<(), StorageError> {
         sqlx::query("DELETE FROM users WHERE id = $1")
             .bind(user_id)

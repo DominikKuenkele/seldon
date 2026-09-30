@@ -47,6 +47,7 @@ fn error(error: impl std::fmt::Display) -> MailError {
 }
 
 impl SmtpMailer {
+    #[tracing::instrument(skip_all)]
     async fn send(&self, to: &str, (subject, body): (String, String)) -> Result<(), MailError> {
         let message = Message::builder()
             .from(self.from.clone())

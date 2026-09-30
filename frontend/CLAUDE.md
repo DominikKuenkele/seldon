@@ -169,7 +169,11 @@ coalescing absorbs the echo of this device's own changes.
   continue as guest" wipes them. A rejected guest just starts over as a new guest.
 - **Legal links:** `LegalService` fetches the operator's imprint and privacy URLs by
   language from `GET /legal` at start and caches them, so they're listed offline too.
-  `pickLegalUrl` takes the displayed language, then English, then any. `LegalLinks` shows
+  `pickLegalUrl` takes the displayed language, then English, then any. The backend's own
+  pages (paths) open inside the app (`openLegalPage` → `LegalPage`), fetched as Markdown,
+  cached for offline reading and rendered in the app's styles by `MarkdownView` (the
+  `markdown` parser plus our own widget mapping); an operator's own URLs open in the
+  browser. `LegalLinks` shows
   them in Settings → About and on the auth screen's first step. About also opens Flutter's
   license page, which lists every package from the build's `NOTICES` plus the Prata font.
 - **Settings:** guests only see "Create account or sign in". Accounts get `AccountSheet`:

@@ -227,6 +227,7 @@
   "authUseAuthenticatorCode": "Use an authenticator code",
   "legalImprint": "Legal notice",
   "legalPrivacy": "Privacy policy",
+  "legalUnavailable": "Not available offline yet. Open it once while connected, then it's saved on this device.",
   "ok": "OK",
   "privacyNotice": "Your lists are stored on our server, so they sync between your devices. Learn more in the privacy policy.",
   "accountChangeEmail": "Change email",

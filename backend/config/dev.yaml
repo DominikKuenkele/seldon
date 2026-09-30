@@ -12,6 +12,22 @@ tracing:
   level: "debug"
   target: true
   format: "yaml"
+  # The local stack (`task deps:up`); Grafana on http://localhost:3001
+  otlp_endpoint: "http://localhost:4320"
+  environment: "dev"
+
+legal:
+  # Fictional, so the pages can be viewed in dev: http://localhost:3000/legal/imprint
+  operator:
+    name: "Erika Mustermann"
+    address:
+      - "Musterstraße 1"
+      - "12345 Musterstadt"
+    email: "erika@example.test"
+    contact_form: "http://localhost:8080"
+    log_retention_days: 14
+    supervisory_authority: "der zuständigen Landesdatenschutzbehörde"
+    last_updated: "dev"
 
 ordering:
   half_life_trips: 20

@@ -47,6 +47,11 @@ pub fn trips(consumptions: &[ShopConsumption]) -> Vec<Trip> {
     trips
 }
 
+#[tracing::instrument(
+    skip_all,
+    name = "graph.weights",
+    fields(trips = trips.len(), pairs = tracing::field::Empty)
+)]
 pub fn weights(trips: &[Trip], decay_rate: f64) -> Weights {
     let mut chronological: Vec<&Trip> = trips.iter().collect();
     chronological.sort_by_key(|trip| trip.started_at_ms);
@@ -64,6 +69,7 @@ pub fn weights(trips: &[Trip], decay_rate: f64) -> Weights {
             }
         }
     }
+    tracing::Span::current().record("pairs", weights.len());
     weights
 }
 
@@ -93,6 +99,11 @@ pub fn learned_order(consumptions: &[ShopConsumption], decay_rate: f64) -> Vec<U
     solve(&weights(&trips(consumptions), decay_rate), &nodes)
 }
 
+#[tracing::instrument(
+    skip_all,
+    name = "graph.solve",
+    fields(nodes = nodes.len(), pairs = weights.len(), conflicts = tracing::field::Empty)
+)]
 pub fn solve(weights: &Weights, nodes: &[Uuid]) -> Vec<Uuid> {
     let mut best: Option<(f64, Vec<Uuid>)> = None;
     for seed in 0..RANDOM_STARTS {
@@ -104,7 +115,9 @@ pub fn solve(weights: &Weights, nodes: &[Uuid]) -> Vec<Uuid> {
             best = Some((conflicts, order));
         }
     }
-    best.map(|(_, order)| order).unwrap_or_default()
+    let (fewest_conflicts, order) = best.unwrap_or_default();
+    tracing::Span::current().record("conflicts", fewest_conflicts);
+    order
 }
 
 fn swap_neighbours_while_it_helps(weights: &Weights, order: &mut [Uuid]) {

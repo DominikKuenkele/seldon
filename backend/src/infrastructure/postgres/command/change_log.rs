@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 #[async_trait]
 impl ChangeLog for PgCommandUnitOfWork {
+    #[tracing::instrument(skip_all, name = "db.change_log.append")]
     async fn append(
         &mut self,
         recipients: &[Uuid],

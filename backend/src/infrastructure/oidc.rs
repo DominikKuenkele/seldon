@@ -47,8 +47,7 @@ struct IdTokenClaims {
 
 impl HttpOidcProvider {
     pub fn new(config: OidcProviderConfig) -> Self {
-        // Fails only when another provider installed it already.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        super::tls::install_crypto_provider();
         Self {
             config,
             http: reqwest::Client::new(),
@@ -180,6 +179,7 @@ impl OidcProvider for HttpOidcProvider {
         &self.config.issuer
     }
 
+    #[tracing::instrument(skip_all)]
     async fn info(&self) -> Result<OidcProviderInfo, OidcError> {
         let discovery = self.discovery().await?;
         Ok(OidcProviderInfo {
@@ -196,6 +196,7 @@ impl OidcProvider for HttpOidcProvider {
         })
     }
 
+    #[tracing::instrument(skip_all)]
     async fn redeem(
         &self,
         code: &str,
@@ -218,6 +219,7 @@ impl OidcProvider for HttpOidcProvider {
         })
     }
 
+    #[tracing::instrument(skip_all)]
     async fn refresh(&self, refresh_token: &str) -> Result<RefreshedTokens, OidcError> {
         let response = self
             .token_request(&[

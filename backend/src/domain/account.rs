@@ -28,6 +28,7 @@ impl Handler {
         }
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn merge_guest(&self, guest_id: Uuid, into: Uuid) -> Result<(), StorageError> {
         let mut unit = self.repository.begin().await?;
         let mut recipients = HashSet::from([into]);
@@ -46,6 +47,7 @@ impl Handler {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn delete_user(&self, user_id: Uuid) -> Result<(), StorageError> {
         let entities = {
             let mut unit = self.repository.begin().await?;

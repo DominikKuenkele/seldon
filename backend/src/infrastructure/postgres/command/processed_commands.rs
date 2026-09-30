@@ -15,6 +15,7 @@ const OUTCOME_REJECTED: i64 = 2;
 
 #[async_trait]
 impl ProcessedCommands for PgCommandUnitOfWork {
+    #[tracing::instrument(skip_all, name = "db.processed_commands.claim")]
     async fn claim(&mut self, user_id: Uuid, command_id: Uuid) -> Result<bool, StorageError> {
         let claimed = sqlx::query(
             "INSERT INTO processed_commands (user_id, command_id, outcome) \
@@ -31,6 +32,7 @@ impl ProcessedCommands for PgCommandUnitOfWork {
         Ok(claimed.rows_affected() == 1)
     }
 
+    #[tracing::instrument(skip_all, name = "db.processed_commands.outcome")]
     async fn outcome(
         &mut self,
         user_id: Uuid,
@@ -46,6 +48,7 @@ impl ProcessedCommands for PgCommandUnitOfWork {
         Ok(stored.into())
     }
 
+    #[tracing::instrument(skip_all, name = "db.processed_commands.record_outcome")]
     async fn record_outcome(
         &mut self,
         user_id: Uuid,

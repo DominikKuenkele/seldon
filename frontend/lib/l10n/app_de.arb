@@ -140,6 +140,7 @@
   "authUseAuthenticatorCode": "Authenticator-Code verwenden",
   "legalImprint": "Impressum",
   "legalPrivacy": "Datenschutzerklärung",
+  "legalUnavailable": "Noch nicht offline verfügbar. Öffne es einmal mit Verbindung, dann ist es auf diesem Gerät gespeichert.",
   "ok": "OK",
   "privacyNotice": "Deine Listen werden auf unserem Server gespeichert, damit sie zwischen deinen Geräten synchronisiert werden. Mehr dazu in der Datenschutzerklärung.",
   "accountChangeEmail": "E-Mail-Adresse ändern",

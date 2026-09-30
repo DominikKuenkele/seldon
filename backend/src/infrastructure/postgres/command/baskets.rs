@@ -9,6 +9,7 @@ use crate::{
 
 #[async_trait]
 impl BasketRepository for PgCommandUnitOfWork {
+    #[tracing::instrument(skip_all, name = "db.baskets.version")]
     async fn version(
         &mut self,
         basket_id: Uuid,
@@ -24,6 +25,7 @@ impl BasketRepository for PgCommandUnitOfWork {
         .await?)
     }
 
+    #[tracing::instrument(skip_all, name = "db.baskets.id_taken")]
     async fn id_taken(&mut self, basket_id: Uuid) -> Result<bool, StorageError> {
         Ok(
             sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM baskets WHERE id = $1)")
@@ -33,6 +35,7 @@ impl BasketRepository for PgCommandUnitOfWork {
         )
     }
 
+    #[tracing::instrument(skip_all, name = "db.baskets.insert")]
     async fn insert(&mut self, basket_id: Uuid, name: &str) -> Result<(), StorageError> {
         sqlx::query("INSERT INTO baskets (id, name) VALUES ($1, $2)")
             .bind(basket_id)
@@ -42,6 +45,7 @@ impl BasketRepository for PgCommandUnitOfWork {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.baskets.soft_delete")]
     async fn soft_delete(&mut self, basket_id: Uuid, user_id: Uuid) -> Result<i64, StorageError> {
         Ok(sqlx::query_scalar(
             "UPDATE baskets SET deleted_at = NOW(), updated_at = NOW(), version = version + 1 \
@@ -54,6 +58,7 @@ impl BasketRepository for PgCommandUnitOfWork {
         .await?)
     }
 
+    #[tracing::instrument(skip_all, name = "db.baskets.increment_version")]
     async fn increment_version(
         &mut self,
         basket_id: Uuid,
@@ -70,6 +75,7 @@ impl BasketRepository for PgCommandUnitOfWork {
         .await?)
     }
 
+    #[tracing::instrument(skip_all, name = "db.baskets.snapshot")]
     async fn snapshot(&mut self, basket_id: Uuid) -> Result<BasketSnapshot, StorageError> {
         let (name, version, member_count): (String, i64, i32) = sqlx::query_as(
             "SELECT name, version, \

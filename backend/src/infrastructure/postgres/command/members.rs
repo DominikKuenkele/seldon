@@ -16,6 +16,7 @@ fn membership(entity: SharedEntity) -> (&'static str, &'static str, Uuid) {
 
 #[async_trait]
 impl MemberRepository for PgCommandUnitOfWork {
+    #[tracing::instrument(skip_all, name = "db.members.ids")]
     async fn ids(&mut self, entity: SharedEntity) -> Result<Vec<Uuid>, StorageError> {
         let (table, column, id) = membership(entity);
         Ok(sqlx::query_scalar(&format!(
@@ -26,6 +27,7 @@ impl MemberRepository for PgCommandUnitOfWork {
         .await?)
     }
 
+    #[tracing::instrument(skip_all, name = "db.members.list")]
     async fn list(&mut self, entity: SharedEntity) -> Result<Vec<Member>, StorageError> {
         let (table, column, id) = membership(entity);
         let rows: Vec<(Uuid, Option<String>)> = sqlx::query_as(&format!(
@@ -41,6 +43,7 @@ impl MemberRepository for PgCommandUnitOfWork {
             .collect())
     }
 
+    #[tracing::instrument(skip_all, name = "db.members.contacts")]
     async fn contacts(&mut self, user_id: Uuid) -> Result<Vec<Member>, StorageError> {
         let rows: Vec<(Uuid, Option<String>)> = sqlx::query_as(
             "SELECT u.id, u.email FROM users u WHERE u.id IN ( \
@@ -65,6 +68,7 @@ impl MemberRepository for PgCommandUnitOfWork {
             .collect())
     }
 
+    #[tracing::instrument(skip_all, name = "db.members.add")]
     async fn add(&mut self, entity: SharedEntity, user_id: Uuid) -> Result<bool, StorageError> {
         let (table, column, id) = membership(entity);
         let inserted = sqlx::query(&format!(
@@ -77,6 +81,7 @@ impl MemberRepository for PgCommandUnitOfWork {
         Ok(inserted.rows_affected() == 1)
     }
 
+    #[tracing::instrument(skip_all, name = "db.members.remove")]
     async fn remove(&mut self, entity: SharedEntity, user_id: Uuid) -> Result<bool, StorageError> {
         let (table, column, id) = membership(entity);
         let deleted = sqlx::query(&format!(
@@ -89,6 +94,7 @@ impl MemberRepository for PgCommandUnitOfWork {
         Ok(deleted.rows_affected() == 1)
     }
 
+    #[tracing::instrument(skip_all, name = "db.members.find_users_by_verified_email")]
     async fn find_users_by_verified_email(
         &mut self,
         email: &str,

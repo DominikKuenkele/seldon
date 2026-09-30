@@ -6,6 +6,7 @@ use crate::domain::{command::BasketItemRepository, error::StorageError};
 
 #[async_trait]
 impl BasketItemRepository for PgCommandUnitOfWork {
+    #[tracing::instrument(skip_all, name = "db.basket_items.id_taken")]
     async fn id_taken(&mut self, basket_item_id: Uuid) -> Result<bool, StorageError> {
         Ok(
             sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM basket_items WHERE id = $1)")
@@ -15,6 +16,7 @@ impl BasketItemRepository for PgCommandUnitOfWork {
         )
     }
 
+    #[tracing::instrument(skip_all, name = "db.basket_items.reactivate")]
     async fn reactivate(
         &mut self,
         user_id: Uuid,
@@ -41,6 +43,7 @@ impl BasketItemRepository for PgCommandUnitOfWork {
         Ok(reactivated.rows_affected() == 1)
     }
 
+    #[tracing::instrument(skip_all, name = "db.basket_items.insert")]
     async fn insert(
         &mut self,
         user_id: Uuid,
@@ -66,6 +69,7 @@ impl BasketItemRepository for PgCommandUnitOfWork {
         Ok(inserted.rows_affected() == 1)
     }
 
+    #[tracing::instrument(skip_all, name = "db.basket_items.remove")]
     async fn remove(
         &mut self,
         user_id: Uuid,
@@ -86,6 +90,7 @@ impl BasketItemRepository for PgCommandUnitOfWork {
         Ok(removed.rows_affected() == 1)
     }
 
+    #[tracing::instrument(skip_all, name = "db.basket_items.consume")]
     async fn consume(
         &mut self,
         user_id: Uuid,

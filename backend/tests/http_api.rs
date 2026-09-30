@@ -520,3 +520,139 @@ async fn an_oversized_push_is_refused_as_a_whole() {
 
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
 }
+
+#[tokio::test]
+async fn every_response_carries_a_reference_and_errors_only_a_code() {
+    let (app, _) = app().await;
+
+    let response = app
+        .clone()
+        .oneshot(get("/auth/me", Some("unknown")))
+        .await
+        .unwrap();
+    let reference = response.headers()["x-trace-id"]
+        .to_str()
+        .unwrap()
+        .to_string();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(reference.len(), 32);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap(),
+        json!({"error": "unauthorized"})
+    );
+    let ok = app.oneshot(get("/legal", None)).await.unwrap();
+    assert!(ok.headers().contains_key("x-trace-id"));
+}
+
+fn operator(name: &str) -> shopping::config::LegalOperator {
+    shopping::config::LegalOperator {
+        name: name.to_string(),
+        address: vec![
+            "Musterstraße 1".to_string(),
+            "12345 Musterstadt".to_string(),
+        ],
+        email: "operator@example.test".to_string(),
+        phone: Some("+49 000 000".to_string()),
+        contact_form: None,
+        hosting_provider: None,
+        email_provider: None,
+        observability_provider: None,
+        reverse_proxy_logs: false,
+        log_retention_days: 14,
+        supervisory_authority: "the authority".to_string(),
+        last_updated: "2026-10-01".to_string(),
+        record: shopping::config::LegalRecordDetails::default(),
+    }
+}
+
+async fn app_with_operator(operator: shopping::config::LegalOperator) -> Router {
+    let (pool, _) = common::setup().await;
+    let mut config = common::test_config();
+    config.legal.operator = Some(operator);
+    shopping::webserver::router(&common::di_with(pool, config, common::mailer()))
+}
+
+#[tokio::test]
+async fn the_operators_pages_are_served_and_linked() {
+    let app = app_with_operator(operator("Erika <b>Mustermann</b>")).await;
+
+    let (_, links) = send(&app, get("/legal", None)).await;
+    assert_eq!(
+        serde_json::from_slice::<Value>(&links).unwrap(),
+        json!({
+            "imprint_urls": {"de": "/legal/imprint"},
+            "privacy_urls": {"de": "/legal/privacy?lang=de", "en": "/legal/privacy?lang=en"},
+        })
+    );
+
+    let (status, imprint) = send(&app, get("/legal/imprint", None)).await;
+    let imprint = String::from_utf8(imprint).unwrap();
+    assert_eq!(status, StatusCode::OK);
+    assert!(imprint.contains("Erika &lt;b&gt;Mustermann&lt;/b&gt;"));
+    assert!(imprint.contains("12345 Musterstadt"));
+
+    let markdown = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/legal/imprint")
+                .header(header::ACCEPT, "text/markdown")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        markdown.headers()[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/markdown")
+    );
+    let markdown = to_bytes(markdown.into_body(), usize::MAX).await.unwrap();
+    assert!(
+        String::from_utf8(markdown.to_vec())
+            .unwrap()
+            .contains("Erika \\<b\\>Mustermann")
+    );
+
+    let (_, english) = send(&app, get("/legal/privacy?lang=fr", None)).await;
+    assert!(
+        String::from_utf8(english)
+            .unwrap()
+            .contains("Privacy policy")
+    );
+    let (_, german) = send(&app, get("/legal/privacy?lang=de", None)).await;
+    assert!(
+        String::from_utf8(german)
+            .unwrap()
+            .contains("Datenschutzerklärung")
+    );
+}
+
+#[tokio::test]
+async fn without_an_operator_there_are_no_pages() {
+    let (app, _) = app().await;
+
+    assert_eq!(
+        send(&app, get("/legal/imprint", None)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        send(&app, get("/legal/privacy", None)).await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn an_operator_copied_from_the_example_is_refused() {
+    let (pool, _) = common::setup().await;
+    let mut config = common::test_config();
+    config.legal.operator = Some(operator("CHANGE_ME"));
+
+    let started = shopping::di::DIContainer::with_parts(config, pool, common::mailer(), Vec::new());
+
+    assert!(started.is_err());
+}

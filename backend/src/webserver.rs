@@ -1,7 +1,7 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::http::{
-    HeaderValue, Method,
+    HeaderName, HeaderValue, Method,
     header::{ACCEPT_LANGUAGE, AUTHORIZATION, CONTENT_TYPE},
 };
 use axum::{
@@ -11,8 +11,6 @@ use axum::{
     routing::{delete, get, post, put},
 };
 use tower_http::cors::{AllowOrigin, CorsLayer};
-use tower_http::trace::{DefaultMakeSpan, DefaultOnRequest, DefaultOnResponse, TraceLayer};
-use tracing::Level;
 
 use crate::{api, api::middleware::rate_limit::RateLimiter, di::DIContainer, domain};
 
@@ -28,13 +26,34 @@ pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn st
     let rate_limiter = RateLimiter::per_minute(di_container.config.auth.requests_per_minute);
     spawn_maintenance(di_container.auth_handler.clone(), rate_limiter.clone());
 
-    axum::serve(
+    let server = axum::serve(
         listener,
         router_with(&di_container, rate_limiter)
             .into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .await?;
+    );
+    // Returns instead of draining connections: open WebSockets would never finish, and
+    // clients reconnect and resync anyway.
+    tokio::select! {
+        result = server => result?,
+        () = stop_requested() => tracing::info!("Shutting down"),
+    }
     Ok(())
+}
+
+async fn stop_requested() {
+    let interrupt = tokio::signal::ctrl_c();
+    #[cfg(unix)]
+    {
+        let mut terminate =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                .expect("installing the SIGTERM handler never fails");
+        tokio::select! {
+            _ = interrupt => {}
+            _ = terminate.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = interrupt.await;
 }
 
 fn spawn_maintenance(auth: Arc<domain::auth::Handler>, rate_limiter: Arc<RateLimiter>) {
@@ -231,7 +250,9 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
 
     let legal_router = Router::new()
         .route("/legal", get(api::legal::legal))
-        .with_state(Arc::new(di_container.config.legal.clone()));
+        .route("/legal/imprint", get(api::legal::imprint))
+        .route("/legal/privacy", get(api::legal::privacy))
+        .with_state(api::legal::LegalState::new(&di_container.config));
 
     Router::new()
         .nest("/.well-known", well_known_router)
@@ -242,12 +263,9 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
         .nest("/debug", debug_router)
         .merge(sharing_router)
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BYTES))
-        .layer(
-            TraceLayer::new_for_http()
-                .make_span_with(DefaultMakeSpan::new().level(Level::DEBUG))
-                .on_request(DefaultOnRequest::new().level(Level::DEBUG))
-                .on_response(DefaultOnResponse::new().level(Level::DEBUG)),
-        )
+        .layer(middleware::from_fn(
+            crate::api::middleware::telemetry::trace_request,
+        ))
         .layer(cors)
 }
 
@@ -266,4 +284,7 @@ fn cors(web_origins: &[String]) -> CorsLayer {
         .allow_origin(AllowOrigin::list(origins))
         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
         .allow_headers([AUTHORIZATION, CONTENT_TYPE, ACCEPT_LANGUAGE])
+        .expose_headers([HeaderName::from_static(
+            crate::api::middleware::telemetry::TRACE_ID_HEADER,
+        )])
 }

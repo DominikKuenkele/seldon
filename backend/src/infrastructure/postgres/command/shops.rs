@@ -11,6 +11,7 @@ use crate::{
 
 #[async_trait]
 impl ShopRepository for PgCommandUnitOfWork {
+    #[tracing::instrument(skip_all, name = "db.shops.version")]
     async fn version(&mut self, shop_id: Uuid, user_id: Uuid) -> Result<Option<i64>, StorageError> {
         Ok(sqlx::query_scalar(
             "SELECT version FROM shops WHERE id = $1 AND deleted_at IS NULL \
@@ -22,6 +23,7 @@ impl ShopRepository for PgCommandUnitOfWork {
         .await?)
     }
 
+    #[tracing::instrument(skip_all, name = "db.shops.id_taken")]
     async fn id_taken(&mut self, shop_id: Uuid) -> Result<bool, StorageError> {
         Ok(
             sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM shops WHERE id = $1)")
@@ -31,6 +33,7 @@ impl ShopRepository for PgCommandUnitOfWork {
         )
     }
 
+    #[tracing::instrument(skip_all, name = "db.shops.insert")]
     async fn insert(&mut self, shop_id: Uuid, name: &str) -> Result<(), StorageError> {
         sqlx::query("INSERT INTO shops (id, name) VALUES ($1, $2)")
             .bind(shop_id)
@@ -40,6 +43,7 @@ impl ShopRepository for PgCommandUnitOfWork {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.shops.soft_delete")]
     async fn soft_delete(&mut self, shop_id: Uuid, user_id: Uuid) -> Result<i64, StorageError> {
         Ok(sqlx::query_scalar(
             "UPDATE shops SET deleted_at = NOW(), updated_at = NOW(), version = version + 1 \
@@ -52,6 +56,7 @@ impl ShopRepository for PgCommandUnitOfWork {
         .await?)
     }
 
+    #[tracing::instrument(skip_all, name = "db.shops.increment_version")]
     async fn increment_version(
         &mut self,
         shop_id: Uuid,
@@ -68,6 +73,7 @@ impl ShopRepository for PgCommandUnitOfWork {
         .await?)
     }
 
+    #[tracing::instrument(skip_all, name = "db.shops.name")]
     async fn name(&mut self, shop_id: Uuid) -> Result<String, StorageError> {
         Ok(sqlx::query_scalar("SELECT name FROM shops WHERE id = $1")
             .bind(shop_id)
@@ -75,6 +81,7 @@ impl ShopRepository for PgCommandUnitOfWork {
             .await?)
     }
 
+    #[tracing::instrument(skip_all, name = "db.shops.snapshot")]
     async fn snapshot(&mut self, shop_id: Uuid) -> Result<ShopSnapshot, StorageError> {
         let (name, version, member_count): (String, i64, i32) = sqlx::query_as(
             "SELECT name, version, \

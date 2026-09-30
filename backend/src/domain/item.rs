@@ -44,6 +44,7 @@ impl Handler {
 
     /// Only from the user's own baskets, never shared shops' graphs: nobody sees items
     /// from baskets they can't access.
+    #[tracing::instrument(skip_all)]
     pub async fn search(
         &self,
         user_id: Uuid,
@@ -59,6 +60,7 @@ impl Handler {
             .await
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn delete(
         &self,
         user_id: Uuid,

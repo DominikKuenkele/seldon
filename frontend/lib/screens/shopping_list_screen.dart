@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../constants/app_constants.dart';
 import '../constants/app_styles.dart';
@@ -28,6 +27,7 @@ import '../widgets/debug_sheet.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/selection_sheet.dart';
 import '../widgets/legal_links.dart';
+import 'legal_page.dart';
 import '../widgets/share_sheet.dart';
 import '../widgets/sheet_handle.dart';
 import '../widgets/shopping_item_card.dart';
@@ -151,7 +151,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         content: Text(context.l10n.privacyNotice),
         actions: [
           TextButton(
-            onPressed: () => launchUrl(Uri.parse(privacyUrl)),
+            onPressed: () =>
+                openLegalPage(context, privacyUrl, context.l10n.legalPrivacy),
             child: Text(context.l10n.legalPrivacy),
           ),
           TextButton(

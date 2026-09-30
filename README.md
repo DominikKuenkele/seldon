@@ -12,8 +12,10 @@ things in each shop and sorts the list accordingly.
 Requires Docker, Rust, Flutter, `protoc` and [Task](https://taskfile.dev).
 
 ```sh
-task be:up     # Postgres + Mailpit in Docker, backend on :3000 (config/dev.yaml)
-task fe:up     # Flutter web dev server on :8080
+task deps:up   # dev containers: Postgres, Mailpit, Authentik, Grafana stack (deps:reset wipes them)
+task be:up     # backend on :3000 (config/dev.yaml)
+task fe:web:up # Flutter web dev server on :8080 (fe:up for Android)
+task check     # everything before a commit: lint, all tests, security (alias: pc)
 task test      # backend, Flutter unit and end-to-end tests
 task lint      # formatting, clippy, cargo-deny and the Dart analyzer
 task security  # advisories, secrets, no Google code or requests (needs osv-scanner, gitleaks)
@@ -24,11 +26,13 @@ For your own deployment, start from `backend/config/prod.yaml` and fill in every
 (`docker build -f backend/Dockerfile .` from the repository root), and `task fe:web:build`
 builds the web app without loading anything from Google's CDNs.
 
-Running a public instance in Germany (or the EU) needs your own Impressum and privacy
-policy; link them per language via `legal.imprint_urls` and `legal.privacy_urls` (the app
-falls back to English, then to any page listed). `docs/legal/` has templates to fill in for your instance: an
-Impressum, a privacy policy in German and English based on what the software stores, and
-an Art. 30 GDPR record.
+Running a public instance in Germany (or the EU) needs an Impressum and a privacy policy.
+Fill in `legal.operator` in your config and the backend serves both, generated from your
+details and from what the software actually stores (`/legal/imprint`, `/legal/privacy`, in
+German and English); the app links to them. `shopping --config-file <file> --legal-record`
+prints your record of processing activities (Art. 30 GDPR). Have the texts checked for your
+setup; if you have your own pages, link them via `legal.imprint_urls` and
+`legal.privacy_urls` instead.
 
 ## License
 

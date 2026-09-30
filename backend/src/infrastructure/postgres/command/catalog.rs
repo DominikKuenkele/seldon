@@ -6,6 +6,7 @@ use crate::domain::{command::ItemCatalog, error::StorageError};
 
 #[async_trait]
 impl ItemCatalog for PgCommandUnitOfWork {
+    #[tracing::instrument(skip_all, name = "db.catalog.upsert")]
     async fn upsert(
         &mut self,
         canonical_name: &str,

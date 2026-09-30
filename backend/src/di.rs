@@ -55,6 +55,9 @@ impl DIContainer {
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let notifier = Arc::new(InProcessChangeNotifier::new());
         let command_repository = Arc::new(PgCommandRepository::new(pool.clone()));
+        if let Some(operator) = &config.legal.operator {
+            crate::api::legal::documents::check_operator(operator)?;
+        }
         let decay_rate = domain::graph::decay_rate(config.ordering.half_life_trips);
         let command_sync_handler = Arc::new(domain::command::Handler::new(
             command_repository.clone(),

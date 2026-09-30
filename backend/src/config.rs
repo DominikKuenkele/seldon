@@ -21,6 +21,17 @@ pub struct Tracing {
     pub level: String,
     pub format: String,
     pub target: bool,
+    /// OTLP/HTTP base URL for traces, logs and metrics; unset exports nothing.
+    #[serde(default)]
+    pub otlp_endpoint: Option<String>,
+    #[serde(default)]
+    pub environment: Option<String>,
+    #[serde(default = "sample_everything")]
+    pub trace_sample_ratio: f64,
+}
+
+fn sample_everything() -> f64 {
+    1.0
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -30,13 +41,61 @@ pub struct Ordering {
     pub half_life_trips: Option<NonZeroU32>,
 }
 
-/// Pages of whoever runs this instance, by language; the app links to them.
+/// The operator's facts, from which the backend renders the Impressum, the privacy policy
+/// and the Art. 30 record. Without an operator there are no pages; the URL maps override the
+/// generated pages for operators with their own.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct Legal {
+    #[serde(default)]
+    pub operator: Option<LegalOperator>,
     #[serde(default)]
     pub imprint_urls: BTreeMap<String, String>,
     #[serde(default)]
     pub privacy_urls: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct LegalOperator {
+    pub name: String,
+    pub address: Vec<String>,
+    pub email: String,
+    /// § 5 DDG wants a second quick way to get in touch: a phone number or a contact form.
+    #[serde(default)]
+    pub phone: Option<String>,
+    #[serde(default)]
+    pub contact_form: Option<String>,
+    /// Processors, e.g. `Hetzner Online GmbH, Gunzenhausen`; unset means self-hosted.
+    #[serde(default)]
+    pub hosting_provider: Option<String>,
+    #[serde(default)]
+    pub email_provider: Option<String>,
+    #[serde(default)]
+    pub observability_provider: Option<String>,
+    /// Whether the reverse proxy in front logs IP address, time and requested address.
+    #[serde(default)]
+    pub reverse_proxy_logs: bool,
+    pub log_retention_days: u32,
+    pub supervisory_authority: String,
+    pub last_updated: String,
+    #[serde(default)]
+    pub record: LegalRecordDetails,
+}
+
+/// Only for the internal Art. 30 record.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct LegalRecordDetails {
+    #[serde(default)]
+    pub transport_encryption: Option<String>,
+    #[serde(default)]
+    pub network: Option<String>,
+    #[serde(default)]
+    pub backups: Option<String>,
+    #[serde(default)]
+    pub server_access: Option<String>,
+    #[serde(default)]
+    pub grafana_access: Option<String>,
+    #[serde(default)]
+    pub email_log_retention: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

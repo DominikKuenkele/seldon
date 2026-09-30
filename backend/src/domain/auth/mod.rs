@@ -36,9 +36,9 @@ pub use passkey::{PasskeyOptions, PasskeySummary};
 pub use reset::PasswordResetCompletion;
 pub use security::AccountSecurity;
 
-const SESSION_IDLE_TIMEOUT: Duration = Duration::from_hours(90 * 24);
+pub const SESSION_IDLE_TIMEOUT: Duration = Duration::from_hours(90 * 24);
 const PENDING_STEP_TTL: Duration = Duration::from_mins(10);
-const EMAIL_CODE_TTL: Duration = Duration::from_mins(30);
+pub const EMAIL_CODE_TTL: Duration = Duration::from_mins(30);
 const MAX_CODE_ATTEMPTS: i32 = 5;
 const MAX_DEVICE_NAME_LENGTH: usize = 100;
 
@@ -391,6 +391,7 @@ impl Handler {
         }
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn start_guest(&self, device_name: &str) -> Result<Session, AuthError> {
         let user_id = Uuid::new_v4();
         let token = credentials::new_token();
@@ -405,6 +406,7 @@ impl Handler {
         Ok(Session { token, user_id })
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn verify_session(&self, token: &str) -> Result<Option<SessionUser>, AuthError> {
         Ok(self
             .repository
@@ -412,15 +414,18 @@ impl Handler {
             .await?)
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn logout(&self, user: SessionUser) -> Result<(), AuthError> {
         self.revoke_session(user.user_id, user.session_id).await?;
         Ok(())
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn sessions(&self, user_id: Uuid) -> Result<Vec<DeviceSession>, AuthError> {
         Ok(self.repository.sessions(user_id).await?)
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn revoke_session(&self, user_id: Uuid, session_id: Uuid) -> Result<bool, AuthError> {
         let deleted = self.repository.delete_session(user_id, session_id).await?;
         if deleted {
@@ -429,11 +434,13 @@ impl Handler {
         Ok(deleted)
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn profile(&self, user_id: Uuid) -> Result<Option<UserProfile>, AuthError> {
         Ok(self.repository.profile(user_id).await?)
     }
 
     /// `None` follows the device's language.
+    #[tracing::instrument(skip_all)]
     pub async fn set_language(
         &self,
         user_id: Uuid,
@@ -447,6 +454,7 @@ impl Handler {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn run_maintenance(&self) -> Result<(), AuthError> {
         self.repository
             .delete_idle_sessions(SESSION_IDLE_TIMEOUT)

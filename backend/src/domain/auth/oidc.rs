@@ -16,6 +16,7 @@ pub struct OidcLogin<'a> {
 }
 
 impl Handler {
+    #[tracing::instrument(skip_all)]
     pub async fn oidc_providers(&self) -> Vec<OidcProviderInfo> {
         let mut providers = Vec::new();
         for provider in &self.oidc_providers {
@@ -32,6 +33,7 @@ impl Handler {
         providers
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn oidc_login(
         &self,
         login: OidcLogin<'_>,

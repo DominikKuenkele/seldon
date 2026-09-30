@@ -13,6 +13,38 @@ includes:
     dir: ./frontend
 
 tasks:
+  deps:up:
+    desc: >
+      Start every dev container: Postgres, Mailpit (http://localhost:8025), Authentik
+      (http://localhost:9000, akadmin/akadmin) and the observability stack (Grafana on
+      http://localhost:3001)
+    dir: backend
+    cmds:
+      - docker compose --profile auth --profile observability up -d --wait
+
+  deps:down:
+    desc: Stop every dev container, keeping their data
+    dir: backend
+    cmds:
+      - docker compose --profile auth --profile observability stop
+
+  deps:reset:
+    desc: Wipe every dev container's data (database, mails, Authentik, telemetry) and start them fresh
+    dir: backend
+    cmds:
+      - docker compose --profile auth --profile observability down -v
+      - task: deps:up
+
+  check:
+    desc: >
+      Everything before a commit, fastest first and stopping at the first failure: lint,
+      all tests (backend, Flutter unit, end-to-end), then the security checks
+    aliases: [pc]
+    cmds:
+      - task: lint
+      - task: test
+      - task: security
+
   test:e2e:
     desc: Run the Flutter integration tests against a real backend and a disposable Postgres
     cmds:

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    api::middleware::auth::AuthState,
+    api::{error::ApiError, middleware::auth::AuthState},
     domain::sharing::{Handler, SharingError},
     entities::membership::{Member, SharedEntity},
 };
@@ -33,11 +33,6 @@ impl From<Member> for MemberResponse {
             email: member.email,
         }
     }
-}
-
-#[derive(Debug, Serialize)]
-struct ErrorResponse {
-    error: &'static str,
 }
 
 pub async fn contacts(
@@ -149,24 +144,10 @@ async fn remove(
 
 fn error_response(error: SharingError) -> Response {
     match error {
-        SharingError::NotFound => StatusCode::NOT_FOUND.into_response(),
-        SharingError::UserNotFound => (
-            StatusCode::NOT_FOUND,
-            Json(ErrorResponse {
-                error: "user_not_found",
-            }),
-        )
-            .into_response(),
-        SharingError::LoginRequired => (
-            StatusCode::FORBIDDEN,
-            Json(ErrorResponse {
-                error: "login_required",
-            }),
-        )
-            .into_response(),
-        SharingError::Storage(error) => {
-            tracing::error!("Sharing failed: {error}");
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
-        }
+        SharingError::NotFound => ApiError::not_found(),
+        SharingError::UserNotFound => ApiError::new(StatusCode::NOT_FOUND, "user_not_found"),
+        SharingError::LoginRequired => ApiError::new(StatusCode::FORBIDDEN, "login_required"),
+        SharingError::Storage(error) => ApiError::internal(error),
     }
+    .into_response()
 }

@@ -7,11 +7,6 @@ tasks:
       - flutter pub get
       - flutter run --dart-define=API_URL=${API_URL:?set API_URL in the root .env, e.g. http://<LAN IP>:3000}
 
-  down:
-    desc: Stop any running Flutter Android run process
-    cmds:
-      - pkill -f "flutter run" || true
-
   web:setup-sqlite:
     desc: >
       One-time (re-)generation of web/sqlite3.wasm and web/sqflite_sw.js,
@@ -32,11 +27,6 @@ tasks:
     desc: Build the web app for deployment, served without any Google CDN
     cmds:
       - flutter build web --release --no-web-resources-cdn
-
-  web:down:
-    desc: Stop any running Flutter web-server process
-    cmds:
-      - pkill -f "flutter run -d web-server" || true
 
   analyze:
     desc: Analyze the Flutter project

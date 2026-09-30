@@ -465,6 +465,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get legalPrivacy => 'Privacy policy';
 
   @override
+  String get legalUnavailable =>
+      'Not available offline yet. Open it once while connected, then it\'s saved on this device.';
+
+  @override
   String get ok => 'OK';
 
   @override

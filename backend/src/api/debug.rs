@@ -3,14 +3,13 @@ use std::sync::Arc;
 use axum::{
     Extension, Json,
     extract::{Path, State},
-    http::StatusCode,
     response::IntoResponse,
 };
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::{
-    api::middleware::auth::AuthState,
+    api::{error::ApiError, middleware::auth::AuthState},
     domain::debug::Handler,
     entities::ordering::{Consumption, GraphNode, PrecedenceEdge, ShopGraph},
 };
@@ -98,11 +97,8 @@ pub async fn shop_graph(
 ) -> impl IntoResponse {
     match handler.shop_graph(auth.user_id, shop_id).await {
         Ok(Some(graph)) => Json(ShopGraphResponse::from(graph)).into_response(),
-        Ok(None) => StatusCode::NOT_FOUND.into_response(),
-        Err(error) => {
-            tracing::error!("Debug shop graph failed: {error}");
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
-        }
+        Ok(None) => ApiError::not_found().into_response(),
+        Err(error) => ApiError::internal(error).into_response(),
     }
 }
 
@@ -119,10 +115,7 @@ pub async fn basket_consumptions(
                 .collect::<Vec<_>>(),
         )
         .into_response(),
-        Ok(None) => StatusCode::NOT_FOUND.into_response(),
-        Err(error) => {
-            tracing::error!("Debug basket consumptions failed: {error}");
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
-        }
+        Ok(None) => ApiError::not_found().into_response(),
+        Err(error) => ApiError::internal(error).into_response(),
     }
 }

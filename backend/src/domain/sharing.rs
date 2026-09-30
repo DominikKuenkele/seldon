@@ -46,6 +46,7 @@ impl Handler {
         }
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn contacts(&self, user_id: Uuid) -> Result<Vec<Member>, SharingError> {
         let mut unit = self.repository.begin().await?;
         let contacts = unit.members().contacts(user_id).await?;
@@ -53,6 +54,7 @@ impl Handler {
         Ok(contacts)
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn list(
         &self,
         user_id: Uuid,
@@ -65,6 +67,7 @@ impl Handler {
         Ok(members)
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn add(
         &self,
         user_id: Uuid,
@@ -100,6 +103,7 @@ impl Handler {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn remove(
         &self,
         user_id: Uuid,

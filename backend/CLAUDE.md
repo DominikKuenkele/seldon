@@ -81,9 +81,15 @@ new feature split this way; don't put queries in a domain handler.
 
 The backend never builds user-facing text; the app translates everything.
 - **JSON errors** are stable codes in `{"error": "<code>"}`, e.g. `invalid_credentials`,
-  `user_already_exists`, `user_not_found`.
+  `user_not_found`, `unauthorized`, `rate_limited`. Every handler and middleware returns
+  them through `api::error::ApiError`, which also logs them, once, at the border: 5xx at
+  `error` with the internal cause (only in the logs; the body says `internal_error` plus a
+  `reference`), 429 at `warn`, other 4xx at `info` with the code. Every response carries
+  `X-Trace-Id` (exposed to browsers): the trace id when traces are exported, else a random
+  request id, so a reference from a user leads to the trace and log lines.
 - **Command rejections** carry `rejection_code`; `rejection_message` is English debug text
-  only.
+  only. New rejections are logged at `info` (`command rejected`, with code and reason);
+  replays aren't.
 - **`users.language`** (`NULL` = follow the device) is the account's display language. It's
   returned by `GET /auth/me` and set via `PUT /auth/me/language`. The backend only
   sanity-checks the tag; which languages exist is up to the app.
@@ -204,13 +210,24 @@ Code: `domain/auth/` (flows), `domain/account.rs` (guest merge and cleanup),
   `Authorization`, `Content-Type` and `Accept-Language` headers (a wildcard never covers
   `Authorization`). Dev allows the Flutter dev server on `localhost:8080`; the mobile apps
   don't need CORS.
-- **Legal pages:** `legal.imprint_urls` and `legal.privacy_urls` in the config are the
-  operator's own pages by language, since every deployment has its own Impressum and
-  privacy policy. `GET /legal` (public) hands them to the app, which picks its display
-  language, then English, then any. Templates for the Impressum, the privacy policy (German and English)
-  and the Art. 30 record are in `docs/legal/`; update them when stored data or retention changes.
-- **Local dev:** `docker compose up` also starts Mailpit (SMTP :1025, inbox at
-  http://localhost:8025). `task be:auth:up` starts a dev Authentik on :9000 (admin
+- **Legal pages** (`api/legal/`): every deployment has its own Impressum and privacy
+  policy, so the backend renders them at runtime (`minijinja`, templates in
+  `api/legal/templates/`, HTML escaped) from `legal.operator` in the config plus what the
+  code does: session and code lifetimes from `domain/auth`, the configured OIDC providers,
+  whether telemetry is exported. The templates produce Markdown, with every config value
+  escaped by a custom formatter. `GET /legal/imprint` (German) and `GET /legal/privacy?lang=`
+  (de/en, else English) return that Markdown for `Accept: text/markdown` (what the app
+  asks for) and otherwise HTML converted from it (`pulldown-cmark`, raw HTML shown as
+  text, strict Content-Security-Policy), for readers outside the app such as store
+  listings.
+  `GET /legal` (public) lists them as paths for the app; `legal.imprint_urls` /
+  `legal.privacy_urls` override them with the operator's own pages. Without an operator
+  there are no pages. Startup fails while the operator still has `CHANGE_ME` or lacks a
+  phone number or contact form (§ 5 DDG). `shopping --config-file <file> --legal-record`
+  prints the Art. 30 record (Markdown) from the same facts. Update the templates whenever
+  stored data, retention or processors change.
+- **Local dev:** `task deps:up` starts Mailpit (SMTP :1025, inbox at
+  http://localhost:8025) and a dev Authentik on :9000 (admin
   `akadmin`/`akadmin`), provisioned by `authentik/blueprints/shopping.yaml` with the public
   client `shopping-local-dev`.
 
@@ -453,6 +470,40 @@ log request/response bodies via `api/middleware/logging.rs`, with passwords, tok
 and secrets redacted; the protobuf sync
 endpoints log their decoded structs directly in the handler instead, since raw protobuf
 bytes aren't human-readable.
+
+
+## Observability
+
+Traces, logs and metrics go over OTLP/HTTP to `tracing.otlp_endpoint`; unset (tests,
+self-hosters without a stack) exports nothing. Stdout logging stays as configured.
+- **Wiring:** `infrastructure/telemetry.rs` builds the providers (resource
+  `service.name=shopping-backend`, `deployment.environment.name` from `tracing.environment`,
+  sampling by `tracing.trace_sample_ratio`); `main.rs` adds the span layer
+  (`tracing-opentelemetry`) and the log bridge to the subscriber, and flushes them on
+  SIGINT/SIGTERM. Log records carry the trace id of the span they happen in.
+- **Spans** mark units of work, not every method: one per request
+  (`api/middleware/telemetry.rs`, named by route template, never the full URL, which would
+  carry search terms); use cases (`command::Handler::execute` with command and outcome,
+  `pull_changes`, every auth, sharing, item and account operation); leaving the process
+  (`db.<repository>.<method>` on the command and auth repositories, OIDC, SMTP); waiting
+  (`command_lock`, the global lock); and CPU work (`solve_shop_order` with `graph.weights`
+  and `graph.solve`, `password_hash`). No spans on helpers, per loop element, or the
+  long-lived WebSocket. Always `#[tracing::instrument(skip_all)]`: arguments hold emails,
+  codes and passwords, so fields are added explicitly and only ids or counts.
+- **Metrics** (`domain/telemetry.rs`, instruments on the global meter, no-ops without a
+  provider): `http.server.request.duration`, `shopping.command.duration`,
+  `shopping.sync.pull.duration`, `shopping.sync.push.commands`,
+  `shopping.ordering.solve.duration`, `shopping.ordering.solve.items`,
+  `shopping.auth.hash.duration`, exported every 15 s (Grafana's `$__rate_interval` assumes
+  that; the SDK's 60 s default leaves the dashboards empty). Attributes stay low-cardinality: route templates, command
+  names, outcomes, never ids. In Prometheus they appear as e.g.
+  `shopping_ordering_solve_duration_seconds_bucket{job="shopping-backend"}`.
+- **Local stack** (`task deps:up`, `backend/observability/`, the same components as
+  citadel's): Alloy receives OTLP on `localhost:4320` and forwards traces to Tempo, logs to
+  Loki's OTLP endpoint (trace ids as structured metadata) and metrics to Prometheus by remote
+  write. Grafana on http://localhost:3001 with the "Shopping backend" and "Shopping ordering"
+  dashboards (`observability/grafana/dashboards/`), traces linked to their logs and back.
+  Retention 14 days. Production uses a separate shared stack; only the endpoint changes.
 
 ## Known gaps
 

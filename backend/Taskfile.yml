@@ -2,23 +2,9 @@ version: "3"
 
 tasks:
   up:
-    desc: Start Postgres (Docker) and run the backend server locally
+    desc: Run the backend on :3000 (the containers come from `task deps:up`)
     cmds:
-      - task: db:up
       - cargo run -- --config-file config/dev.yaml
-
-  down:
-    desc: Stop the backend server and Postgres
-    cmds:
-      - pkill -f "target/debug/shopping" || true
-      - task: db:down
-
-  reset:
-    desc: Wipe the dev database (and Mailpit) and start everything again
-    cmds:
-      - pkill -f "target/debug/shopping" || true
-      - task: db:clean
-      - task: up
 
   test:
     desc: Run backend integration tests in a disposable Postgres container
@@ -41,33 +27,3 @@ tasks:
       - cargo fmt --check
       - cargo clippy --all-targets -- -D warnings
       - cargo deny check
-
-  auth:up:
-    desc: Start the dev Authentik on :9000 (admin akadmin/akadmin)
-    cmds:
-      - docker compose --profile auth up -d
-
-  auth:down:
-    desc: Stop the dev Authentik
-    cmds:
-      - docker compose --profile auth stop authentik-server authentik-worker authentik-postgresql
-
-  db:up:
-    desc: Start Postgres in Docker
-    cmds:
-      - docker compose up -d --wait
-
-  db:down:
-    desc: Stop Postgres
-    cmds:
-      - docker compose down
-
-  db:clean:
-    desc: Stop Postgres and remove volumes
-    cmds:
-      - docker compose down -v
-
-  db:logs:
-    desc: Show Postgres logs
-    cmds:
-      - docker compose logs -f

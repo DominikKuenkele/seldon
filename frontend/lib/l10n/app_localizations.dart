@@ -938,6 +938,12 @@ abstract class AppLocalizations {
   /// **'Privacy policy'**
   String get legalPrivacy;
 
+  /// No description provided for @legalUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available offline yet. Open it once while connected, then it\'s saved on this device.'**
+  String get legalUnavailable;
+
   /// No description provided for @ok.
   ///
   /// In en, this message translates to:

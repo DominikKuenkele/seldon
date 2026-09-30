@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    api::middleware::auth::AuthState,
+    api::{error::ApiError, middleware::auth::AuthState},
     domain::item::{DeleteOutcome, Handler},
     entities::item::ItemSuggestion,
 };
@@ -36,11 +36,6 @@ impl From<ItemSuggestion> for ItemSuggestionResponse {
     }
 }
 
-#[derive(Debug, Serialize)]
-pub struct ErrorResponse {
-    pub error: &'static str,
-}
-
 pub async fn search(
     State(handler): State<Arc<Handler>>,
     Extension(auth): Extension<AuthState>,
@@ -59,10 +54,7 @@ pub async fn search(
                 .collect::<Vec<_>>(),
         )
         .into_response(),
-        Err(error) => {
-            tracing::error!("Item search failed: {error}");
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
-        }
+        Err(error) => ApiError::internal(error).into_response(),
     }
 }
 
@@ -73,17 +65,10 @@ pub async fn delete(
 ) -> impl IntoResponse {
     match handler.delete(auth.user_id, item_id).await {
         Ok(DeleteOutcome::Deleted) => StatusCode::NO_CONTENT.into_response(),
-        Ok(DeleteOutcome::NotFound) => StatusCode::NOT_FOUND.into_response(),
-        Ok(DeleteOutcome::InUse) => (
-            StatusCode::CONFLICT,
-            Json(ErrorResponse {
-                error: "item_in_use",
-            }),
-        )
-            .into_response(),
-        Err(error) => {
-            tracing::error!("Item delete failed: {error}");
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        Ok(DeleteOutcome::NotFound) => ApiError::not_found().into_response(),
+        Ok(DeleteOutcome::InUse) => {
+            ApiError::new(StatusCode::CONFLICT, "item_in_use").into_response()
         }
+        Err(error) => ApiError::internal(error).into_response(),
     }
 }

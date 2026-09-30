@@ -1,4 +1,4 @@
-use std::sync::LazyLock;
+use std::{sync::LazyLock, time::Instant};
 
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -6,7 +6,10 @@ use rand::Rng;
 use sha2::{Digest, Sha256};
 use totp_rs::{Builder, Totp};
 
+use opentelemetry::KeyValue;
+
 use super::AuthError;
+use crate::domain::telemetry::HASH_DURATION;
 
 const TOTP_ISSUER: &str = "Shopping";
 const RECOVERY_CODE_COUNT: usize = 10;
@@ -58,7 +61,7 @@ pub(super) fn normalize_recovery_code(code: &str) -> String {
 
 pub(super) async fn hash_password(password: &str) -> Result<String, AuthError> {
     let password = password.to_owned();
-    run_blocking(move || {
+    run_blocking("hash", move || {
         Argon2::default()
             .hash_password(password.as_bytes())
             .map(|hash| hash.to_string())
@@ -81,7 +84,7 @@ pub(super) async fn verify_password(
     });
     let password = password.to_owned();
     let matches_real_hash = hash.is_some();
-    run_blocking(move || {
+    run_blocking("verify", move || {
         let hash = hash.unwrap_or_else(|| DECOY_HASH.clone());
         let matches = Argon2::default()
             .verify_password(password.as_bytes(), hash.as_str())
@@ -92,11 +95,22 @@ pub(super) async fn verify_password(
 }
 
 async fn run_blocking<T: Send + 'static>(
+    operation: &'static str,
     work: impl FnOnce() -> Result<T, AuthError> + Send + 'static,
 ) -> Result<T, AuthError> {
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|error| AuthError::Hashing(error.to_string()))?
+    let span = tracing::info_span!("password_hash", operation);
+    tokio::task::spawn_blocking(move || {
+        let _entered = span.enter();
+        let started = Instant::now();
+        let result = work();
+        HASH_DURATION.record(
+            started.elapsed().as_secs_f64(),
+            &[KeyValue::new("operation", operation)],
+        );
+        result
+    })
+    .await
+    .map_err(|error| AuthError::Hashing(error.to_string()))?
 }
 
 pub(super) fn new_totp_secret() -> Vec<u8> {

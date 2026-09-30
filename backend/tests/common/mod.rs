@@ -523,6 +523,9 @@ pub fn test_config() -> shopping::config::Config {
             level: "info".to_string(),
             format: "compact".to_string(),
             target: false,
+            otlp_endpoint: None,
+            environment: None,
+            trace_sample_ratio: 1.0,
         },
         legal: shopping::config::Legal::default(),
         ordering: shopping::config::Ordering {

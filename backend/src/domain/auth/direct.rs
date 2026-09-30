@@ -25,6 +25,7 @@ pub struct Registered {
 }
 
 impl Handler {
+    #[tracing::instrument(skip_all)]
     pub async fn start_registration(
         &self,
         email: &str,
@@ -73,6 +74,7 @@ impl Handler {
     }
 
     /// A password is optional: without one, the account signs in with passkeys only.
+    #[tracing::instrument(skip_all)]
     pub async fn confirm_registration_email(
         &self,
         registration_id: Uuid,
@@ -99,6 +101,7 @@ impl Handler {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn start_registration_authenticator(
         &self,
         registration_id: Uuid,
@@ -118,6 +121,7 @@ impl Handler {
         })
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn confirm_registration(
         &self,
         registration_id: Uuid,
@@ -200,6 +204,7 @@ impl Handler {
             .ok_or(AuthError::ExpiredStep)
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn login(
         &self,
         email: &str,
@@ -231,6 +236,7 @@ impl Handler {
         Ok(challenge.id)
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn complete_login(
         &self,
         challenge_id: Uuid,

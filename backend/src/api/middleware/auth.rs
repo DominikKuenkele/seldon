@@ -8,6 +8,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::{
+    api::error::ApiError,
     domain::auth::Handler,
     entities::user::{SessionUser, UserKind},
 };
@@ -42,17 +43,14 @@ pub async fn auth_middleware(
     State(auth_handler): State<Arc<Handler>>,
     mut request: Request,
     next: Next,
-) -> Result<Response, StatusCode> {
-    let token = bearer_token(request.headers()).ok_or(StatusCode::UNAUTHORIZED)?;
+) -> Result<Response, ApiError> {
+    let unauthorized = || ApiError::new(StatusCode::UNAUTHORIZED, "unauthorized");
+    let token = bearer_token(request.headers()).ok_or_else(unauthorized)?;
     let session = auth_handler
         .verify_session(token)
         .await
-        .ok()
-        .flatten()
-        .ok_or_else(|| {
-            tracing::debug!("Authentication failed: unknown or idle session");
-            StatusCode::UNAUTHORIZED
-        })?;
+        .map_err(ApiError::internal)?
+        .ok_or_else(unauthorized)?;
 
     request.extensions_mut().insert(AuthState {
         user_id: session.user_id,
@@ -64,13 +62,13 @@ pub async fn auth_middleware(
 }
 
 /// 404 rather than 403, so the endpoints aren't advertised.
-pub async fn require_debug(request: Request, next: Next) -> Result<Response, StatusCode> {
+pub async fn require_debug(request: Request, next: Next) -> Result<Response, ApiError> {
     let is_debug = request
         .extensions()
         .get::<AuthState>()
         .is_some_and(|auth| auth.is_debug);
     if !is_debug {
-        return Err(StatusCode::NOT_FOUND);
+        return Err(ApiError::not_found());
     }
     Ok(next.run(request).await)
 }

@@ -474,6 +474,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get legalPrivacy => 'Datenschutzerklärung';
 
   @override
+  String get legalUnavailable =>
+      'Noch nicht offline verfügbar. Öffne es einmal mit Verbindung, dann ist es auf diesem Gerät gespeichert.';
+
+  @override
   String get ok => 'OK';
 
   @override

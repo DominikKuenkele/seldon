@@ -15,6 +15,20 @@ void main() {
     expect(pickLegalUrl(urls, 'fr'), 'https://example.test/en');
   });
 
+  test('the server\'s own pages resolve against its address, others stay', () {
+    expect(
+      legalPageUri('/legal/imprint', serverUrl: 'https://example.test/api'),
+      Uri.parse('https://example.test/api/legal/imprint'),
+    );
+    expect(
+      legalPageUri(
+        'https://operator.test/impressum',
+        serverUrl: 'https://x.test',
+      ),
+      Uri.parse('https://operator.test/impressum'),
+    );
+  });
+
   test('without English, any page is better than none', () {
     expect(
       pickLegalUrl({'de': 'https://example.test/de'}, 'fr'),

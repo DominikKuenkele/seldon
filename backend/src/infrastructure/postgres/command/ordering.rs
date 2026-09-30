@@ -10,6 +10,7 @@ use crate::{
 
 #[async_trait]
 impl OrderingRepository for PgCommandUnitOfWork {
+    #[tracing::instrument(skip_all, name = "db.ordering.record_consumption")]
     async fn record_consumption(
         &mut self,
         user_id: Uuid,
@@ -34,6 +35,7 @@ impl OrderingRepository for PgCommandUnitOfWork {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.ordering.shop_consumptions")]
     async fn shop_consumptions(
         &mut self,
         shop_id: Uuid,

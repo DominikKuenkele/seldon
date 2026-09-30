@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+# The backend's metrics arrive by remote write from Alloy; these are the stack's own.
+scrape_configs:
+  - job_name: tempo
+    static_configs:
+      - targets: [tempo:3200]
+
+  - job_name: loki
+    static_configs:
+      - targets: [loki:3100]
+
+  - job_name: alloy
+    static_configs:
+      - targets: [alloy:12345]

@@ -1,9 +1,10 @@
 use std::{
     collections::HashSet,
     sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
+use opentelemetry::KeyValue;
 use uuid::Uuid;
 
 pub use self::repository::*;
@@ -12,6 +13,7 @@ use crate::{
         error::StorageError,
         graph,
         notification::{ChangeNotifier, ChangeSubscription, UserEvent},
+        telemetry::{COMMAND_DURATION, PULL_DURATION, SOLVE_DURATION, SOLVE_ITEMS},
     },
     entities::{
         basket::BasketSnapshot,
@@ -47,12 +49,40 @@ impl Handler {
         }
     }
 
+    #[tracing::instrument(
+        skip_all,
+        fields(%user_id, command = command.name(), outcome = tracing::field::Empty)
+    )]
     pub async fn execute(
         &self,
         user_id: Uuid,
         command_id: Uuid,
         command: &Command,
     ) -> Result<CommandOutcome, StorageError> {
+        let started = Instant::now();
+        let (outcome, label) = self.execute_once(user_id, command_id, command).await?;
+        tracing::Span::current().record("outcome", label);
+        if let CommandOutcome::Rejected { code, message } = &outcome
+            && label != "replayed"
+        {
+            tracing::info!(code = code.as_str(), reason = message, "command rejected");
+        }
+        COMMAND_DURATION.record(
+            started.elapsed().as_secs_f64(),
+            &[
+                KeyValue::new("command", command.name()),
+                KeyValue::new("outcome", label),
+            ],
+        );
+        Ok(outcome)
+    }
+
+    async fn execute_once(
+        &self,
+        user_id: Uuid,
+        command_id: Uuid,
+        command: &Command,
+    ) -> Result<(CommandOutcome, &'static str), StorageError> {
         let mut unit = self.repository.begin().await?;
 
         if !unit.processed_commands().claim(user_id, command_id).await? {
@@ -61,7 +91,7 @@ impl Handler {
                 .outcome(user_id, command_id)
                 .await?;
             unit.commit().await?;
-            return Ok(stored);
+            return Ok((stored, "replayed"));
         }
 
         let mut recipients = HashSet::new();
@@ -85,14 +115,32 @@ impl Handler {
                 self.notifier.publish(recipient, UserEvent::DataChanged);
             }
         }
-        Ok(outcome)
+        let label = match &outcome {
+            CommandOutcome::Accepted => "accepted",
+            CommandOutcome::Rejected { code, .. } => code.as_str(),
+        };
+        Ok((outcome, label))
     }
 
     pub fn subscribe_changes(&self, user_id: Uuid) -> Box<dyn ChangeSubscription> {
         self.notifier.subscribe(user_id)
     }
 
+    #[tracing::instrument(skip_all, fields(%user_id, changes = tracing::field::Empty))]
     pub async fn pull_changes(
+        &self,
+        user_id: Uuid,
+        after_cursor: i64,
+        limit: u32,
+    ) -> Result<ChangesPage, StorageError> {
+        let started = Instant::now();
+        let page = self.page_after(user_id, after_cursor, limit).await?;
+        tracing::Span::current().record("changes", page.changes.len());
+        PULL_DURATION.record(started.elapsed().as_secs_f64(), &[]);
+        Ok(page)
+    }
+
+    async fn page_after(
         &self,
         user_id: Uuid,
         after_cursor: i64,
@@ -315,7 +363,20 @@ async fn resolve_shop_order(
     decay_rate: f64,
 ) -> Result<(), StorageError> {
     let consumptions = unit.ordering().shop_consumptions(shop_id).await?;
-    let ordered_item_ids = graph::learned_order(&consumptions, decay_rate);
+    let ordered_item_ids = {
+        let _span = tracing::info_span!(
+            "solve_shop_order",
+            consumptions = consumptions.len(),
+            items = tracing::field::Empty
+        )
+        .entered();
+        let started = Instant::now();
+        let order = graph::learned_order(&consumptions, decay_rate);
+        tracing::Span::current().record("items", order.len());
+        SOLVE_DURATION.record(started.elapsed().as_secs_f64(), &[]);
+        SOLVE_ITEMS.record(order.len() as u64, &[]);
+        order
+    };
 
     let version = unit.shops().increment_version(shop_id, user_id).await?;
     let member_count = i32::try_from(unit.members().ids(SharedEntity::Shop(shop_id)).await?.len())

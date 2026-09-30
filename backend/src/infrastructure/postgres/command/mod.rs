@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use sqlx::{PgPool, Postgres, Transaction, types::Json};
+use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::{
@@ -56,10 +57,12 @@ impl CommandRepository for PgCommandRepository {
         sqlx::query("SELECT pg_advisory_xact_lock($1)")
             .bind(COMMAND_LOCK_KEY)
             .execute(&mut *transaction)
+            .instrument(tracing::info_span!("command_lock"))
             .await?;
         Ok(Box::new(PgCommandUnitOfWork { transaction }))
     }
 
+    #[tracing::instrument(skip_all, name = "db.commands.changes_after")]
     async fn changes_after(
         &self,
         user_id: Uuid,
@@ -151,6 +154,7 @@ impl CommandUnitOfWork for PgCommandUnitOfWork {
         self
     }
 
+    #[tracing::instrument(skip_all, name = "db.commands.commit")]
     async fn commit(self: Box<Self>) -> Result<(), StorageError> {
         self.transaction.commit().await?;
         Ok(())

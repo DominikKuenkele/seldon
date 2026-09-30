@@ -11,6 +11,7 @@ use uuid::Uuid;
 use webauthn_rs::prelude::{PublicKeyCredential, RegisterPublicKeyCredential};
 
 use crate::{
+    api::error::ApiError,
     api::middleware::auth::{AuthState, guest_session},
     config::AndroidApp,
     domain::auth::{
@@ -385,36 +386,33 @@ impl DeviceSessionResponse {
 
 /// `error` is a stable code the client translates; the server never builds
 /// user-facing text.
-#[derive(Debug, Serialize)]
-pub struct ErrorResponse {
-    pub error: &'static str,
-}
-
-fn error(status: StatusCode, code: &'static str) -> Response {
-    (status, Json(ErrorResponse { error: code })).into_response()
+impl From<AuthError> for ApiError {
+    fn from(failure: AuthError) -> Self {
+        let (status, code) = match failure {
+            AuthError::InvalidCredentials => (StatusCode::UNAUTHORIZED, "invalid_credentials"),
+            AuthError::InvalidEmail => (StatusCode::BAD_REQUEST, "invalid_email"),
+            AuthError::EmailTaken => (StatusCode::CONFLICT, "email_taken"),
+            AuthError::PasswordTooShort => (StatusCode::BAD_REQUEST, "password_too_short"),
+            AuthError::PasswordTooLong => (StatusCode::BAD_REQUEST, "password_too_long"),
+            AuthError::ExpiredStep => (StatusCode::GONE, "expired"),
+            AuthError::InvalidCode => (StatusCode::UNAUTHORIZED, "invalid_code"),
+            AuthError::NotAllowed => (StatusCode::FORBIDDEN, "not_allowed"),
+            AuthError::UnknownProvider => (StatusCode::NOT_FOUND, "unknown_provider"),
+            AuthError::OidcRejected => (StatusCode::UNAUTHORIZED, "oidc_rejected"),
+            AuthError::OidcUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable"),
+            AuthError::PasskeyRejected => (StatusCode::UNAUTHORIZED, "passkey_rejected"),
+            AuthError::LastWayIn => (StatusCode::CONFLICT, "last_way_in"),
+            AuthError::InvalidLanguage => (StatusCode::BAD_REQUEST, "invalid_language"),
+            failure @ (AuthError::Storage(_) | AuthError::Hashing(_)) => {
+                return ApiError::internal(failure);
+            }
+        };
+        ApiError::new(status, code)
+    }
 }
 
 fn error_response(failure: AuthError) -> Response {
-    match failure {
-        AuthError::InvalidCredentials => error(StatusCode::UNAUTHORIZED, "invalid_credentials"),
-        AuthError::InvalidEmail => error(StatusCode::BAD_REQUEST, "invalid_email"),
-        AuthError::EmailTaken => error(StatusCode::CONFLICT, "email_taken"),
-        AuthError::PasswordTooShort => error(StatusCode::BAD_REQUEST, "password_too_short"),
-        AuthError::PasswordTooLong => error(StatusCode::BAD_REQUEST, "password_too_long"),
-        AuthError::ExpiredStep => error(StatusCode::GONE, "expired"),
-        AuthError::InvalidCode => error(StatusCode::UNAUTHORIZED, "invalid_code"),
-        AuthError::NotAllowed => error(StatusCode::FORBIDDEN, "not_allowed"),
-        AuthError::UnknownProvider => error(StatusCode::NOT_FOUND, "unknown_provider"),
-        AuthError::OidcRejected => error(StatusCode::UNAUTHORIZED, "oidc_rejected"),
-        AuthError::OidcUnavailable => error(StatusCode::SERVICE_UNAVAILABLE, "oidc_unavailable"),
-        AuthError::PasskeyRejected => error(StatusCode::UNAUTHORIZED, "passkey_rejected"),
-        AuthError::LastWayIn => error(StatusCode::CONFLICT, "last_way_in"),
-        AuthError::InvalidLanguage => error(StatusCode::BAD_REQUEST, "invalid_language"),
-        failure @ (AuthError::Storage(_) | AuthError::Hashing(_)) => {
-            tracing::error!("Auth request failed: {failure}");
-            error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error")
-        }
-    }
+    ApiError::from(failure).into_response()
 }
 
 fn respond<T: Serialize>(status: StatusCode, result: Result<T, AuthError>) -> Response {
@@ -629,7 +627,7 @@ pub async fn me(
 ) -> Response {
     match handler.profile(auth.user_id).await {
         Ok(Some(profile)) => Json(ProfileResponse::from(profile)).into_response(),
-        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Ok(None) => ApiError::not_found().into_response(),
         Err(failure) => error_response(failure),
     }
 }
@@ -667,7 +665,7 @@ pub async fn revoke_session(
 ) -> Response {
     match handler.revoke_session(auth.user_id, session_id).await {
         Ok(true) => StatusCode::NO_CONTENT.into_response(),
-        Ok(false) => StatusCode::NOT_FOUND.into_response(),
+        Ok(false) => ApiError::not_found().into_response(),
         Err(failure) => error_response(failure),
     }
 }
@@ -893,7 +891,7 @@ pub async fn delete_passkey(
         .await
     {
         Ok(true) => StatusCode::NO_CONTENT.into_response(),
-        Ok(false) => StatusCode::NOT_FOUND.into_response(),
+        Ok(false) => ApiError::not_found().into_response(),
         Err(failure) => error_response(failure),
     }
 }

@@ -6,11 +6,16 @@ history. Monorepo: `backend/` (Rust/Axum/Postgres) and `frontend/` (Flutter).
 
 ## Running it
 
-- `task be:up` — Postgres (Docker) + backend on :3000
-- `task fe:up` — Flutter web dev server on :8080 (the backend address comes from
-  `API_URL` in the git-ignored root `.env`, e.g. the machine's LAN IP for a phone;
-  mobile builds require it)
-- `task be:down` / `task fe:down` to stop
+- `task deps:up` — every dev container (`backend/compose.yaml`): Postgres, Mailpit
+  (http://localhost:8025), Authentik (http://localhost:9000) and the observability stack
+  (Grafana on http://localhost:3001). `task deps:down` stops them, `task deps:reset` wipes
+  all their data and starts them fresh.
+- `task be:up` — backend on :3000
+- `task fe:up` (Android) / `task fe:web:up` (web dev server on :8080) — the backend address
+  comes from `API_URL` in the git-ignored root `.env`, e.g. the machine's LAN IP for a
+  phone; mobile builds require it
+- `task check` (alias `task pc`) — everything before a commit: `lint`, `test` (all
+  suites), then `security`; stops at the first failure.
 - `task lint` — `cargo fmt --check`, clippy (pedantic, configured under `[lints]` in
   `backend/Cargo.toml`), `cargo deny check` (`backend/deny.toml`; needs
   `cargo install cargo-deny`), `dart format` and the analyzer

@@ -30,6 +30,7 @@ pub struct PasskeySummary {
 }
 
 impl Handler {
+    #[tracing::instrument(skip_all)]
     pub async fn start_passkey_registration(
         &self,
         user: SessionUser,
@@ -72,6 +73,7 @@ impl Handler {
         })
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn finish_passkey_registration(
         &self,
         user: SessionUser,
@@ -110,6 +112,7 @@ impl Handler {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn passkeys(&self, user_id: Uuid) -> Result<Vec<PasskeySummary>, AuthError> {
         Ok(self
             .repository
@@ -125,6 +128,7 @@ impl Handler {
             .collect())
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn start_registration_passkey(
         &self,
         registration_id: Uuid,
@@ -149,6 +153,7 @@ impl Handler {
         })
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn finish_registration_passkey(
         &self,
         ceremony_id: Uuid,
@@ -196,6 +201,7 @@ impl Handler {
         Ok((options, state))
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn start_passkey_login(
         &self,
         device_name: &str,
@@ -225,6 +231,7 @@ impl Handler {
         })
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn finish_passkey_login(
         &self,
         ceremony_id: Uuid,
@@ -252,6 +259,7 @@ impl Handler {
         self.log_into(user_id, guest_user_id, &device_name).await
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn start_passkey_second_factor(
         &self,
         login_challenge_id: Uuid,
@@ -293,6 +301,7 @@ impl Handler {
         })
     }
 
+    #[tracing::instrument(skip_all)]
     pub async fn finish_passkey_second_factor(
         &self,
         ceremony_id: Uuid,

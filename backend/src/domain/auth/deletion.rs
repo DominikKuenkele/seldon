@@ -5,6 +5,7 @@ use crate::{
 };
 
 impl Handler {
+    #[tracing::instrument(skip_all)]
     pub async fn delete_account(
         &self,
         user: SessionUser,

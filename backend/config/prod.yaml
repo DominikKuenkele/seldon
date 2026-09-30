@@ -11,14 +11,41 @@ tracing:
   level: "info"
   target: false
   format: "json"
+  # OTLP/HTTP receiver of the observability stack, e.g. Alloy; unset exports nothing.
+  # otlp_endpoint: "https://CHANGE_ME"
+  environment: "prod"
+  trace_sample_ratio: 1.0
 
+# The backend serves the Impressum and privacy policy from these facts (/legal/imprint,
+# /legal/privacy); `shopping --config-file <file> --legal-record` prints the Art. 30 record.
+# It refuses to start while anything here is still CHANGE_ME. Operators with their own pages
+# can set imprint_urls / privacy_urls (by language) instead.
 legal:
-  # By language; the app falls back to English, then to any page listed.
-  imprint_urls:
-    de: "https://CHANGE_ME/impressum.html"
-  privacy_urls:
-    de: "https://CHANGE_ME/datenschutz.html"
-    en: "https://CHANGE_ME/privacy.html"
+  operator:
+    name: "CHANGE_ME"
+    address:
+      - "CHANGE_ME street and number"
+      - "CHANGE_ME postcode and city"
+      - "Deutschland"
+    email: "CHANGE_ME"
+    phone: "CHANGE_ME"
+    # contact_form: "https://…"
+    # Processors with an AV agreement; leave out what you run yourself.
+    hosting_provider: "CHANGE_ME, e.g. Hetzner Online GmbH, Gunzenhausen"
+    # email_provider: "…"
+    # observability_provider: "…"
+    # Whether your reverse proxy logs IP address, time and requested address.
+    reverse_proxy_logs: true
+    log_retention_days: 14
+    supervisory_authority: "CHANGE_ME, e.g. Der Landesbeauftragte für den Datenschutz Niedersachsen"
+    last_updated: "CHANGE_ME"
+    record:
+      transport_encryption: "CHANGE_ME"
+      network: "CHANGE_ME"
+      backups: "CHANGE_ME"
+      server_access: "CHANGE_ME"
+      grafana_access: "CHANGE_ME"
+      email_log_retention: "CHANGE_ME"
 
 ordering:
   half_life_trips: 20

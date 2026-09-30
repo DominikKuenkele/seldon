@@ -76,6 +76,7 @@ fn is_unique_violation(error: &sqlx::Error) -> bool {
 
 #[async_trait]
 impl UserRepository for PgAuthRepository {
+    #[tracing::instrument(skip_all, name = "db.auth.create_user")]
     async fn create_user(
         &self,
         user_id: Uuid,
@@ -96,6 +97,7 @@ impl UserRepository for PgAuthRepository {
         Ok(inserted.rows_affected() == 1)
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.upgrade_guest")]
     async fn upgrade_guest(
         &self,
         user_id: Uuid,
@@ -120,6 +122,7 @@ impl UserRepository for PgAuthRepository {
         }
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.create_direct_account")]
     async fn create_direct_account(
         &self,
         account: &NewDirectAccount,
@@ -188,6 +191,7 @@ impl UserRepository for PgAuthRepository {
         Ok(true)
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.direct_user_id")]
     async fn direct_user_id(&self, email: &str) -> Result<Option<Uuid>, StorageError> {
         Ok(
             sqlx::query_scalar("SELECT id FROM users WHERE kind = 'direct' AND email = $1")
@@ -197,6 +201,7 @@ impl UserRepository for PgAuthRepository {
         )
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.profile")]
     async fn profile(&self, user_id: Uuid) -> Result<Option<UserProfile>, StorageError> {
         let row: Option<(UserKindColumn, Option<String>, bool, bool, Option<String>)> =
             sqlx::query_as(
@@ -217,6 +222,7 @@ impl UserRepository for PgAuthRepository {
         ))
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.set_language")]
     async fn set_language(
         &self,
         user_id: Uuid,
@@ -230,6 +236,7 @@ impl UserRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.set_email")]
     async fn set_email(
         &self,
         user_id: Uuid,
@@ -245,6 +252,7 @@ impl UserRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.change_direct_email")]
     async fn change_direct_email(&self, user_id: Uuid, email: &str) -> Result<bool, StorageError> {
         let result = sqlx::query(
             "UPDATE users SET email = $2, email_verified = TRUE WHERE id = $1 AND kind = 'direct'",
@@ -260,6 +268,7 @@ impl UserRepository for PgAuthRepository {
         }
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.create_guest")]
     async fn create_guest(
         &self,
         user_id: Uuid,
@@ -285,6 +294,7 @@ impl UserRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.abandoned_guests")]
     async fn abandoned_guests(&self) -> Result<Vec<Uuid>, StorageError> {
         Ok(sqlx::query_scalar(
             "SELECT u.id FROM users u WHERE u.kind = 'anonymous' \
@@ -298,6 +308,7 @@ impl UserRepository for PgAuthRepository {
 
 #[async_trait]
 impl CredentialRepository for PgAuthRepository {
+    #[tracing::instrument(skip_all, name = "db.auth.password_login")]
     async fn password_login(&self, email: &str) -> Result<Option<PasswordLogin>, StorageError> {
         let row: Option<(Uuid, String)> = sqlx::query_as(
             "SELECT u.id, p.password_hash FROM users u \
@@ -313,6 +324,7 @@ impl CredentialRepository for PgAuthRepository {
         }))
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.password_hash")]
     async fn password_hash(&self, user_id: Uuid) -> Result<Option<String>, StorageError> {
         Ok(
             sqlx::query_scalar("SELECT password_hash FROM password_credentials WHERE user_id = $1")
@@ -322,6 +334,7 @@ impl CredentialRepository for PgAuthRepository {
         )
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.set_password")]
     async fn set_password(&self, user_id: Uuid, password_hash: &str) -> Result<(), StorageError> {
         sqlx::query(
             "INSERT INTO password_credentials (user_id, password_hash) VALUES ($1, $2) \
@@ -334,6 +347,7 @@ impl CredentialRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.totp")]
     async fn totp(&self, user_id: Uuid) -> Result<Option<TotpSecret>, StorageError> {
         let row: Option<(Option<Vec<u8>>, Option<Vec<u8>>)> = sqlx::query_as(
             "SELECT secret, pending_secret FROM totp_credentials WHERE user_id = $1",
@@ -347,6 +361,7 @@ impl CredentialRepository for PgAuthRepository {
         }))
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.set_totp")]
     async fn set_totp(
         &self,
         user_id: Uuid,
@@ -366,6 +381,7 @@ impl CredentialRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.set_pending_totp")]
     async fn set_pending_totp(&self, user_id: Uuid, secret: &[u8]) -> Result<(), StorageError> {
         sqlx::query(
             "INSERT INTO totp_credentials (user_id, pending_secret) VALUES ($1, $2) \
@@ -378,6 +394,7 @@ impl CredentialRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.remove_credential")]
     async fn remove_credential(
         &self,
         user_id: Uuid,
@@ -448,6 +465,7 @@ impl CredentialRepository for PgAuthRepository {
         Ok(RemovalOutcome::Removed)
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.use_totp_step")]
     async fn use_totp_step(&self, user_id: Uuid, step: u64) -> Result<bool, StorageError> {
         let updated = sqlx::query(
             "UPDATE totp_credentials SET last_used_step = $2 \
@@ -460,6 +478,7 @@ impl CredentialRepository for PgAuthRepository {
         Ok(updated.rows_affected() == 1)
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.replace_recovery_codes")]
     async fn replace_recovery_codes(
         &self,
         user_id: Uuid,
@@ -482,6 +501,7 @@ impl CredentialRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.use_recovery_code")]
     async fn use_recovery_code(
         &self,
         user_id: Uuid,
@@ -499,6 +519,7 @@ impl CredentialRepository for PgAuthRepository {
 
 #[async_trait]
 impl SessionRepository for PgAuthRepository {
+    #[tracing::instrument(skip_all, name = "db.auth.create_session")]
     async fn create_session(
         &self,
         session_id: Uuid,
@@ -518,6 +539,7 @@ impl SessionRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.use_session")]
     async fn use_session(
         &self,
         token_hash: &[u8],
@@ -543,6 +565,7 @@ impl SessionRepository for PgAuthRepository {
         )
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.sessions")]
     async fn sessions(&self, user_id: Uuid) -> Result<Vec<DeviceSession>, StorageError> {
         let rows: Vec<(Uuid, String, i64, i64)> = sqlx::query_as(
             "SELECT id, device_name, \
@@ -566,6 +589,7 @@ impl SessionRepository for PgAuthRepository {
             .collect())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.delete_session")]
     async fn delete_session(&self, user_id: Uuid, session_id: Uuid) -> Result<bool, StorageError> {
         let deleted = sqlx::query("DELETE FROM sessions WHERE id = $1 AND user_id = $2")
             .bind(session_id)
@@ -575,6 +599,7 @@ impl SessionRepository for PgAuthRepository {
         Ok(deleted.rows_affected() == 1)
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.delete_sessions_except")]
     async fn delete_sessions_except(
         &self,
         user_id: Uuid,
@@ -588,6 +613,7 @@ impl SessionRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.delete_idle_sessions")]
     async fn delete_idle_sessions(&self, idle_timeout: Duration) -> Result<(), StorageError> {
         sqlx::query("DELETE FROM sessions WHERE last_used_at <= NOW() - make_interval(secs => $1)")
             .bind(seconds(idle_timeout))
@@ -611,6 +637,7 @@ type PendingRegistrationRow = (
 
 #[async_trait]
 impl ChallengeRepository for PgAuthRepository {
+    #[tracing::instrument(skip_all, name = "db.auth.create_pending_registration")]
     async fn create_pending_registration(
         &self,
         registration: &PendingRegistration,
@@ -633,6 +660,7 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.pending_registration")]
     async fn pending_registration(
         &self,
         id: Uuid,
@@ -671,6 +699,7 @@ impl ChallengeRepository for PgAuthRepository {
         ))
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.confirm_registration_email")]
     async fn confirm_registration_email(
         &self,
         id: Uuid,
@@ -687,6 +716,7 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.set_registration_totp")]
     async fn set_registration_totp(&self, id: Uuid, secret: &[u8]) -> Result<(), StorageError> {
         sqlx::query("UPDATE pending_registrations SET totp_secret = $2 WHERE id = $1")
             .bind(id)
@@ -696,6 +726,7 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.count_registration_attempt")]
     async fn count_registration_attempt(&self, id: Uuid) -> Result<(), StorageError> {
         sqlx::query("UPDATE pending_registrations SET attempts = attempts + 1 WHERE id = $1")
             .bind(id)
@@ -704,6 +735,7 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.create_login_challenge")]
     async fn create_login_challenge(
         &self,
         challenge: &LoginChallenge,
@@ -723,6 +755,7 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.login_challenge")]
     async fn login_challenge(&self, id: Uuid) -> Result<Option<LoginChallenge>, StorageError> {
         let row: Option<(Uuid, Option<Uuid>, String, i32)> = sqlx::query_as(
             "SELECT user_id, guest_user_id, device_name, attempts FROM login_challenges \
@@ -742,6 +775,7 @@ impl ChallengeRepository for PgAuthRepository {
         ))
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.count_login_attempt")]
     async fn count_login_attempt(&self, id: Uuid) -> Result<(), StorageError> {
         sqlx::query("UPDATE login_challenges SET attempts = attempts + 1 WHERE id = $1")
             .bind(id)
@@ -750,6 +784,7 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.delete_login_challenge")]
     async fn delete_login_challenge(&self, id: Uuid) -> Result<(), StorageError> {
         sqlx::query("DELETE FROM login_challenges WHERE id = $1")
             .bind(id)
@@ -758,6 +793,7 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.create_password_reset")]
     async fn create_password_reset(
         &self,
         reset: &PasswordReset,
@@ -776,6 +812,7 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.password_reset")]
     async fn password_reset(&self, id: Uuid) -> Result<Option<PasswordReset>, StorageError> {
         let row: Option<(Option<Uuid>, String, i32)> = sqlx::query_as(
             "SELECT user_id, email_code_hash, attempts FROM password_resets \
@@ -794,6 +831,7 @@ impl ChallengeRepository for PgAuthRepository {
         )
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.count_password_reset_attempt")]
     async fn count_password_reset_attempt(&self, id: Uuid) -> Result<(), StorageError> {
         sqlx::query("UPDATE password_resets SET attempts = attempts + 1 WHERE id = $1")
             .bind(id)
@@ -802,6 +840,7 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.delete_password_reset")]
     async fn delete_password_reset(&self, id: Uuid) -> Result<(), StorageError> {
         sqlx::query("DELETE FROM password_resets WHERE id = $1")
             .bind(id)
@@ -810,6 +849,7 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.create_email_change")]
     async fn create_email_change(
         &self,
         change: &EmailChange,
@@ -829,6 +869,7 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.email_change")]
     async fn email_change(&self, id: Uuid) -> Result<Option<EmailChange>, StorageError> {
         let row: Option<(Uuid, String, String, i32)> = sqlx::query_as(
             "SELECT user_id, email, email_code_hash, attempts FROM email_changes \
@@ -848,6 +889,7 @@ impl ChallengeRepository for PgAuthRepository {
         )
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.count_email_change_attempt")]
     async fn count_email_change_attempt(&self, id: Uuid) -> Result<(), StorageError> {
         sqlx::query("UPDATE email_changes SET attempts = attempts + 1 WHERE id = $1")
             .bind(id)
@@ -856,6 +898,7 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.delete_email_change")]
     async fn delete_email_change(&self, id: Uuid) -> Result<(), StorageError> {
         sqlx::query("DELETE FROM email_changes WHERE id = $1")
             .bind(id)
@@ -864,6 +907,7 @@ impl ChallengeRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.delete_expired")]
     async fn delete_expired(&self) -> Result<(), StorageError> {
         for table in [
             "pending_registrations",
@@ -882,6 +926,7 @@ impl ChallengeRepository for PgAuthRepository {
 
 #[async_trait]
 impl OidcIdentityRepository for PgAuthRepository {
+    #[tracing::instrument(skip_all, name = "db.auth.identity_user")]
     async fn identity_user(
         &self,
         issuer: &str,
@@ -896,6 +941,7 @@ impl OidcIdentityRepository for PgAuthRepository {
         .await?)
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.save_identity")]
     async fn save_identity(&self, identity: &OidcIdentity) -> Result<(), StorageError> {
         let refresh_token = identity
             .refresh_token
@@ -917,6 +963,7 @@ impl OidcIdentityRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.identities_due_for_check")]
     async fn identities_due_for_check(
         &self,
         checked_before: Duration,
@@ -1056,10 +1103,12 @@ type PasskeyRow = (Uuid, String, Json<Passkey>, i64, Option<i64>);
 
 #[async_trait]
 impl PasskeyRepository for PgAuthRepository {
+    #[tracing::instrument(skip_all, name = "db.auth.add_passkey")]
     async fn add_passkey(&self, passkey: &StoredPasskey) -> Result<bool, StorageError> {
         insert_passkey(&self.pool, passkey).await
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.passkeys")]
     async fn passkeys(&self, user_id: Uuid) -> Result<Vec<StoredPasskey>, StorageError> {
         let rows: Vec<PasskeyRow> = sqlx::query_as(
             "SELECT id, name, credential, \
@@ -1085,6 +1134,7 @@ impl PasskeyRepository for PgAuthRepository {
             .collect())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.save_passkey_use")]
     async fn save_passkey_use(&self, id: Uuid, key: &Passkey) -> Result<(), StorageError> {
         sqlx::query("UPDATE passkeys SET credential = $2, last_used_at = NOW() WHERE id = $1")
             .bind(id)
@@ -1094,6 +1144,7 @@ impl PasskeyRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.create_ceremony")]
     async fn create_ceremony(
         &self,
         id: Uuid,
@@ -1112,6 +1163,7 @@ impl PasskeyRepository for PgAuthRepository {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.take_ceremony")]
     async fn take_ceremony(&self, id: Uuid) -> Result<Option<PasskeyCeremony>, StorageError> {
         let state: Option<Json<CeremonyJson>> = sqlx::query_scalar(
             "DELETE FROM passkey_ceremonies WHERE id = $1 AND expires_at > NOW() RETURNING state",

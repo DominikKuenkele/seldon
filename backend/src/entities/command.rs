@@ -39,6 +39,20 @@ pub enum Command {
     },
 }
 
+impl Command {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::CreateBasket { .. } => "create_basket",
+            Self::DeleteBasket { .. } => "delete_basket",
+            Self::CreateShop { .. } => "create_shop",
+            Self::DeleteShop { .. } => "delete_shop",
+            Self::AddBasketItem { .. } => "add_basket_item",
+            Self::RemoveBasketItem { .. } => "remove_basket_item",
+            Self::ConsumeBasketItem { .. } => "consume_basket_item",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommandOutcome {
     Accepted,

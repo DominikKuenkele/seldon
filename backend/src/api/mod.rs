@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod command_sync;
 pub mod debug;
+pub mod error;
 pub mod item;
 pub mod legal;
 pub mod middleware;

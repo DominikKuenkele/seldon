@@ -12,6 +12,8 @@ use axum::{
 };
 use governor::{DefaultKeyedRateLimiter, Quota};
 
+use crate::api::error::ApiError;
+
 pub struct RateLimiter(DefaultKeyedRateLimiter<IpAddr>);
 
 impl RateLimiter {
@@ -29,10 +31,9 @@ pub async fn rate_limit(
     State(limiter): State<Arc<RateLimiter>>,
     request: Request,
     next: Next,
-) -> Result<Response, StatusCode> {
+) -> Result<Response, ApiError> {
     if limiter.0.check_key(&client_ip(&request)).is_err() {
-        tracing::warn!("Rate limit exceeded on {}", request.uri().path());
-        return Err(StatusCode::TOO_MANY_REQUESTS);
+        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "rate_limited"));
     }
     Ok(next.run(request).await)
 }

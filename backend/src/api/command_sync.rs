@@ -10,6 +10,7 @@ use axum::{
 use prost::Message;
 use uuid::Uuid;
 
+use crate::{api::error::ApiError, domain::telemetry::PUSH_COMMANDS};
 use crate::{
     api::{
         middleware::auth::AuthState,
@@ -40,14 +41,15 @@ pub async fn push(
     let request = match PushCommandsRequest::decode(body) {
         Ok(request) => request,
         Err(error) => {
-            tracing::warn!("Invalid protobuf command request: {error}");
-            return StatusCode::BAD_REQUEST.into_response();
+            tracing::debug!("Undecodable push: {error}");
+            return ApiError::new(StatusCode::BAD_REQUEST, "invalid_request").into_response();
         }
     };
     tracing::debug!(?request, "push request");
     if request.commands.len() > MAX_COMMANDS_PER_PUSH {
-        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        return ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "too_many_commands").into_response();
     }
+    PUSH_COMMANDS.record(request.commands.len() as u64, &[]);
 
     let mut results = Vec::with_capacity(request.commands.len());
     for envelope in request.commands {
@@ -57,13 +59,7 @@ pub async fn push(
             Ok((command_id, command)) => {
                 match handler.execute(auth.user_id, command_id, &command).await {
                     Ok(outcome) => outcome,
-                    Err(error) => {
-                        tracing::error!(
-                            "Failed to execute command {}: {error:?}",
-                            envelope.command_id
-                        );
-                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-                    }
+                    Err(error) => return ApiError::internal(error).into_response(),
                 }
             }
             Err(rejection) => rejection,
@@ -86,8 +82,8 @@ pub async fn pull(
     let request = match PullChangesRequest::decode(body) {
         Ok(request) => request,
         Err(error) => {
-            tracing::warn!("Invalid protobuf pull request: {error}");
-            return StatusCode::BAD_REQUEST.into_response();
+            tracing::debug!("Undecodable pull: {error}");
+            return ApiError::new(StatusCode::BAD_REQUEST, "invalid_request").into_response();
         }
     };
     tracing::debug!(?request, "pull request");
@@ -102,10 +98,7 @@ pub async fn pull(
             let body = response.encode_to_vec();
             ([(header::CONTENT_TYPE, "application/x-protobuf")], body).into_response()
         }
-        Err(error) => {
-            tracing::error!("Failed to pull changes: {error:?}");
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
-        }
+        Err(error) => ApiError::internal(error).into_response(),
     }
 }
 
