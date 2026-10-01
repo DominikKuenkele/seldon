@@ -100,6 +100,19 @@ syncing. Basket/shop `version` columns double as "client's
 best-known server version" — every command reads-then-bumps it locally to mirror the
 increment the server will apply if accepted.
 
+## Screen state
+
+`ShoppingLists` (`lib/services/shopping_lists.dart`, a `ChangeNotifier` owned by
+`ShoppingListScreen`) is the single source of baskets, shops, the selection and the
+selected basket's items, reread from the replica after every mutation and sync. The
+selection is derived (the chosen id if it still exists, otherwise the first entry), as is
+loading (no items yet for the current basket and shop), so nothing can point at a deleted
+entry. The screen keeps only UI state, like card animations.
+
+Sheets and dialogs are separate routes: their `builder` runs once, so anything they show
+from the screen must come through a `ListenableBuilder` on its source, never a captured
+value.
+
 ## Sync loop
 
 `SyncService` (`lib/services/sync_service.dart`) runs after every local mutation, when
@@ -274,7 +287,8 @@ views. Purely UI gating — the server enforces access on its own.
 - **`flutter test`** runs the unit tests: l10n, shop ordering, the local command
   repository's version chaining and optimistic state, and the cap on rebasing a command
   that keeps conflicting (against a canned `MockClient` server). They use in-memory
-  SQLite (`test/support/fakes.dart`).
+  SQLite (`test/support/fakes.dart`). `ShoppingLists` is tested against a fake
+  `ApiService` whose reads can be held open, to finish loads out of order.
 - **`task test:e2e`** (root Taskfile, `scripts/test_e2e.sh`) starts a disposable Postgres
   and the real backend on spare ports and runs `test/integration`. Without `BACKEND_URL`
   those tests are skipped.

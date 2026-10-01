@@ -70,6 +70,7 @@
   "shared": "Shared",
   "offlineShowingLastSynced": "Offline — showing the last synced data",
   "selectShopBeforeConsuming": "Create or select a shop before marking items as bought",
+  "selectBasketBeforeAdding": "Create or select a basket before adding items",
   "addItemHint": "Add item...",
   "emptyNoBasket": "No basket yet",
   "emptyNothingToBuy": "Nothing to buy",

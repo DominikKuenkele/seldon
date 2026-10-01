@@ -19,6 +19,7 @@ import '../services/legal_service.dart';
 import '../services/locale_service.dart';
 import '../services/profile_service.dart';
 import '../services/server_config.dart';
+import '../services/shopping_lists.dart';
 import '../services/sync_events_service.dart';
 import '../services/sync_service.dart';
 import '../widgets/account_sheet.dart';
@@ -54,22 +55,16 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   StreamSubscription<SyncRejection>? _rejectionSubscription;
   StreamSubscription<void>? _authenticationFailureSubscription;
 
-  Basket? basket;
-  List<BasketMetadata> baskets = [];
-  String currentBasketId = '';
-  List<ShopMetadata> shops = [];
-  String currentShopId = '';
-  bool isLoading = true;
-  bool isLoadingBaskets = true;
-  bool isLoadingShops = true;
-  String? errorMessage;
+  final ShoppingLists _lists = ShoppingLists();
+  double _headerDragDistance = 0;
   bool isFabExpanded = false;
   List<Item> suggestions = [];
   String _lastSearchQuery = '';
-  Map<String, bool> consumedItems = {};
-  Map<String, bool> slidingItems = {};
-  Map<String, bool> deletingItems = {};
-  List<String> shopOrder = [];
+  // Only the cards' animation state; what's in the list comes from _lists.
+  final Set<String> consumedItems = {};
+  final Set<String> slidingItems = {};
+  final Set<String> deletingItems = {};
+  final Set<String> _swipedAwayItems = {};
 
   late AnimationController _fabAnimationController;
   late Animation<double> _fabAnimation;
@@ -77,8 +72,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   @override
   void initState() {
     super.initState();
-    _loadBaskets();
-    _loadShops();
+    _reload();
     _textController.addListener(_onSearchChanged);
     _focusNode.addListener(_onFocusChanged);
     _initializeAnimation();
@@ -167,22 +161,13 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
   void _setupSyncListener() {
     _dataRefreshSubscription = _syncService.dataRefreshStream.listen((_) {
-      if (mounted) {
-        // Not _loadData directly: it could still carry the id of a basket this sync deleted.
-        _loadBaskets();
-        _loadShops();
-      }
+      if (mounted) _reload();
     });
     _rejectionSubscription = _syncService.rejectionStream.listen((rejection) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.changeNotSaved(
-              context.l10n.rejectionReason(rejection.code),
-            ),
-          ),
-          duration: const Duration(seconds: 4),
+      _showToast(
+        context.l10n.changeNotSaved(
+          context.l10n.rejectionReason(rejection.code),
         ),
       );
     });
@@ -191,6 +176,12 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         .listen((_) {
           if (mounted) _startOver();
         });
+  }
+
+  void _showToast(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 4)),
+    );
   }
 
   void _startOver() {
@@ -211,6 +202,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
   @override
   void dispose() {
+    _lists.dispose();
     _dataRefreshSubscription?.cancel();
     _rejectionSubscription?.cancel();
     _authenticationFailureSubscription?.cancel();
@@ -242,13 +234,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       return;
     }
 
-    if (currentBasketId.isEmpty) {
+    final basket = _lists.currentBasket;
+    if (basket == null) {
       setState(() => suggestions = []);
       return;
     }
 
     try {
-      final results = await _apiService.searchItems(query, currentBasketId);
+      final results = await _apiService.searchItems(query, basket.id);
       if (_lastSearchQuery != query || !mounted) return;
       setState(() {
         suggestions = results.take(AppConstants.maxSearchSuggestions).toList();
@@ -262,119 +255,21 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     }
   }
 
-  Future<void> _loadBaskets() async {
-    setState(() => isLoadingBaskets = true);
-
+  Future<void> _reload() async {
     try {
-      final loadedBaskets = await _apiService.listBaskets();
-      if (!mounted) return;
-      final selectedBasketGone =
-          currentBasketId.isNotEmpty &&
-          !loadedBaskets.any((b) => b.id == currentBasketId);
-      setState(() {
-        baskets = loadedBaskets;
-        isLoadingBaskets = false;
-        if (baskets.isNotEmpty &&
-            (currentBasketId.isEmpty || selectedBasketGone)) {
-          currentBasketId = baskets.first.id;
-          consumedItems.clear();
-        } else if (selectedBasketGone) {
-          currentBasketId = '';
-          basket = null;
-          isLoading = false;
-          consumedItems.clear();
-        }
-      });
-      // Also without any basket, so the initial loading state ends.
-      await _loadData();
-    } on UnauthorizedException {
-      if (mounted) setState(() => isLoadingBaskets = false);
-      await _authService.invalidateSession();
-      if (mounted) _startOver();
+      await _lists.reload();
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        isLoadingBaskets = false;
-        isLoading = false;
-      });
-    }
-  }
-
-  Future<void> _loadShops() async {
-    setState(() => isLoadingShops = true);
-
-    try {
-      final loadedShops = await _apiService.listShops();
-      if (!mounted) return;
-      final selectedShopGone =
-          currentShopId.isNotEmpty &&
-          !loadedShops.any((s) => s.id == currentShopId);
-      setState(() {
-        shops = loadedShops;
-        isLoadingShops = false;
-        if (shops.isNotEmpty && (currentShopId.isEmpty || selectedShopGone)) {
-          currentShopId = shops.first.id;
-        } else if (selectedShopGone) {
-          currentShopId = '';
-        }
-      });
-    } on UnauthorizedException {
-      if (mounted) setState(() => isLoadingShops = false);
-      await _authService.invalidateSession();
-      if (mounted) _startOver();
-    } catch (_) {
-      if (mounted) setState(() => isLoadingShops = false);
-    }
-  }
-
-  Future<void> _loadData() async {
-    final basketId = currentBasketId;
-    if (basketId.isEmpty) {
-      setState(() => isLoading = false);
-      return;
-    }
-
-    setState(() {
-      isLoading = true;
-      errorMessage = null;
-    });
-
-    try {
-      final loadedBasket = await _apiService.getBasket(
-        basketId,
-        shopId: currentShopId.isEmpty ? null : currentShopId,
-      );
-      final loadedShopOrder = currentShopId.isEmpty
-          ? <String>[]
-          : await _apiService.shopItemOrder(currentShopId);
-      // The selection changed while loading, so this result is stale.
-      if (!mounted || basketId != currentBasketId) return;
-      setState(() {
-        basket = loadedBasket;
-        shopOrder = loadedShopOrder;
-        isLoading = false;
-      });
-    } on UnauthorizedException {
-      setState(() => isLoading = false);
-      await _authService.invalidateSession();
-      if (mounted) _startOver();
-    } catch (e) {
-      setState(() {
-        errorMessage = context.l10n.errorLoadFailed;
-        isLoading = false;
-      });
+      if (mounted) _showToast(context.l10n.errorLoadFailed);
     }
   }
 
   Future<void> _refresh() async {
     if (!ConnectivityService().isOnline) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.offlineShowingLastSynced)),
-      );
+      _showToast(context.l10n.offlineShowingLastSynced);
     }
     await _syncService.sync(force: true);
     if (!mounted) return;
-    await Future.wait([_loadBaskets(), _loadShops()]);
+    await _reload();
   }
 
   void _handleItemSelection(String itemName) async {
@@ -393,125 +288,93 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   Future<void> _toggleItemConsumption(String itemId) async {
-    if (consumedItems[itemId] ?? false) return;
+    if (consumedItems.contains(itemId)) return;
 
-    if (currentShopId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.selectShopBeforeConsuming)),
-      );
+    final basket = _lists.currentBasket;
+    final shop = _lists.currentShop;
+    if (basket == null) return;
+    if (shop == null) {
+      _showToast(context.l10n.selectShopBeforeConsuming);
       return;
     }
 
-    final basketId = currentBasketId;
-    final shopId = currentShopId;
-
-    setState(() => consumedItems[itemId] = true);
+    setState(() => consumedItems.add(itemId));
     await Future<void>.delayed(const Duration(milliseconds: 800));
     if (!mounted) return;
 
-    setState(() => slidingItems[itemId] = true);
+    setState(() => slidingItems.add(itemId));
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
 
     try {
-      await _apiService.consumeItem(basketId, itemId, shopId);
-      if (mounted && basket?.id == basketId) {
-        setState(() {
-          consumedItems.remove(itemId);
-          slidingItems.remove(itemId);
-          basket = Basket(
-            id: basket!.id,
-            name: basket!.name,
-            items: basket!.items
-                .where((item) => item.itemId != itemId)
-                .toList(),
-          );
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          consumedItems[itemId] = false;
-          slidingItems[itemId] = false;
-        });
-        await _loadData();
-      }
+      await _lists.consumeItem(basket.id, itemId, shop.id);
+    } catch (_) {
+      if (mounted) _showToast(context.l10n.errorGeneric);
     }
+    if (!mounted) return;
+    setState(() {
+      consumedItems.remove(itemId);
+      slidingItems.remove(itemId);
+    });
   }
 
   Future<void> _deleteItem(String itemId) async {
-    if (deletingItems[itemId] ?? false) return;
+    final basket = _lists.currentBasket;
+    if (basket == null || deletingItems.contains(itemId)) return;
 
-    final basketId = currentBasketId;
-    setState(() => deletingItems[itemId] = true);
+    setState(() => deletingItems.add(itemId));
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
 
     try {
-      await _apiService.removeItemFromBasket(basketId, itemId);
-      if (mounted && basket?.id == basketId) {
-        setState(() {
-          deletingItems.remove(itemId);
-          basket = Basket(
-            id: basket!.id,
-            name: basket!.name,
-            items: basket!.items
-                .where((item) => item.itemId != itemId)
-                .toList(),
-          );
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => deletingItems[itemId] = false);
-        await _loadData();
-      }
+      await _lists.removeItem(basket.id, itemId);
+    } catch (_) {
+      if (mounted) _showToast(context.l10n.errorGeneric);
     }
+    if (mounted) setState(() => deletingItems.remove(itemId));
   }
 
+  /// A dismissed card must leave the tree right away, before the removal is
+  /// written and the list reloaded.
   Future<void> _swipeDeleteItem(String itemId) async {
-    final basketId = currentBasketId;
+    final basket = _lists.currentBasket;
+    if (basket == null) return;
+    setState(() => _swipedAwayItems.add(itemId));
     try {
-      await _apiService.removeItemFromBasket(basketId, itemId);
-      if (mounted && basket?.id == basketId) {
-        setState(() {
-          basket = Basket(
-            id: basket!.id,
-            name: basket!.name,
-            items: basket!.items
-                .where((item) => item.itemId != itemId)
-                .toList(),
-          );
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        await _loadData();
-      }
+      await _lists.removeItem(basket.id, itemId);
+    } catch (_) {
+      if (mounted) _showToast(context.l10n.errorGeneric);
     }
+    if (mounted) setState(() => _swipedAwayItems.remove(itemId));
   }
 
   Future<void> _deleteSearchItem(String itemId) async {
+    setState(() => suggestions.removeWhere((item) => item.id == itemId));
     try {
       await _apiService.deleteItem(itemId);
-      if (mounted) {
-        setState(() {
-          suggestions.removeWhere((item) => item.id == itemId);
-        });
-      }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) _showToast(context.l10n.errorGeneric);
+    }
   }
 
   Future<void> _addItemToBasket(String itemName) async {
-    if (currentBasketId.isEmpty) return;
+    if (_lists.currentBasket == null) {
+      _showToast(context.l10n.selectBasketBeforeAdding);
+      return;
+    }
 
     try {
-      await _apiService.addItemToBasket(currentBasketId, itemName);
-      await _loadData();
-    } catch (_) {}
+      await _lists.addItem(itemName);
+    } catch (_) {
+      if (mounted) _showToast(context.l10n.errorGeneric);
+    }
   }
 
   void _expandFab() {
+    if (_lists.currentBasket == null) {
+      _showToast(context.l10n.selectBasketBeforeAdding);
+      return;
+    }
     setState(() => isFabExpanded = true);
     _fabAnimationController.forward();
     _focusNode.requestFocus();
@@ -536,23 +399,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     }
   }
 
-  void _switchBasket(BasketMetadata basketMeta) {
+  void _switchBasket(BasketMetadata basket) {
     Navigator.of(context).pop();
-    if (basketMeta.id != currentBasketId) {
-      setState(() {
-        currentBasketId = basketMeta.id;
-        consumedItems.clear();
-      });
-      _loadData();
-    }
+    _lists.selectBasket(basket.id);
   }
 
-  void _switchShop(ShopMetadata shopMeta) {
+  void _switchShop(ShopMetadata shop) {
     Navigator.of(context).pop();
-    if (shopMeta.id != currentShopId) {
-      setState(() => currentShopId = shopMeta.id);
-      _loadData();
-    }
+    _lists.selectShop(shop.id);
   }
 
   Future<void> _createBasket() async {
@@ -561,17 +415,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       context.l10n.createBasket,
       context.l10n.basketNameHint,
     );
-    if (name != null && name.isNotEmpty) {
-      try {
-        final newBasketId = await _apiService.createBasket(name);
-        await _loadBaskets();
-        if (!mounted) return;
-        setState(() {
-          currentBasketId = newBasketId;
-          consumedItems.clear();
-        });
-        await _loadData();
-      } catch (_) {}
+    if (name == null || name.isEmpty) return;
+    try {
+      await _lists.createBasket(name);
+    } catch (_) {
+      if (mounted) _showToast(context.l10n.errorGeneric);
     }
   }
 
@@ -581,62 +429,43 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       context.l10n.createShop,
       context.l10n.shopNameHint,
     );
-    if (name != null && name.isNotEmpty) {
-      try {
-        final newShopId = await _apiService.createShop(name);
-        await _loadShops();
-        if (!mounted) return;
-        setState(() => currentShopId = newShopId);
-      } catch (_) {}
+    if (name == null || name.isEmpty) return;
+    try {
+      await _lists.createShop(name);
+    } catch (_) {
+      if (mounted) _showToast(context.l10n.errorGeneric);
     }
   }
 
-  Future<bool> _confirmDeleteBasket(BasketMetadata basket) async {
+  Future<bool> _confirmDeleteBasket(BasketMetadata basket) => _confirmDelete(
+    context.l10n.deleteBasket,
+    basket.name,
+    () => _lists.deleteBasket(basket.id),
+  );
+
+  Future<bool> _confirmDeleteShop(ShopMetadata shop) => _confirmDelete(
+    context.l10n.deleteShop,
+    shop.name,
+    () => _lists.deleteShop(shop.id),
+  );
+
+  Future<bool> _confirmDelete(
+    String title,
+    String name,
+    Future<void> Function() delete,
+  ) async {
     final confirmed = await _showConfirmDialog(
-      context.l10n.deleteBasket,
-      context.l10n.deleteConfirmation(basket.name),
+      title,
+      context.l10n.deleteConfirmation(name),
     );
-
-    if (confirmed == true) {
-      try {
-        await _apiService.deleteBasket(basket.id);
-        await _loadBaskets();
-        if (basket.id == currentBasketId) {
-          setState(() {
-            currentBasketId = baskets.isNotEmpty ? baskets.first.id : '';
-            consumedItems.clear();
-          });
-          await _loadData();
-        }
-        return true;
-      } catch (e) {
-        return false;
-      }
+    if (confirmed != true) return false;
+    try {
+      await delete();
+      return true;
+    } catch (_) {
+      if (mounted) _showToast(context.l10n.errorGeneric);
+      return false;
     }
-    return false;
-  }
-
-  Future<bool> _confirmDeleteShop(ShopMetadata shop) async {
-    final confirmed = await _showConfirmDialog(
-      context.l10n.deleteShop,
-      context.l10n.deleteConfirmation(shop.name),
-    );
-
-    if (confirmed == true) {
-      try {
-        await _apiService.deleteShop(shop.id);
-        await _loadShops();
-        if (shop.id == currentShopId) {
-          setState(
-            () => currentShopId = shops.isNotEmpty ? shops.first.id : '',
-          );
-        }
-        return true;
-      } catch (e) {
-        return false;
-      }
-    }
-    return false;
   }
 
   Future<bool?> _showConfirmDialog(String title, String message) async {
@@ -713,30 +542,13 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   String _getCurrentBasketName() {
-    if (currentBasketId.isEmpty) {
-      return isLoadingBaskets ? context.l10n.loading : context.l10n.noBasket;
-    }
-    if (basket?.id == currentBasketId) return basket!.name;
-    if (isLoadingBaskets) return context.l10n.loading;
-
-    return baskets
-        .firstWhere(
-          (b) => b.id == currentBasketId,
-          orElse: () => BasketMetadata(id: '', name: context.l10n.noBasket),
-        )
-        .name;
+    if (_lists.isLoadingLists) return context.l10n.loading;
+    return _lists.currentBasket?.name ?? context.l10n.noBasket;
   }
 
   String _getCurrentShopName() {
-    if (isLoadingShops) return context.l10n.loading;
-    if (currentShopId.isEmpty) return context.l10n.noShop;
-
-    return shops
-        .firstWhere(
-          (s) => s.id == currentShopId,
-          orElse: () => ShopMetadata(id: '', name: context.l10n.noShop),
-        )
-        .name;
+    if (_lists.isLoadingLists) return context.l10n.loading;
+    return _lists.currentShop?.name ?? context.l10n.noShop;
   }
 
   Future<void> _showBottomSheet(String type) async {
@@ -746,48 +558,53 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       context: context,
       backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
-      builder: (context) {
-        if (type == 'basket') {
-          return SelectionSheet<BasketMetadata>(
-            title: context.l10n.selectBasket,
-            emptyText: context.l10n.emptyNoBaskets,
-            createLabel: context.l10n.createBasket,
-            items: baskets,
-            isLoading: isLoadingBaskets,
-            getLabel: (basket) => basket.name,
-            getId: (basket) => basket.id,
-            selectedId: currentBasketId,
-            icon: Icons.shopping_basket,
-            onSelect: _switchBasket,
-            onDelete: _confirmDeleteBasket,
-            onShare: canShare
-                ? (basket) => _showShareSheet('baskets', basket.id, basket.name)
-                : null,
-            isShared: (basket) => basket.isShared,
-            onCreate: _createBasket,
-          );
-        } else {
-          return SelectionSheet<ShopMetadata>(
-            title: context.l10n.selectShop,
-            emptyText: context.l10n.emptyNoShops,
-            createLabel: context.l10n.createShop,
-            items: shops,
-            isLoading: isLoadingShops,
-            getLabel: (shop) => shop.name,
-            getId: (shop) => shop.id,
-            selectedId: currentShopId,
-            icon: Icons.store,
-            onSelect: _switchShop,
-            onDelete: _confirmDeleteShop,
-            onShare: canShare
-                ? (shop) => _showShareSheet('shops', shop.id, shop.name)
-                : null,
-            isShared: (shop) => shop.isShared,
-            onCreate: _createShop,
-          );
-        }
-      },
+      builder: (context) => ListenableBuilder(
+        listenable: _lists,
+        builder: (context, _) => _buildSelectionSheet(type, canShare),
+      ),
     );
+  }
+
+  Widget _buildSelectionSheet(String type, bool canShare) {
+    if (type == 'basket') {
+      return SelectionSheet<BasketMetadata>(
+        title: context.l10n.selectBasket,
+        emptyText: context.l10n.emptyNoBaskets,
+        createLabel: context.l10n.createBasket,
+        items: _lists.baskets,
+        isLoading: _lists.isLoadingLists,
+        getLabel: (basket) => basket.name,
+        getId: (basket) => basket.id,
+        selectedId: _lists.currentBasket?.id,
+        icon: Icons.shopping_basket,
+        onSelect: _switchBasket,
+        onDelete: _confirmDeleteBasket,
+        onShare: canShare
+            ? (basket) => _showShareSheet('baskets', basket.id, basket.name)
+            : null,
+        isShared: (basket) => basket.isShared,
+        onCreate: _createBasket,
+      );
+    } else {
+      return SelectionSheet<ShopMetadata>(
+        title: context.l10n.selectShop,
+        emptyText: context.l10n.emptyNoShops,
+        createLabel: context.l10n.createShop,
+        items: _lists.shops,
+        isLoading: _lists.isLoadingLists,
+        getLabel: (shop) => shop.name,
+        getId: (shop) => shop.id,
+        selectedId: _lists.currentShop?.id,
+        icon: Icons.store,
+        onSelect: _switchShop,
+        onDelete: _confirmDeleteShop,
+        onShare: canShare
+            ? (shop) => _showShareSheet('shops', shop.id, shop.name)
+            : null,
+        isShared: (shop) => shop.isShared,
+        onCreate: _createShop,
+      );
+    }
   }
 
   void _showShareSheet(String collection, String id, String name) {
@@ -839,12 +656,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       await LocaleService().setLanguage(chosen.language);
     } on AuthException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.languageNotSaved(context.l10n.authError(e.error)),
-          ),
-        ),
+      _showToast(
+        context.l10n.languageNotSaved(context.l10n.authError(e.error)),
       );
     }
   }
@@ -906,15 +719,15 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
       builder: (context) => DebugSheet(
-        shopId: currentShopId,
-        basketId: currentBasketId,
-        shops: shops,
+        shopId: _lists.currentShop?.id ?? '',
+        basketId: _lists.currentBasket?.id ?? '',
+        shops: _lists.shops,
       ),
     );
   }
 
   String _debugCaption(BasketItem item) {
-    final position = shopOrder.indexOf(item.canonicalItemId);
+    final position = _lists.shopOrder.indexOf(item.canonicalItemId);
     final id = item.canonicalItemId.isEmpty
         ? 'unresolved'
         : item.canonicalItemId.substring(0, 8);
@@ -929,7 +742,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && isFabExpanded) _collapseFab();
       },
-      child: _buildScaffold(),
+      child: ListenableBuilder(
+        listenable: _lists,
+        builder: (context, _) => _buildScaffold(),
+      ),
     );
   }
 
@@ -1104,6 +920,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _showSettings,
+      onVerticalDragStart: (_) => _headerDragDistance = 0,
+      onVerticalDragUpdate: (details) =>
+          _headerDragDistance += details.primaryDelta ?? 0,
+      onVerticalDragEnd: (details) {
+        if (_headerDragDistance > 24 || (details.primaryVelocity ?? 0) > 300) {
+          _showSettings();
+        }
+      },
       child: Column(
         children: [
           Container(
@@ -1137,18 +961,23 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   Widget _buildItemsList() {
-    if (isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppStyles.primaryBlack),
+    if (_lists.isLoadingLists) return _loadingIndicator;
+
+    if (_lists.currentBasket == null) {
+      return EmptyState.graphic(
+        graphic: SeldonMark(size: 96, color: Colors.grey[300]),
+        text: context.l10n.emptyNoBasket,
       );
     }
 
-    if (errorMessage != null) {
+    final contents = _lists.contents;
+    if (contents == null) {
+      if (!_lists.contentsFailed) return _loadingIndicator;
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(AppStyles.spacingLarge),
           child: Text(
-            errorMessage!,
+            context.l10n.errorLoadFailed,
             style: TextStyle(color: Colors.red[700]),
             textAlign: TextAlign.center,
           ),
@@ -1156,14 +985,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       );
     }
 
-    if (currentBasketId.isEmpty) {
-      return EmptyState.graphic(
-        graphic: SeldonMark(size: 96, color: Colors.grey[300]),
-        text: context.l10n.emptyNoBasket,
-      );
-    }
-
-    if (basket == null || basket!.items.isEmpty) {
+    final items = contents.items
+        .where((item) => !_swipedAwayItems.contains(item.itemId))
+        .toList();
+    if (items.isEmpty) {
       return EmptyState.graphic(
         graphic: SeldonMark(size: 96, color: Colors.grey[300]),
         text: context.l10n.emptyNothingToBuy,
@@ -1173,14 +998,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 0, top: AppStyles.spacingSmall),
       reverse: true,
-      itemCount: basket!.items.length,
+      itemCount: items.length,
       itemBuilder: (context, index) {
-        final item = basket!.items[index];
+        final item = items[index];
         return ShoppingItemCard(
           item: item,
-          isConsumed: consumedItems[item.itemId] ?? false,
-          isSliding: slidingItems[item.itemId] ?? false,
-          isDeleting: deletingItems[item.itemId] ?? false,
+          isConsumed: consumedItems.contains(item.itemId),
+          isSliding: slidingItems.contains(item.itemId),
+          isDeleting: deletingItems.contains(item.itemId),
           onConsume: () => _toggleItemConsumption(item.itemId),
           onDelete: () => _deleteItem(item.itemId),
           onSwipeDelete: () => _swipeDeleteItem(item.itemId),
@@ -1189,6 +1014,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       },
     );
   }
+
+  static const _loadingIndicator = Center(
+    child: CircularProgressIndicator(color: AppStyles.primaryBlack),
+  );
 
   Widget _buildSettingsSheet(Animation<double> animation, Profile profile) {
     return Container(
@@ -1202,7 +1031,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(height: 16),
+          SizedBox(height: MediaQuery.paddingOf(context).top + 16),
           Text(context.l10n.settings, style: AppStyles.sheetTitleStyle),
           const SizedBox(height: 8),
           const SheetHandle(),

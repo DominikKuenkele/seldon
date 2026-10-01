@@ -1,0 +1,151 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../models/basket.dart';
+import '../models/basket_metadata.dart';
+import '../models/shop_metadata.dart';
+import 'api_service.dart';
+
+/// The single source of the baskets, shops, the selection and the selected
+/// basket's items. Everything the UI shows is derived from it, so the screen
+/// and its sheets can't disagree or point at something deleted.
+class ShoppingLists extends ChangeNotifier {
+  final ApiService _api;
+
+  ShoppingLists({ApiService? api}) : _api = api ?? ApiService();
+
+  List<BasketMetadata> _baskets = [];
+  List<ShopMetadata> _shops = [];
+  bool _listsLoaded = false;
+  String? _chosenBasketId;
+  String? _chosenShopId;
+  Basket? _contents;
+  String? _contentsShopId;
+  List<String> _shopOrder = [];
+  bool _contentsFailed = false;
+  bool _disposed = false;
+  // Only the latest load may apply its result; an older one finishing later
+  // would bring back what a newer one already removed.
+  int _listsLoad = 0;
+  int _contentsLoad = 0;
+
+  List<BasketMetadata> get baskets => _baskets;
+  List<ShopMetadata> get shops => _shops;
+  bool get isLoadingLists => !_listsLoaded;
+
+  BasketMetadata? get currentBasket =>
+      _pick(_baskets, _chosenBasketId, (b) => b.id);
+  ShopMetadata? get currentShop => _pick(_shops, _chosenShopId, (s) => s.id);
+
+  /// The current basket's items in the current shop's order, or null while
+  /// they're loading.
+  Basket? get contents => _contentsAreCurrent ? _contents : null;
+  List<String> get shopOrder => _contentsAreCurrent ? _shopOrder : const [];
+  bool get contentsFailed => _contentsFailed;
+
+  bool get _contentsAreCurrent =>
+      _contents != null &&
+      _contents!.id == currentBasket?.id &&
+      _contentsShopId == currentShop?.id;
+
+  static T? _pick<T>(List<T> all, String? chosenId, String Function(T) id) {
+    for (final entry in all) {
+      if (id(entry) == chosenId) return entry;
+    }
+    return all.firstOrNull;
+  }
+
+  /// Rereads everything from the local replica, e.g. after a sync.
+  Future<void> reload() async {
+    final load = ++_listsLoad;
+    final (baskets, shops) = await (_api.listBaskets(), _api.listShops()).wait;
+    if (load != _listsLoad) return;
+    _baskets = baskets;
+    _shops = shops;
+    _listsLoaded = true;
+    _notify();
+    await _loadContents();
+  }
+
+  void selectBasket(String id) {
+    _chosenBasketId = id;
+    _notify();
+    _loadContents();
+  }
+
+  void selectShop(String id) {
+    _chosenShopId = id;
+    _notify();
+    _loadContents();
+  }
+
+  Future<void> _loadContents() async {
+    final basketId = currentBasket?.id;
+    final shopId = currentShop?.id;
+    if (basketId == null) return;
+    final load = ++_contentsLoad;
+    try {
+      final contents = await _api.getBasket(basketId, shopId: shopId);
+      final order = shopId == null
+          ? <String>[]
+          : await _api.shopItemOrder(shopId);
+      if (load != _contentsLoad) return;
+      _contents = contents ?? Basket(id: basketId, name: '', items: []);
+      _contentsShopId = shopId;
+      _shopOrder = order;
+      _contentsFailed = false;
+    } catch (_) {
+      if (load != _contentsLoad) return;
+      _contentsFailed = true;
+    }
+    _notify();
+  }
+
+  Future<void> addItem(String name) async {
+    await _api.addItemToBasket(currentBasket!.id, name);
+    await _loadContents();
+  }
+
+  Future<void> consumeItem(
+    String basketId,
+    String itemId,
+    String shopId,
+  ) async {
+    await _api.consumeItem(basketId, itemId, shopId);
+    await _loadContents();
+  }
+
+  Future<void> removeItem(String basketId, String itemId) async {
+    await _api.removeItemFromBasket(basketId, itemId);
+    await _loadContents();
+  }
+
+  Future<void> createBasket(String name) async {
+    _chosenBasketId = await _api.createBasket(name);
+    await reload();
+  }
+
+  Future<void> createShop(String name) async {
+    _chosenShopId = await _api.createShop(name);
+    await reload();
+  }
+
+  Future<void> deleteBasket(String id) async {
+    await _api.deleteBasket(id);
+    await reload();
+  }
+
+  Future<void> deleteShop(String id) async {
+    await _api.deleteShop(id);
+    await reload();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
