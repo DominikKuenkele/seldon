@@ -1,7 +1,7 @@
 mod common;
 
 use common::{auth_handler, setup};
-use shopping::domain::auth::AuthError;
+use seldon::domain::auth::AuthError;
 
 #[tokio::test]
 async fn language_follows_the_device_until_set() {
@@ -49,7 +49,7 @@ async fn changing_the_language_notifies_the_users_devices() {
     let _ = auth.set_language(user_id, Some("german")).await;
 
     assert_eq!(
-        notifier.events_of(shopping::domain::notification::UserEvent::ProfileChanged),
+        notifier.events_of(seldon::domain::notification::UserEvent::ProfileChanged),
         vec![user_id],
         "only the successful change notifies"
     );

@@ -13,12 +13,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get languageName => 'English';
 
   @override
-  String get appTitle => 'Shopping List';
-
-  @override
-  String get appHeader => 'Shopping';
-
-  @override
   String get authWelcomeBack => 'Welcome back';
 
   @override

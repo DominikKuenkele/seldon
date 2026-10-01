@@ -11,7 +11,7 @@ use std::{
 };
 
 use common::{basket_version, command_handler, create_basket, setup, share};
-use shopping::{
+use seldon::{
     domain::command::Handler,
     entities::{
         command::{Command, CommandOutcome, RejectionCode},

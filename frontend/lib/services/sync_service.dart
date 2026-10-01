@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
-import '../generated/shopping_sync.pb.dart';
+import '../generated/seldon_sync.pb.dart';
 import 'auth_service.dart';
 import 'connectivity_service.dart';
 import 'database.dart';

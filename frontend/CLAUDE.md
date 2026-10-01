@@ -6,7 +6,12 @@ online-only reads (`GET /items/search`, `DELETE /items/{id}`).
 
 ## Platforms
 
-Android, iOS, and Web all run the exact same code. Platform-conditional logic exists in
+Only Android and web are built and published, so only `android/` and `web/` exist. Another
+platform can be added back with `flutter create --platforms=ios .` (or `macos`, `windows`,
+`linux`); it then needs the app ID `de.dominikkuenkele.seldon`, the name "Seldon" and, for
+passkeys, its own bridge.
+
+Android and web run the exact same code. Platform-conditional logic exists in
 only three spots: passkeys (below, "Accounts"), the server choice (mobile only, see
 "Server"), and `sqflite` (the on-device SQLite package everything above is built on),
 which has no web implementation at all, so
@@ -38,9 +43,10 @@ wipes local data (`AuthService.logout`) and forgets the old operator's legal lin
 - **Release signing** comes from `android/key.properties` (git-ignored; `storeFile`,
   `storePassword`, `keyAlias`, `keyPassword`); without it, release builds use the debug
   key.
-- The app ID is still `com.example.shopping`. Renaming it later also means updating the
-  Kotlin package, the OIDC redirect scheme (`shopping://`, manifest and
-  `oidc_login.dart`), Authentik's redirect URIs and the server's `android_apps`.
+- The app ID `de.dominikkuenkele.seldon` can never change once
+  released: store listings and passkey bindings hang off it. It's also the OIDC redirect
+  scheme (`de.dominikkuenkele.seldon://auth`, manifest and `oidc_login.dart`), which no
+  other app can claim, and Authentik's redirect URI.
 
 ## Web deployment
 
@@ -65,10 +71,10 @@ runtime: that leaked users' IPs and showed a fallback font on an offline first s
 ## Generated protobuf bindings
 
 Unlike the backend (`build.rs` regenerates its Rust bindings from
-`contracts/shopping_sync.proto` on every `cargo build`, so they're never stale and never
+`contracts/seldon_sync.proto` on every `cargo build`, so they're never stale and never
 checked in), Dart has no equivalent automatic build-time codegen step. `lib/generated/`
 is checked into git and only ever refreshed by hand via `task fe:gen-proto` (wraps
-`scripts/generate_contracts.sh`) — run it whenever `shopping_sync.proto` changes. One-time
+`scripts/generate_contracts.sh`) — run it whenever `seldon_sync.proto` changes. One-time
 setup: `protoc` installed, plus `dart pub global activate protoc_plugin`.
 
 ## Write path
@@ -150,14 +156,14 @@ coalescing absorbs the echo of this device's own changes.
   new password. It also offers each OIDC provider,
   "Sign in with a passkey", and a passkey or security key instead of the code.
 - **Passkeys** go through `PasskeyClient` (`lib/services/passkey_client.dart`), which hands
-  the server's WebAuthn options as JSON to the platform: on Android the `shopping/passkeys`
+  the server's WebAuthn options as JSON to the platform: on Android the `seldon/passkeys`
   method channel (`PasskeyChannel.kt`, Credential Manager without Play Services, so
-  Android 14+ with a credential provider), on web `window.ShoppingPasskeys` from
+  Android 14+ with a credential provider), on web `window.SeldonPasskeys` from
   `web/passkeys.js` (loaded in `index.html`). Failures come back as `cancelled`,
-  `unsupported` or `rejected`. iOS has no bridge yet and reports `unsupported`.
+  `unsupported` or `rejected`; any other platform reports `unsupported`.
 - **OIDC:** `signInWithOidc` (`lib/services/oidc_login.dart`) runs the provider's page with
   PKCE via `flutter_web_auth_2`, checks `state`, and hands the code to the backend. Redirects:
-  `shopping://auth` on Android (`CallbackActivity` in the manifest), `<origin>/auth.html` on
+  `de.dominikkuenkele.seldon://auth` on Android (`CallbackActivity` in the manifest), `<origin>/auth.html` on
   web (`web/auth.html` posts the result back).
 - **Switching accounts:** signing in as a different user wipes local data, except when a
   guest merged into the account: then only the replica and cursor are reset

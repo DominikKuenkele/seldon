@@ -8,8 +8,8 @@ use common::{
     RecordingNotifier, add_item, basket_version, command_handler, command_handler_with, consume,
     create_basket, create_shop, email_of, execute, item_handler, setup, share, sharing_handler,
 };
-use shopping::domain::sharing::SharingError;
-use shopping::entities::{
+use seldon::domain::sharing::SharingError;
+use seldon::entities::{
     command::{Command, CommandOutcome, RejectionCode},
     membership::SharedEntity,
     sync::ChangedEntity,
@@ -17,7 +17,7 @@ use shopping::entities::{
 use uuid::Uuid;
 
 async fn latest_basket_state(
-    handler: &shopping::domain::command::Handler,
+    handler: &seldon::domain::command::Handler,
     user_id: Uuid,
     basket_id: Uuid,
 ) -> Option<Option<Vec<String>>> {
@@ -320,7 +320,7 @@ async fn search_uses_the_accessible_spelling_not_the_catalogs() {
 }
 
 async fn latest_member_count(
-    handler: &shopping::domain::command::Handler,
+    handler: &seldon::domain::command::Handler,
     user_id: Uuid,
     entity: SharedEntity,
 ) -> Option<i32> {

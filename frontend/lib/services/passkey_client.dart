@@ -19,7 +19,7 @@ class PasskeyException implements Exception {
 /// Android. Takes the server's `publicKey` options and returns the credential
 /// as JSON for the server to verify.
 class PasskeyClient {
-  static const _channel = MethodChannel('shopping/passkeys');
+  static const _channel = MethodChannel('seldon/passkeys');
 
   Future<Map<String, dynamic>> create(Map<String, dynamic> publicKey) =>
       _call('create', publicKey);

@@ -1,4 +1,4 @@
-# Shopping List App
+# Seldon
 
 Personal/family offline-first shopping list app whose actual goal is to auto-order each
 shop's list in the sequence items are usually bought there, learned from consumption
@@ -29,7 +29,7 @@ history. Monorepo: `backend/` (Rust/Axum/Postgres) and `frontend/` (Flutter).
 ## Architecture at a glance
 
 - **Backend is a command-sourcing sync server**, not REST CRUD: the client pushes typed
-  commands (protobuf, `contracts/shopping_sync.proto`), the server validates and applies
+  commands (protobuf, `contracts/seldon_sync.proto`), the server validates and applies
   them, and appends a full snapshot to an append-only change log that clients pull
   incrementally by cursor. See `backend/CLAUDE.md`.
 - **Frontend is offline-first**: SQLite is the source of truth on-device, mutations go

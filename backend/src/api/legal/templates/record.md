@@ -2,7 +2,7 @@
 # Verzeichnis von Verarbeitungstätigkeiten (Art. 30 DSGVO)
 
 Erzeugt aus der Konfiguration dieser Instanz. Bei Änderungen an Konfiguration oder Software
-neu erzeugen: `shopping --config-file <Datei> --legal-record`. Stand: {{ operator.last_updated }}
+neu erzeugen: `seldon --config-file <Datei> --legal-record`. Stand: {{ operator.last_updated }}
 
 ## Verantwortlicher
 

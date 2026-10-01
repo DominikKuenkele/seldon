@@ -12,14 +12,14 @@ tasks:
       - cargo build --tests
       - |
         set -e
-        CONTAINER=shopping-test-postgres
+        CONTAINER=seldon-test-postgres
         docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
         docker run --rm -d --name "$CONTAINER" \
-          -e POSTGRES_DB=shopping -e POSTGRES_USER=shopping -e POSTGRES_PASSWORD=shopping \
+          -e POSTGRES_DB=seldon -e POSTGRES_USER=seldon -e POSTGRES_PASSWORD=seldon \
           -p 5434:5432 postgres:16-alpine >/dev/null
         trap 'docker stop "$CONTAINER" >/dev/null 2>&1 || true' EXIT
-        until docker exec "$CONTAINER" pg_isready -h 127.0.0.1 -U shopping -d shopping >/dev/null 2>&1; do sleep 0.3; done
-        TEST_DATABASE_URL=postgres://shopping:shopping@localhost:5434/shopping cargo test
+        until docker exec "$CONTAINER" pg_isready -h 127.0.0.1 -U seldon -d seldon >/dev/null 2>&1; do sleep 0.3; done
+        TEST_DATABASE_URL=postgres://seldon:seldon@localhost:5434/seldon cargo test
 
   lint:
     desc: Check formatting, clippy lints and dependencies (advisories, licenses)

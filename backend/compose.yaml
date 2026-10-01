@@ -2,15 +2,15 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: shopping
-      POSTGRES_USER: shopping
-      POSTGRES_PASSWORD: shopping
+      POSTGRES_DB: seldon
+      POSTGRES_USER: seldon
+      POSTGRES_PASSWORD: seldon
     volumes:
       - postgres-data:/var/lib/postgresql/data
     ports:
       - "5433:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U shopping -d shopping"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U seldon -d seldon"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -48,7 +48,7 @@ services:
       AUTHENTIK_POSTGRESQL__PASSWORD: authentik
       AUTHENTIK_SECRET_KEY: dev-secret-key-do-not-use-in-production
       AUTHENTIK_BOOTSTRAP_PASSWORD: akadmin
-      AUTHENTIK_BOOTSTRAP_EMAIL: admin@shopping.local
+      AUTHENTIK_BOOTSTRAP_EMAIL: admin@seldon.local
     ports:
       - "9000:9000"
     depends_on:

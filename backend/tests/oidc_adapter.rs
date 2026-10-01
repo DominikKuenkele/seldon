@@ -12,14 +12,14 @@ use axum::{
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use ed25519_dalek::SigningKey;
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
-use serde_json::{Value, json};
-use shopping::{
+use seldon::{
     config::OidcProviderConfig,
     domain::auth::{OidcError, OidcProvider},
     infrastructure::oidc::HttpOidcProvider,
 };
+use serde_json::{Value, json};
 
-const CLIENT_ID: &str = "shopping-test";
+const CLIENT_ID: &str = "seldon-test";
 
 struct Key {
     id: String,
@@ -167,8 +167,10 @@ fn provider_with(issuer_url: &str, client_id: &str, trust_email: bool) -> HttpOi
 
 async fn redeem(
     provider: &HttpOidcProvider,
-) -> Result<shopping::domain::auth::OidcTokens, OidcError> {
-    provider.redeem("code", "verifier", "shopping://auth").await
+) -> Result<seldon::domain::auth::OidcTokens, OidcError> {
+    provider
+        .redeem("code", "verifier", "de.dominikkuenkele.seldon://auth")
+        .await
 }
 
 #[tokio::test]

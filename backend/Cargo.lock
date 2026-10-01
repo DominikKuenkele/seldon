@@ -2751,6 +2751,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "seldon"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "argon2",
+ "async-trait",
+ "axum",
+ "base32",
+ "base64 0.23.1",
+ "config",
+ "ed25519-dalek 3.0.0",
+ "futures-util",
+ "governor",
+ "jsonwebtoken",
+ "lettre",
+ "minijinja",
+ "opentelemetry",
+ "opentelemetry-appender-tracing",
+ "opentelemetry-otlp",
+ "opentelemetry_sdk",
+ "prost",
+ "prost-build",
+ "pulldown-cmark",
+ "rand 0.9.5",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "sqlx",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "totp-rs",
+ "tower",
+ "tower-http",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "uuid",
+ "webauthn-authenticator-rs",
+ "webauthn-rs",
+ "webauthn-rs-proto",
+]
+
+[[package]]
 name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2900,51 +2945,6 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
-
-[[package]]
-name = "shopping"
-version = "0.1.0"
-dependencies = [
- "aes-gcm",
- "argon2",
- "async-trait",
- "axum",
- "base32",
- "base64 0.23.1",
- "config",
- "ed25519-dalek 3.0.0",
- "futures-util",
- "governor",
- "jsonwebtoken",
- "lettre",
- "minijinja",
- "opentelemetry",
- "opentelemetry-appender-tracing",
- "opentelemetry-otlp",
- "opentelemetry_sdk",
- "prost",
- "prost-build",
- "pulldown-cmark",
- "rand 0.9.5",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "sqlx",
- "tokio",
- "tokio-tungstenite 0.30.0",
- "totp-rs",
- "tower",
- "tower-http",
- "tracing",
- "tracing-opentelemetry",
- "tracing-subscriber",
- "uuid",
- "webauthn-authenticator-rs",
- "webauthn-rs",
- "webauthn-rs-proto",
-]
 
 [[package]]
 name = "signal-hook-registry"

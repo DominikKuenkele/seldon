@@ -3,11 +3,11 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:http/http.dart' as http;
-import 'package:shopping/services/auth_service.dart';
-import 'package:shopping/services/database.dart';
-import 'package:shopping/services/local_command_repository.dart';
-import 'package:shopping/services/replica_repository.dart';
-import 'package:shopping/services/sync_service.dart';
+import 'package:seldon/services/auth_service.dart';
+import 'package:seldon/services/database.dart';
+import 'package:seldon/services/local_command_repository.dart';
+import 'package:seldon/services/replica_repository.dart';
+import 'package:seldon/services/sync_service.dart';
 
 import '../support/fakes.dart';
 import '../support/faulty_client.dart';

@@ -11,7 +11,7 @@ use opentelemetry_sdk::{
 
 use super::tls;
 
-const SERVICE_NAME: &str = "shopping-backend";
+const SERVICE_NAME: &str = "seldon-backend";
 /// Grafana's `$__rate_interval` assumes Prometheus' usual 15 s scrape; the SDK's 60 s
 /// default leaves rate windows without two samples.
 const METRIC_EXPORT_INTERVAL: Duration = Duration::from_secs(15);

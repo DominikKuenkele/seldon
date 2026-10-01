@@ -41,10 +41,10 @@ class DatabaseService {
     if (kIsWeb) {
       // sqflite has no web plugin; use the WASM/IndexedDB-backed factory.
       databaseFactory = databaseFactoryFfiWeb;
-      path = 'shopping_app.db';
+      path = 'seldon.db';
     } else {
       final dbPath = await getDatabasesPath();
-      path = join(dbPath, 'shopping_app.db');
+      path = join(dbPath, 'seldon.db');
     }
 
     return await openDatabase(

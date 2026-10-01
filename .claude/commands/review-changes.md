@@ -28,6 +28,6 @@ Pay particular attention to invariants specific to this codebase:
   local_command_repository.dart` and `sync_service.dart` — optimistic local mutations
   must stay consistent with what the corresponding command will do server-side, and
   rejection handling must not leave the local replica diverged from the server.
-- Anything touching the sync protocol (`contracts/shopping_sync.proto`,
+- Anything touching the sync protocol (`contracts/seldon_sync.proto`,
   `backend/src/domain/command/mod.rs`, the Dart sync services) for backward compatibility
   and version-conflict handling.

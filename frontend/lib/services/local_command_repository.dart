@@ -3,7 +3,7 @@ import 'package:fixnum/fixnum.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
-import '../generated/shopping_sync.pb.dart';
+import '../generated/seldon_sync.pb.dart';
 import 'database.dart';
 
 const _uuid = Uuid();

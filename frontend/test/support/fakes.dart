@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:shopping/services/connectivity_service.dart';
-import 'package:shopping/services/database.dart';
-import 'package:shopping/services/key_value_store.dart';
+import 'package:seldon/services/connectivity_service.dart';
+import 'package:seldon/services/database.dart';
+import 'package:seldon/services/key_value_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class InMemoryKeyValueStore implements KeyValueStore {

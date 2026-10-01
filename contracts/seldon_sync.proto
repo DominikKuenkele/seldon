@@ -1,0 +1,148 @@
+syntax = "proto3";
+
+package seldon.sync.v1;
+
+// Commands are immutable and retry-safe. command_id is unique per user and
+// identifies the same operation across retries and application restarts.
+message CommandEnvelope {
+  string command_id = 1;
+  string device_id = 2;
+  int64 client_timestamp_ms = 3;
+
+  oneof command {
+    CreateBasket create_basket = 10;
+    DeleteBasket delete_basket = 11;
+    CreateShop create_shop = 12;
+    DeleteShop delete_shop = 13;
+    AddBasketItem add_basket_item = 14;
+    RemoveBasketItem remove_basket_item = 15;
+    ConsumeBasketItem consume_basket_item = 16;
+  }
+}
+
+message CreateBasket {
+  string basket_id = 1;
+  string name = 2;
+}
+
+message DeleteBasket {
+  string basket_id = 1;
+  int64 expected_version = 2;
+}
+
+message CreateShop {
+  string shop_id = 1;
+  string name = 2;
+}
+
+message DeleteShop {
+  string shop_id = 1;
+  int64 expected_version = 2;
+}
+
+// basket_item_id is generated before the local transaction. It is independent
+// from the server's canonical catalog item identity.
+message AddBasketItem {
+  string basket_id = 1;
+  string basket_item_id = 2;
+  string item_name = 3;
+  int64 expected_basket_version = 4;
+}
+
+message RemoveBasketItem {
+  string basket_id = 1;
+  string basket_item_id = 2;
+  int64 expected_basket_version = 3;
+}
+
+message ConsumeBasketItem {
+  string basket_id = 1;
+  string basket_item_id = 2;
+  string shop_id = 3;
+  int64 expected_basket_version = 4;
+}
+
+message CommandResult {
+  string command_id = 1;
+  CommandStatus status = 2;
+  string rejection_code = 3;
+  string rejection_message = 4;
+}
+
+message PushCommandsRequest {
+  repeated CommandEnvelope commands = 1;
+}
+
+message PushCommandsResponse {
+  repeated CommandResult results = 1;
+}
+
+enum CommandStatus {
+  COMMAND_STATUS_UNSPECIFIED = 0;
+  COMMAND_STATUS_ACCEPTED = 1;
+  COMMAND_STATUS_REJECTED = 2;
+}
+
+message PullChangesRequest {
+  int64 after_cursor = 1;
+  uint32 limit = 2;
+}
+
+message PullChangesResponse {
+  repeated ChangeEnvelope changes = 1;
+  int64 next_cursor = 2;
+  bool has_more = 3;
+}
+
+message ChangeEnvelope {
+  int64 cursor = 1;
+  string command_id = 2;
+  oneof change {
+    BasketChange basket = 10;
+    ShopChange shop = 11;
+  }
+}
+
+message BasketChange {
+  ChangeOperation operation = 1;
+  BasketSnapshot snapshot = 2;
+  string basket_id = 3;
+  int64 version = 4;
+}
+
+message ShopChange {
+  ChangeOperation operation = 1;
+  ShopSnapshot snapshot = 2;
+  string shop_id = 3;
+  int64 version = 4;
+}
+
+enum ChangeOperation {
+  CHANGE_OPERATION_UNSPECIFIED = 0;
+  CHANGE_OPERATION_UPSERT = 1;
+  CHANGE_OPERATION_DELETE = 2;
+}
+
+message BasketSnapshot {
+  string id = 1;
+  string name = 2;
+  int64 version = 3;
+  repeated BasketItemSnapshot items = 4;
+  // How many users the basket is shared with (1 = only you).
+  int32 member_count = 5;
+}
+
+message BasketItemSnapshot {
+  string id = 1;
+  string canonical_item_id = 2;
+  string name = 3;
+}
+
+message ShopSnapshot {
+  string id = 1;
+  string name = 2;
+  int64 version = 3;
+  repeated string ordered_canonical_item_ids = 4;
+  // How many users the shop is shared with (1 = only you).
+  int32 member_count = 5;
+}

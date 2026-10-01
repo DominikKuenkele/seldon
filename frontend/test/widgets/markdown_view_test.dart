@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shopping/widgets/markdown_view.dart';
+import 'package:seldon/widgets/markdown_view.dart';
 
 void main() {
   testWidgets('renders the legal texts\' Markdown as plain app text', (

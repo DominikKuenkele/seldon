@@ -5,8 +5,8 @@ mod common;
 use std::{net::SocketAddr, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
+use seldon::{di::DIContainer, entities::membership::SharedEntity};
 use serde_json::{Value, json};
-use shopping::{di::DIContainer, entities::membership::SharedEntity};
 use tokio::net::TcpStream;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
 use uuid::Uuid;
@@ -18,7 +18,7 @@ const QUIET: Duration = Duration::from_millis(500);
 async fn serve(di: &DIContainer) -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let router = shopping::webserver::router(di);
+    let router = seldon::webserver::router(di);
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     address
 }

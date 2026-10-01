@@ -1,16 +1,17 @@
 [package]
-name = "shopping"
+name = "seldon"
 version = "0.1.0"
 edition = "2024"
 publish = false
 license = "MIT OR Apache-2.0"
+description = "Sync server of Seldon, an offline-first shopping list that learns the order you buy things in each shop"
 
 [[bin]]
-name = "shopping"
+name = "seldon"
 path = "src/main.rs"
 
 [lib]
-name = "shopping"
+name = "seldon"
 path = "src/lib.rs"
 
 [dependencies]

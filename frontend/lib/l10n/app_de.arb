@@ -1,8 +1,6 @@
 {
   "@@locale": "de",
   "languageName": "Deutsch",
-  "appTitle": "Einkaufsliste",
-  "appHeader": "Einkaufen",
   "authWelcomeBack": "Willkommen zurück",
   "authCreateAccount": "Konto erstellen",
   "authEmail": "E-Mail",

@@ -44,7 +44,7 @@ class MainApp extends StatelessWidget {
 
   Widget _buildApp() {
     return MaterialApp(
-      onGenerateTitle: (context) => context.l10n.appTitle,
+      title: AppConstants.appName,
       locale: LocaleService().locale,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: const [

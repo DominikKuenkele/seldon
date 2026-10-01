@@ -1,7 +1,7 @@
 mod common;
 
 use common::{add_item, command_handler, create_basket, create_shop, execute, setup};
-use shopping::entities::command::{Command, CommandOutcome, RejectionCode};
+use seldon::entities::command::{Command, CommandOutcome, RejectionCode};
 use uuid::Uuid;
 
 fn rejection_code(outcome: &CommandOutcome) -> Option<RejectionCode> {

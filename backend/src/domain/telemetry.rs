@@ -11,39 +11,39 @@ const SECONDS: [f64; 14] = [
 
 // Created on first use, which is after `main` installed the meter provider; tests get
 // no-op instruments.
-static METER: LazyLock<Meter> = LazyLock::new(|| global::meter("shopping"));
+static METER: LazyLock<Meter> = LazyLock::new(|| global::meter("seldon"));
 
 pub static HTTP_REQUEST_DURATION: LazyLock<Histogram<f64>> =
     LazyLock::new(|| duration("http.server.request.duration", "HTTP requests by route"));
 
 pub static COMMAND_DURATION: LazyLock<Histogram<f64>> = LazyLock::new(|| {
     duration(
-        "shopping.command.duration",
+        "seldon.command.duration",
         "Applying one sync command, including the wait for the command lock",
     )
 });
 
 pub static PUSH_COMMANDS: LazyLock<Histogram<u64>> = LazyLock::new(|| {
     METER
-        .u64_histogram("shopping.sync.push.commands")
+        .u64_histogram("seldon.sync.push.commands")
         .with_description("Commands per push")
         .with_boundaries(vec![1.0, 2.0, 5.0, 10.0, 25.0, 50.0, 100.0, 200.0, 500.0])
         .build()
 });
 
 pub static PULL_DURATION: LazyLock<Histogram<f64>> =
-    LazyLock::new(|| duration("shopping.sync.pull.duration", "Pulling one page of changes"));
+    LazyLock::new(|| duration("seldon.sync.pull.duration", "Pulling one page of changes"));
 
 pub static SOLVE_DURATION: LazyLock<Histogram<f64>> = LazyLock::new(|| {
     duration(
-        "shopping.ordering.solve.duration",
+        "seldon.ordering.solve.duration",
         "Learning one shop's order from its history",
     )
 });
 
 pub static SOLVE_ITEMS: LazyLock<Histogram<u64>> = LazyLock::new(|| {
     METER
-        .u64_histogram("shopping.ordering.solve.items")
+        .u64_histogram("seldon.ordering.solve.items")
         .with_description("Items ordered in one solve")
         .with_boundaries(vec![
             5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 500.0, 1000.0, 2500.0, 5000.0,
@@ -52,7 +52,7 @@ pub static SOLVE_ITEMS: LazyLock<Histogram<u64>> = LazyLock::new(|| {
 });
 
 pub static HASH_DURATION: LazyLock<Histogram<f64>> =
-    LazyLock::new(|| duration("shopping.auth.hash.duration", "Password hashing (argon2)"));
+    LazyLock::new(|| duration("seldon.auth.hash.duration", "Password hashing (argon2)"));
 
 fn duration(name: &'static str, description: &'static str) -> Histogram<f64> {
     METER

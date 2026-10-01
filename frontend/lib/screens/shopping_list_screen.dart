@@ -1110,7 +1110,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             child: Column(
               children: [
                 Text(
-                  context.l10n.appHeader,
+                  AppConstants.appName,
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                     letterSpacing: -0.3,
@@ -1224,7 +1224,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
               Navigator.pop(context);
               showAboutDialog(
                 context: context,
-                applicationName: context.l10n.appTitle,
+                applicationName: AppConstants.appName,
                 applicationLegalese: AppConstants.legalese,
                 children: const [SizedBox(height: 16), LegalLinks()],
               );

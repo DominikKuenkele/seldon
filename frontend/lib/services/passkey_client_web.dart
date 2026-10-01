@@ -1,9 +1,9 @@
 import 'dart:js_interop';
 
-@JS('ShoppingPasskeys')
-external _ShoppingPasskeys get _passkeys;
+@JS('SeldonPasskeys')
+external _SeldonPasskeys get _passkeys;
 
-extension type _ShoppingPasskeys(JSObject _) implements JSObject {
+extension type _SeldonPasskeys(JSObject _) implements JSObject {
   external JSPromise<JSString> create(JSString options);
   external JSPromise<JSString> get(JSString options);
 }

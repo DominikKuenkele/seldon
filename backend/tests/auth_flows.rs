@@ -9,7 +9,7 @@ use common::{
     PASSWORD, auth_handler, auth_handler_with, command_handler, create_basket, mailer, new_email,
     password_proof, register, setup, sharing_handler, start_sign_up, totp_code,
 };
-use shopping::{
+use seldon::{
     domain::auth::{
         AuthError, OidcError, OidcLogin, OidcProvider, OidcTokens, PasswordResetCompletion,
         RefreshedTokens,
@@ -365,7 +365,7 @@ async fn a_guest_logging_into_an_existing_account_brings_their_data_along() {
     assert!(
         pulled.changes.iter().any(|change| matches!(
             change.entity,
-            shopping::entities::sync::ChangedEntity::Basket { id, .. } if id == guest_basket
+            seldon::entities::sync::ChangedEntity::Basket { id, .. } if id == guest_basket
         )),
         "the account's other devices learn about the guest's basket"
     );
@@ -390,7 +390,7 @@ async fn guests_cannot_share() {
 
     assert!(matches!(
         shared,
-        Err(shopping::domain::sharing::SharingError::LoginRequired)
+        Err(seldon::domain::sharing::SharingError::LoginRequired)
     ));
 }
 
@@ -487,12 +487,12 @@ fn oidc_login(device_name: &str) -> OidcLogin<'_> {
         provider_id: "fake",
         code: "code",
         code_verifier: "verifier",
-        redirect_uri: "shopping://auth",
+        redirect_uri: "de.dominikkuenkele.seldon://auth",
         device_name,
     }
 }
 
-fn oidc_handler(pool: &PgPool, provider: Arc<FakeProvider>) -> shopping::domain::auth::Handler {
+fn oidc_handler(pool: &PgPool, provider: Arc<FakeProvider>) -> seldon::domain::auth::Handler {
     auth_handler_with(
         pool,
         Arc::new(InProcessChangeNotifier::new()),

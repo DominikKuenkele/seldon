@@ -8,12 +8,12 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use prost::Message;
-use serde_json::{Value, json};
-use shopping::api::protocol::sync::{
+use seldon::api::protocol::sync::{
     AddBasketItem, CommandEnvelope, CommandStatus, CreateBasket, PullChangesRequest,
     PullChangesResponse, PushCommandsRequest, PushCommandsResponse, change_envelope,
     command_envelope,
 };
+use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -176,7 +176,7 @@ async fn debug_views_are_hidden_from_regular_users_and_other_peoples_shops() {
     let push = PushCommandsRequest {
         commands: vec![envelope(
             &Uuid::new_v4().to_string(),
-            command_envelope::Command::CreateShop(shopping::api::protocol::sync::CreateShop {
+            command_envelope::Command::CreateShop(seldon::api::protocol::sync::CreateShop {
                 shop_id: shop.clone(),
                 name: "Corner".to_string(),
             }),
@@ -341,7 +341,7 @@ async fn sign_in_attempts_are_rate_limited() {
     let mut config = common::test_config();
     config.auth.requests_per_minute = 3;
     let di = common::di_with(pool, config, common::mailer());
-    let app = shopping::webserver::router(&di);
+    let app = seldon::webserver::router(&di);
     let attempt = || {
         json_request(
             "POST",
@@ -410,7 +410,7 @@ async fn legal_pages_of_the_operator_are_public() {
         "de".to_string(),
         "https://example.test/impressum".to_string(),
     );
-    let app = shopping::webserver::router(&common::di_with(pool, config, common::mailer()));
+    let app = seldon::webserver::router(&common::di_with(pool, config, common::mailer()));
 
     let (status, body) = send(&app, get("/legal", None)).await;
 
@@ -547,8 +547,8 @@ async fn every_response_carries_a_reference_and_errors_only_a_code() {
     assert!(ok.headers().contains_key("x-trace-id"));
 }
 
-fn operator(name: &str) -> shopping::config::LegalOperator {
-    shopping::config::LegalOperator {
+fn operator(name: &str) -> seldon::config::LegalOperator {
+    seldon::config::LegalOperator {
         name: name.to_string(),
         address: vec![
             "Musterstraße 1".to_string(),
@@ -564,15 +564,15 @@ fn operator(name: &str) -> shopping::config::LegalOperator {
         log_retention_days: 14,
         supervisory_authority: "the authority".to_string(),
         last_updated: "2026-10-01".to_string(),
-        record: shopping::config::LegalRecordDetails::default(),
+        record: seldon::config::LegalRecordDetails::default(),
     }
 }
 
-async fn app_with_operator(operator: shopping::config::LegalOperator) -> Router {
+async fn app_with_operator(operator: seldon::config::LegalOperator) -> Router {
     let (pool, _) = common::setup().await;
     let mut config = common::test_config();
     config.legal.operator = Some(operator);
-    shopping::webserver::router(&common::di_with(pool, config, common::mailer()))
+    seldon::webserver::router(&common::di_with(pool, config, common::mailer()))
 }
 
 #[tokio::test]
@@ -652,7 +652,7 @@ async fn an_operator_copied_from_the_example_is_refused() {
     let mut config = common::test_config();
     config.legal.operator = Some(operator("CHANGE_ME"));
 
-    let started = shopping::di::DIContainer::with_parts(config, pool, common::mailer(), Vec::new());
+    let started = seldon::di::DIContainer::with_parts(config, pool, common::mailer(), Vec::new());
 
     assert!(started.is_err());
 }

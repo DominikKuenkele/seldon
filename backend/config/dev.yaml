@@ -1,11 +1,11 @@
-# Development configuration for shopping backend
+# Development configuration for the Seldon backend
 application:
   port: 3000
   web_origins:
     - "http://localhost:8080"
 
 postgres:
-  database_url: "postgres://shopping:shopping@localhost:5433/shopping"
+  database_url: "postgres://seldon:seldon@localhost:5433/seldon"
   max_connections: 10
 
 tracing:
@@ -38,18 +38,18 @@ auth:
   requests_per_minute: 120
   passkeys:
     rp_id: "localhost"
-    rp_name: "Shopping (dev)"
+    rp_name: "Seldon (dev)"
     origins:
       - "http://localhost:8080"
   oidc_providers:
     - id: authentik
       display_name: Authentik
-      issuer: "http://localhost:9000/application/o/shopping/"
-      client_id: "shopping-local-dev"
+      issuer: "http://localhost:9000/application/o/seldon/"
+      client_id: "seldon-local-dev"
       trust_email: true
 
 smtp:
   host: localhost
   port: 1025
   security: none
-  from: "Shopping <shopping@localhost>"
+  from: "Seldon <seldon@localhost>"

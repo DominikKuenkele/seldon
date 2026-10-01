@@ -104,18 +104,6 @@ abstract class AppLocalizations {
   /// **'English'**
   String get languageName;
 
-  /// No description provided for @appTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Shopping List'**
-  String get appTitle;
-
-  /// No description provided for @appHeader.
-  ///
-  /// In en, this message translates to:
-  /// **'Shopping'**
-  String get appHeader;
-
   /// No description provided for @authWelcomeBack.
   ///
   /// In en, this message translates to:

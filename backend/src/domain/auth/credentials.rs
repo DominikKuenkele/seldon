@@ -11,7 +11,7 @@ use opentelemetry::KeyValue;
 use super::AuthError;
 use crate::domain::telemetry::HASH_DURATION;
 
-const TOTP_ISSUER: &str = "Shopping";
+const TOTP_ISSUER: &str = "Seldon";
 const RECOVERY_CODE_COUNT: usize = 10;
 const RECOVERY_CODE_ALPHABET: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
 

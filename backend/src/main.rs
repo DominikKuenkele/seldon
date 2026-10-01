@@ -1,5 +1,5 @@
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
-use shopping::{
+use seldon::{
     api::legal::documents::LegalDocuments, config::Config, di::DIContainer,
     infrastructure::telemetry::Telemetry, webserver,
 };
@@ -47,15 +47,15 @@ fn arguments() -> Result<(String, bool), &'static str> {
         (Some("--config-file" | "-c"), Some(path), Some("--legal-record"), None) => {
             Ok((path, true))
         }
-        _ => Err("usage: shopping --config-file <path> [--legal-record]"),
+        _ => Err("usage: seldon --config-file <path> [--legal-record]"),
     }
 }
 
 fn init_tracing(
-    log_config: &shopping::config::Tracing,
+    log_config: &seldon::config::Tracing,
     telemetry: Option<&Telemetry>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let env_filter = format!("shopping={}", log_config.level);
+    let env_filter = format!("seldon={}", log_config.level);
     let env_filter = tracing_subscriber::EnvFilter::try_new(env_filter)?;
     let registry = tracing_subscriber::registry()
         .with(env_filter)
@@ -76,7 +76,7 @@ fn init_tracing(
                 .with(
                     fmt_layer
                         .with_ansi(false)
-                        .event_format(shopping::libs::log_format::YamlEventFormat),
+                        .event_format(seldon::libs::log_format::YamlEventFormat),
                 )
                 .init();
         }

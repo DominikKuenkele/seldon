@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shopping/models/basket.dart';
-import 'package:shopping/services/replica_repository.dart';
+import 'package:seldon/models/basket.dart';
+import 'package:seldon/services/replica_repository.dart';
 
 BasketItem _item(String itemId, String canonicalItemId, {String? name}) {
   return BasketItem(

@@ -2,7 +2,7 @@
 
 Command-sourcing sync backend. No conventional REST CRUD for baskets/shops/items —
 mutations are typed commands over `POST /sync`, reads are an incremental change-log pull
-over `POST /sync/changes`. Wire format is protobuf (`contracts/shopping_sync.proto`),
+over `POST /sync/changes`. Wire format is protobuf (`contracts/seldon_sync.proto`),
 generated into `src/api/protocol.rs` at build time (`build.rs`). The only plain
 JSON/REST endpoints are auth (`/auth/*`), item search (`/items/*`) and debug views
 (`/debug/*`).
@@ -223,13 +223,13 @@ Code: `domain/auth/` (flows), `domain/account.rs` (guest merge and cleanup),
   `GET /legal` (public) lists them as paths for the app; `legal.imprint_urls` /
   `legal.privacy_urls` override them with the operator's own pages. Without an operator
   there are no pages. Startup fails while the operator still has `CHANGE_ME` or lacks a
-  phone number or contact form (§ 5 DDG). `shopping --config-file <file> --legal-record`
+  phone number or contact form (§ 5 DDG). `seldon --config-file <file> --legal-record`
   prints the Art. 30 record (Markdown) from the same facts. Update the templates whenever
   stored data, retention or processors change.
 - **Local dev:** `task deps:up` starts Mailpit (SMTP :1025, inbox at
   http://localhost:8025) and a dev Authentik on :9000 (admin
-  `akadmin`/`akadmin`), provisioned by `authentik/blueprints/shopping.yaml` with the public
-  client `shopping-local-dev`.
+  `akadmin`/`akadmin`), provisioned by `authentik/blueprints/seldon.yaml` with the public
+  client `seldon-local-dev`.
 
 ## Sync notifications
 
@@ -455,7 +455,7 @@ not internal call sequences.
 
 `backend/Dockerfile` builds with the **repository root** as context
 (`docker build -f backend/Dockerfile .`, as in `.gitlab-ci.yml`), because `build.rs` compiles
-`../contracts/shopping_sync.proto`. The root `.dockerignore` whitelists only what the
+`../contracts/seldon_sync.proto`. The root `.dockerignore` whitelists only what the
 build needs.
 
 ## Logging
@@ -477,7 +477,7 @@ bytes aren't human-readable.
 Traces, logs and metrics go over OTLP/HTTP to `tracing.otlp_endpoint`; unset (tests,
 self-hosters without a stack) exports nothing. Stdout logging stays as configured.
 - **Wiring:** `infrastructure/telemetry.rs` builds the providers (resource
-  `service.name=shopping-backend`, `deployment.environment.name` from `tracing.environment`,
+  `service.name=seldon-backend`, `deployment.environment.name` from `tracing.environment`,
   sampling by `tracing.trace_sample_ratio`); `main.rs` adds the span layer
   (`tracing-opentelemetry`) and the log bridge to the subscriber, and flushes them on
   SIGINT/SIGTERM. Log records carry the trace id of the span they happen in.
@@ -491,17 +491,17 @@ self-hosters without a stack) exports nothing. Stdout logging stays as configure
   long-lived WebSocket. Always `#[tracing::instrument(skip_all)]`: arguments hold emails,
   codes and passwords, so fields are added explicitly and only ids or counts.
 - **Metrics** (`domain/telemetry.rs`, instruments on the global meter, no-ops without a
-  provider): `http.server.request.duration`, `shopping.command.duration`,
-  `shopping.sync.pull.duration`, `shopping.sync.push.commands`,
-  `shopping.ordering.solve.duration`, `shopping.ordering.solve.items`,
-  `shopping.auth.hash.duration`, exported every 15 s (Grafana's `$__rate_interval` assumes
+  provider): `http.server.request.duration`, `seldon.command.duration`,
+  `seldon.sync.pull.duration`, `seldon.sync.push.commands`,
+  `seldon.ordering.solve.duration`, `seldon.ordering.solve.items`,
+  `seldon.auth.hash.duration`, exported every 15 s (Grafana's `$__rate_interval` assumes
   that; the SDK's 60 s default leaves the dashboards empty). Attributes stay low-cardinality: route templates, command
   names, outcomes, never ids. In Prometheus they appear as e.g.
-  `shopping_ordering_solve_duration_seconds_bucket{job="shopping-backend"}`.
+  `seldon_ordering_solve_duration_seconds_bucket{job="seldon-backend"}`.
 - **Local stack** (`task deps:up`, `backend/observability/`, the same components as
   citadel's): Alloy receives OTLP on `localhost:4320` and forwards traces to Tempo, logs to
   Loki's OTLP endpoint (trace ids as structured metadata) and metrics to Prometheus by remote
-  write. Grafana on http://localhost:3001 with the "Shopping backend" and "Shopping ordering"
+  write. Grafana on http://localhost:3001 with the "Seldon backend" and "Seldon ordering"
   dashboards (`observability/grafana/dashboards/`), traces linked to their logs and back.
   Retention 14 days. Production uses a separate shared stack; only the endpoint changes.
 

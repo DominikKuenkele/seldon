@@ -9,7 +9,7 @@ import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import '../models/auth.dart';
 import 'auth_service.dart';
 
-const _callbackScheme = 'shopping';
+const _callbackScheme = 'de.dominikkuenkele.seldon';
 
 /// The app runs the provider's login page itself (public client with PKCE) and
 /// only hands the resulting code to the backend, which redeems it.

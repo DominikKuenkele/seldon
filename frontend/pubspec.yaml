@@ -1,5 +1,5 @@
-name: shopping
-description: "A new Flutter project."
+name: seldon
+description: "An offline-first shopping list that learns the order you buy things in each shop."
 publish_to: 'none'
 version: 0.1.0+1
 

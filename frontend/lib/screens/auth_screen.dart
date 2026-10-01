@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../constants/app_constants.dart';
 import '../l10n/l10n.dart';
 import '../models/auth.dart';
 import '../services/auth_service.dart';
@@ -348,7 +349,7 @@ class _AuthScreenState extends State<AuthScreen> {
     final l10n = context.l10n;
     return [
       Text(
-        l10n.appHeader,
+        AppConstants.appName,
         style: TextStyle(
           fontSize: 48,
           fontWeight: FontWeight.w600,

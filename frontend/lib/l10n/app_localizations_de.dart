@@ -13,12 +13,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get languageName => 'Deutsch';
 
   @override
-  String get appTitle => 'Einkaufsliste';
-
-  @override
-  String get appHeader => 'Einkaufen';
-
-  @override
   String get authWelcomeBack => 'Willkommen zurück';
 
   @override

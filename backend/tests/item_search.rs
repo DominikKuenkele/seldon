@@ -4,7 +4,7 @@ use common::{
     add_item, command_handler, consume, create_basket, create_shop, item_handler, item_id_for,
     setup,
 };
-use shopping::domain::item;
+use seldon::domain::item;
 use uuid::Uuid;
 
 #[tokio::test]

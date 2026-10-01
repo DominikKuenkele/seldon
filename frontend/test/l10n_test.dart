@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shopping/l10n/l10n.dart';
-import 'package:shopping/widgets/empty_state.dart';
+import 'package:seldon/l10n/l10n.dart';
+import 'package:seldon/widgets/empty_state.dart';
 
 Widget localizedApp(Locale locale) => MaterialApp(
   locale: locale,

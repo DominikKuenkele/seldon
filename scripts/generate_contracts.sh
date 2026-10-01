@@ -15,4 +15,4 @@ protoc \
   -I "$repo_root/contracts" \
   --plugin="protoc-gen-dart=$dart_plugin" \
   --dart_out="$repo_root/frontend/lib/generated" \
-  "$repo_root/contracts/shopping_sync.proto"
+  "$repo_root/contracts/seldon_sync.proto"

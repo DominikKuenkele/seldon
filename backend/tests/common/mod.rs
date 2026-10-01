@@ -4,27 +4,27 @@
 
 use std::sync::{Arc, Mutex};
 
-use shopping::domain::auth::{AuthenticatorSetup, MailError, Mailer, OidcProvider, Proof};
-use shopping::domain::notification::{ChangeNotifier, ChangeSubscription, UserEvent};
-use shopping::domain::{account, auth, command, debug, item, sharing};
-use shopping::entities::command::{Command, CommandOutcome};
-use shopping::entities::membership::SharedEntity;
-use shopping::entities::user::SessionUser;
-use shopping::infrastructure::notification::InProcessChangeNotifier;
-use shopping::infrastructure::postgres::{
+use seldon::domain::auth::{AuthenticatorSetup, MailError, Mailer, OidcProvider, Proof};
+use seldon::domain::notification::{ChangeNotifier, ChangeSubscription, UserEvent};
+use seldon::domain::{account, auth, command, debug, item, sharing};
+use seldon::entities::command::{Command, CommandOutcome};
+use seldon::entities::membership::SharedEntity;
+use seldon::entities::user::SessionUser;
+use seldon::infrastructure::notification::InProcessChangeNotifier;
+use seldon::infrastructure::postgres::{
     PgAuthRepository, PgCommandRepository, PgItemRepository, PgOrderingInsightsRepository,
 };
-use shopping::libs::text::canonical_name;
+use seldon::libs::text::canonical_name;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-const DEFAULT_TEST_DATABASE_URL: &str = "postgres://shopping:shopping@localhost:5433/shopping";
+const DEFAULT_TEST_DATABASE_URL: &str = "postgres://seldon:seldon@localhost:5433/seldon";
 
 pub async fn setup() -> (PgPool, Uuid) {
     let database_url = std::env::var("TEST_DATABASE_URL")
         .unwrap_or_else(|_| DEFAULT_TEST_DATABASE_URL.to_string());
 
-    let pool = shopping::infrastructure::postgres::connect(&shopping::config::Postgres {
+    let pool = seldon::infrastructure::postgres::connect(&seldon::config::Postgres {
         database_url,
         max_connections: 5,
     })
@@ -508,18 +508,18 @@ pub async fn shop_order(pool: &PgPool, shop_id: Uuid) -> Vec<(Uuid, i32)> {
         .collect()
 }
 
-pub fn test_config() -> shopping::config::Config {
+pub fn test_config() -> seldon::config::Config {
     use base64::Engine;
-    shopping::config::Config {
-        application: shopping::config::Application {
+    seldon::config::Config {
+        application: seldon::config::Application {
             port: 0,
             web_origins: vec!["http://localhost:8080".to_string()],
         },
-        postgres: shopping::config::Postgres {
+        postgres: seldon::config::Postgres {
             database_url: String::new(),
             max_connections: 5,
         },
-        tracing: shopping::config::Tracing {
+        tracing: seldon::config::Tracing {
             level: "info".to_string(),
             format: "compact".to_string(),
             target: false,
@@ -527,45 +527,45 @@ pub fn test_config() -> shopping::config::Config {
             environment: None,
             trace_sample_ratio: 1.0,
         },
-        legal: shopping::config::Legal::default(),
-        ordering: shopping::config::Ordering {
+        legal: seldon::config::Legal::default(),
+        ordering: seldon::config::Ordering {
             half_life_trips: None,
         },
-        auth: shopping::config::Auth {
+        auth: seldon::config::Auth {
             refresh_token_key: base64::engine::general_purpose::STANDARD
                 .encode(TEST_REFRESH_TOKEN_KEY),
             requests_per_minute: 1000,
             oidc_providers: Vec::new(),
-            passkeys: shopping::config::Passkeys {
+            passkeys: seldon::config::Passkeys {
                 rp_id: "localhost".to_string(),
-                rp_name: "Shopping (test)".to_string(),
+                rp_name: "Seldon (test)".to_string(),
                 origins: vec![WEB_ORIGIN.to_string()],
                 android_apps: Vec::new(),
             },
         },
-        smtp: shopping::config::Smtp {
+        smtp: seldon::config::Smtp {
             host: "localhost".to_string(),
             port: 1,
-            security: shopping::config::SmtpSecurity::None,
+            security: seldon::config::SmtpSecurity::None,
             username: None,
             password: None,
-            from: "Shopping <shopping@example.test>".to_string(),
+            from: "Seldon <seldon@example.test>".to_string(),
         },
     }
 }
 
-pub fn di(pool: PgPool) -> shopping::di::DIContainer {
+pub fn di(pool: PgPool) -> seldon::di::DIContainer {
     di_with(pool, test_config(), mailer())
 }
 
 pub fn di_with(
     pool: PgPool,
-    config: shopping::config::Config,
+    config: seldon::config::Config,
     mailer: Arc<dyn Mailer>,
-) -> shopping::di::DIContainer {
-    shopping::di::DIContainer::with_parts(config, pool, mailer, Vec::new()).unwrap()
+) -> seldon::di::DIContainer {
+    seldon::di::DIContainer::with_parts(config, pool, mailer, Vec::new()).unwrap()
 }
 
 pub fn router(pool: PgPool) -> axum::Router {
-    shopping::webserver::router(&di(pool))
+    seldon::webserver::router(&di(pool))
 }

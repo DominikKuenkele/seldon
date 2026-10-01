@@ -6,7 +6,7 @@ use common::{
     PASSWORD, RegisteredUser, WEB_ORIGIN, auth_handler, mailer, new_email, password_proof,
     register, setup,
 };
-use shopping::{
+use seldon::{
     domain::auth::{AuthError, Handler, PasswordResetCompletion, Proof, Registered, Session},
     entities::user::SessionUser,
 };

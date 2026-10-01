@@ -1,8 +1,6 @@
 {
   "@@locale": "en",
   "languageName": "English",
-  "appTitle": "Shopping List",
-  "appHeader": "Shopping",
   "authWelcomeBack": "Welcome back",
   "authCreateAccount": "Create account",
   "authEmail": "Email",

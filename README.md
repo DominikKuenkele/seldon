@@ -1,10 +1,10 @@
-# Shopping
+# Seldon
 
 An offline-first shopping list for families that learns the order in which you buy
 things in each shop and sorts the list accordingly.
 
 - `backend/`: Rust (Axum, Postgres), a command-sourcing sync server
-- `frontend/`: Flutter app (Android, iOS, web)
+- `frontend/`: Flutter app (Android and web)
 - `contracts/`: the protobuf sync protocol shared by both
 
 ## Running it
@@ -29,7 +29,7 @@ builds the web app without loading anything from Google's CDNs.
 Running a public instance in Germany (or the EU) needs an Impressum and a privacy policy.
 Fill in `legal.operator` in your config and the backend serves both, generated from your
 details and from what the software actually stores (`/legal/imprint`, `/legal/privacy`, in
-German and English); the app links to them. `shopping --config-file <file> --legal-record`
+German and English); the app links to them. `seldon --config-file <file> --legal-record`
 prints your record of processing activities (Art. 30 GDPR). Have the texts checked for your
 setup; if you have your own pages, link them via `legal.imprint_urls` and
 `legal.privacy_urls` instead.

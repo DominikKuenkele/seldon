@@ -1,4 +1,6 @@
 class AppConstants {
+  static const String appName = 'Seldon';
+
   static const String legalese =
       '© 2026 Dominik Künkele\nLicensed under MIT OR Apache-2.0';
 

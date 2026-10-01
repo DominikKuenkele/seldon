@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shopping/services/legal_service.dart';
+import 'package:seldon/services/legal_service.dart';
 
 void main() {
   const urls = {

@@ -8,8 +8,8 @@ use common::{
     add_item, command_handler, consume, consume_at, create_basket, create_shop, item_id_for,
     precedences, setup, share, shop_order,
 };
-use shopping::entities::membership::SharedEntity;
-use shopping::entities::sync::ChangedEntity;
+use seldon::entities::membership::SharedEntity;
+use seldon::entities::sync::ChangedEntity;
 use uuid::Uuid;
 
 #[tokio::test]

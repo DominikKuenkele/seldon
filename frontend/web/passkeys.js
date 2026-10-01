@@ -33,7 +33,7 @@
     return JSON.stringify({ error: code });
   }
 
-  window.ShoppingPasskeys = {
+  window.SeldonPasskeys = {
     async create(optionsJson) {
       try {
         const publicKey = JSON.parse(optionsJson);

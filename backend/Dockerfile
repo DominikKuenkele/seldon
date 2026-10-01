@@ -17,10 +17,10 @@ RUN cargo build --release
 FROM debian:latest
 
 WORKDIR /app
-COPY --from=builder /app/backend/target/release/shopping /app/shopping
+COPY --from=builder /app/backend/target/release/seldon /app/seldon
 
 ENV RUST_LOG=info
 
 EXPOSE 3000
 
-CMD ["./shopping", "--config-file", "/etc/shopping/config.yaml"]
+CMD ["./seldon", "--config-file", "/etc/seldon/config.yaml"]

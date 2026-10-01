@@ -51,7 +51,7 @@ tasks:
 
   gen-proto:
     desc: >
-      Regenerate lib/generated/ from contracts/shopping_sync.proto (wraps
+      Regenerate lib/generated/ from contracts/seldon_sync.proto (wraps
       scripts/generate_contracts.sh). Unlike the backend (build.rs
       regenerates its Rust bindings on every build), the Dart bindings are
       checked in and only ever refreshed by hand — run this whenever the

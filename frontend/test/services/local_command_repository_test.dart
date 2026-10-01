@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shopping/generated/shopping_sync.pb.dart';
-import 'package:shopping/services/database.dart';
-import 'package:shopping/services/local_command_repository.dart';
-import 'package:shopping/services/replica_repository.dart';
+import 'package:seldon/generated/seldon_sync.pb.dart';
+import 'package:seldon/services/database.dart';
+import 'package:seldon/services/local_command_repository.dart';
+import 'package:seldon/services/replica_repository.dart';
 
 import '../support/fakes.dart';
 

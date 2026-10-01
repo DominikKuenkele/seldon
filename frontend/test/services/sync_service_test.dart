@@ -3,10 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:protobuf/protobuf.dart';
-import 'package:shopping/generated/shopping_sync.pb.dart';
-import 'package:shopping/services/auth_service.dart';
-import 'package:shopping/services/local_command_repository.dart';
-import 'package:shopping/services/sync_service.dart';
+import 'package:seldon/generated/seldon_sync.pb.dart';
+import 'package:seldon/services/auth_service.dart';
+import 'package:seldon/services/local_command_repository.dart';
+import 'package:seldon/services/sync_service.dart';
 
 import '../support/fakes.dart';
 

@@ -4,7 +4,7 @@ application:
     - "https://CHANGE_ME"
 
 postgres:
-  database_url: "postgres://shopping:shopping@postgres:5432/shopping"
+  database_url: "postgres://seldon:seldon@postgres:5432/seldon"
   max_connections: 20
 
 tracing:
@@ -17,7 +17,7 @@ tracing:
   trace_sample_ratio: 1.0
 
 # The backend serves the Impressum and privacy policy from these facts (/legal/imprint,
-# /legal/privacy); `shopping --config-file <file> --legal-record` prints the Art. 30 record.
+# /legal/privacy); `seldon --config-file <file> --legal-record` prints the Art. 30 record.
 # It refuses to start while anything here is still CHANGE_ME. Operators with their own pages
 # can set imprint_urls / privacy_urls (by language) instead.
 legal:
@@ -56,7 +56,7 @@ auth:
   requests_per_minute: 30
   passkeys:
     rp_id: "CHANGE_ME"
-    rp_name: "Shopping"
+    rp_name: "Seldon"
     origins:
       - "https://CHANGE_ME"
       # From the release signing key: base64url(SHA-256 of the certificate).
@@ -68,7 +68,7 @@ auth:
   oidc_providers:
     - id: authentik
       display_name: Authentik
-      issuer: "https://CHANGE_ME/application/o/shopping/"
+      issuer: "https://CHANGE_ME/application/o/seldon/"
       client_id: "CHANGE_ME"
       trust_email: true
 
@@ -78,4 +78,4 @@ smtp:
   security: start_tls
   username: "CHANGE_ME"
   password: "CHANGE_ME"
-  from: "Shopping <CHANGE_ME>"
+  from: "Seldon <CHANGE_ME>"
