@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254">
+  <title>Seldon</title>
+  <defs>
+    <linearGradient id="secondToTop" gradientUnits="userSpaceOnUse" x1="523" y1="352" x2="653" y2="291">
+      <stop offset="0" stop-color="#ff7e65"/><stop offset="1" stop-color="#ffc857"/>
+    </linearGradient>
+    <linearGradient id="secondToThird" gradientUnits="userSpaceOnUse" x1="523" y1="394" x2="660" y2="460">
+      <stop offset="0" stop-color="#ff7e65"/><stop offset="1" stop-color="#f7537f"/>
+    </linearGradient>
+    <linearGradient id="thirdToFourth" gradientUnits="userSpaceOnUse" x1="658" y1="499" x2="517" y2="554">
+      <stop offset="0" stop-color="#f7537f"/><stop offset="1" stop-color="#3dc7bd"/>
+    </linearGradient>
+    <linearGradient id="arrow" gradientUnits="userSpaceOnUse" x1="722" y1="435" x2="862" y2="418">
+      <stop offset="0" stop-color="#f7537f"/><stop offset="0.4" stop-color="#ffc857"/><stop offset="1" stop-color="#ffb347"/>
+    </linearGradient>
+    <linearGradient id="cart" gradientUnits="userSpaceOnUse" x1="514" y1="594" x2="794" y2="690">
+      <stop offset="0" stop-color="#3dc7bd"/><stop offset="1" stop-color="#22a9a8"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(627 627) scale(2.1) translate(-648 -510)">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M479 373 L695 272" stroke="url(#secondToTop)" stroke-width="34"/>
+    <path d="M479 373 L704 481" stroke="url(#secondToThird)" stroke-width="34"/>
+    <path d="M704 481 L598 543 Q566 562 528 562 L471 572" stroke="url(#thirdToFourth)" stroke-width="34"/>
+    <path d="M714 440 Q738 418 772 418 L840 418" stroke="url(#arrow)" stroke-width="30"/>
+    <path d="M824 388 L876 418 L824 448 Q840 418 824 388 Z" fill="url(#arrow)" stroke="none"/>
+    <path d="M471 572 Q502 588 516 612 L545 664 Q559 690 588 690 L732 690 Q752 690 764 672 L794 634" stroke="url(#cart)" stroke-width="40"/>
+  </g>
+  <circle cx="695" cy="272" r="46" fill="#ffc857"/>
+  <circle cx="479" cy="373" r="49" fill="#ff7e65"/>
+  <circle cx="704" cy="481" r="49" fill="#f7537f"/>
+  <circle cx="471" cy="572" r="49" fill="#3dc7bd"/>
+  <circle cx="578" cy="758" r="35" fill="#22a9a8"/>
+  <circle cx="710" cy="758" r="35" fill="#22a9a8"/>
+  </g>
+</svg>

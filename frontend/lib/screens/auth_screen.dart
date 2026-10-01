@@ -9,6 +9,7 @@ import '../services/auth_service.dart';
 import '../services/oidc_login.dart';
 import '../widgets/code_field.dart';
 import '../widgets/legal_links.dart';
+import '../widgets/seldon_mark.dart';
 
 enum _Step {
   credentials,
@@ -348,6 +349,8 @@ class _AuthScreenState extends State<AuthScreen> {
   List<Widget> _buildCredentials() {
     final l10n = context.l10n;
     return [
+      const Center(child: SeldonMark(size: 96)),
+      const SizedBox(height: 16),
       Text(
         AppConstants.appName,
         style: TextStyle(

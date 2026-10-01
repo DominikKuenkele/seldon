@@ -47,6 +47,12 @@ wipes local data (`AuthService.logout`) and forgets the old operator's legal lin
   released: store listings and passkey bindings hang off it. It's also the OIDC redirect
   scheme (`de.dominikkuenkele.seldon://auth`, manifest and `oidc_login.dart`), which no
   other app can claim, and Authentik's redirect URI.
+- **Icons** (launcher icons, adaptive and monochrome layers, web favicon and manifest
+  icons) are rendered from `assets/branding/seldon-icon-<theme>.svg` (the favicon from the
+  bolder `seldon-favicon-<theme>.svg`, legible at tab size) by `task fe:gen-icons`
+  (`scripts/generate_icons.sh`; `-- light` for the light theme; needs `rsvg-convert` and
+  ImageMagick). The output is checked in so builds don't need those tools; don't edit the
+  PNGs by hand.
 
 ## Web deployment
 
@@ -73,9 +79,12 @@ runtime: that leaked users' IPs and showed a fallback font on an offline first s
 Unlike the backend (`build.rs` regenerates its Rust bindings from
 `contracts/seldon_sync.proto` on every `cargo build`, so they're never stale and never
 checked in), Dart has no equivalent automatic build-time codegen step. `lib/generated/`
-is checked into git and only ever refreshed by hand via `task fe:gen-proto` (wraps
-`scripts/generate_contracts.sh`) — run it whenever `seldon_sync.proto` changes. One-time
-setup: `protoc` installed, plus `dart pub global activate protoc_plugin`.
+is checked into git, so builds (CI, F-Droid) don't need `protoc`, and only ever refreshed
+by hand via `task fe:gen-proto` (wraps `scripts/generate_contracts.sh`) — run it whenever
+`seldon_sync.proto` changes. One-time setup: `protoc` installed, plus
+`dart pub global activate protoc_plugin`. The l10n classes
+(`lib/l10n/app_localizations*.dart`) are git-ignored too; Flutter regenerates them on
+`pub get`, `run`, `build` and `test`.
 
 ## Write path
 

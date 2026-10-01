@@ -25,6 +25,7 @@ import '../widgets/account_sheet.dart';
 import '../widgets/bottom_action_bar.dart';
 import '../widgets/debug_sheet.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/seldon_mark.dart';
 import '../widgets/selection_sheet.dart';
 import '../widgets/legal_links.dart';
 import 'legal_page.dart';
@@ -1156,15 +1157,15 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     }
 
     if (currentBasketId.isEmpty) {
-      return EmptyState(
-        icon: Icons.shopping_basket_outlined,
+      return EmptyState.graphic(
+        graphic: SeldonMark(size: 96, color: Colors.grey[300]),
         text: context.l10n.emptyNoBasket,
       );
     }
 
     if (basket == null || basket!.items.isEmpty) {
-      return EmptyState(
-        icon: Icons.shopping_cart_outlined,
+      return EmptyState.graphic(
+        graphic: SeldonMark(size: 96, color: Colors.grey[300]),
         text: context.l10n.emptyNothingToBuy,
       );
     }
@@ -1225,6 +1226,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
               showAboutDialog(
                 context: context,
                 applicationName: AppConstants.appName,
+                applicationIcon: const SeldonMark(size: 32),
                 applicationLegalese: AppConstants.legalese,
                 children: const [SizedBox(height: 16), LegalLinks()],
               );

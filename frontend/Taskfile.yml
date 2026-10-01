@@ -59,3 +59,13 @@ tasks:
       `dart pub global activate protoc_plugin`.
     cmds:
       - ../scripts/generate_contracts.sh
+
+  gen-icons:
+    desc: >
+      Render the Android launcher icons and the web icons from
+      assets/branding/ (wraps scripts/generate_icons.sh). The output is checked
+      in, so builds don't need the tools; run this whenever a logo SVG changes.
+      Theme as argument, dark by default: `task fe:gen-icons -- light`. Needs
+      rsvg-convert and ImageMagick.
+    cmds:
+      - ../scripts/generate_icons.sh {{.CLI_ARGS}}
