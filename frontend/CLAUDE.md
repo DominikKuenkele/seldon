@@ -74,6 +74,10 @@ The Prata font is bundled (`assets/fonts`, set as the theme's `fontFamily`, its 
 registered in `main`) instead of using `google_fonts`, which fetched it from Google at
 runtime: that leaked users' IPs and showed a fallback font on an offline first start.
 
+The logo symbol in the app is `SeldonMark` (`lib/widgets/seldon_mark.dart`), a painter
+copying `assets/branding/seldon-icon-light.svg`: sharp at any size, single-colour on
+request, and no SVG package. Keep the two in sync when the logo changes.
+
 ## Generated protobuf bindings
 
 Unlike the backend (`build.rs` regenerates its Rust bindings from
@@ -113,12 +117,20 @@ Sheets and dialogs are separate routes: their `builder` runs once, so anything t
 from the screen must come through a `ListenableBuilder` on its source, never a captured
 value.
 
+Landscape only has to stay usable: sheets and dialogs scroll
+(`AlertDialog(scrollable: true)`), and below 260 px of height (landscape with the
+keyboard open) the screen drops its header and tightens the bottom bar. The settings
+panel never scrolls, since swiping up closes it; in landscape its entries go into two
+columns to fit.
+
 ## Sync loop
 
 `SyncService` (`lib/services/sync_service.dart`) runs after every local mutation, when
 connectivity returns, when the app comes back to the foreground (`AppLifecycleListener`
 in `shopping_list_screen.dart`, forced past any backoff), when the server pokes via
-`SyncEventsService` (below), and on a periodic tick. The tick is every 30s, stretched to
+`SyncEventsService` (below), when the list is pulled up past its bottom
+(`PullUpToRefresh`, also forced; the list is bottom-anchored, so `RefreshIndicator`
+doesn't fit), and on a periodic tick. The tick is every 30s, stretched to
 every 5 min while live updates are connected, since the server then announces changes
 itself:
 
@@ -175,8 +187,9 @@ coalescing absorbs the echo of this device's own changes.
   Its steps: credentials → second factor (login); or email + optional password → emailed
   code → "passkey or authenticator app" (the app only with a password) → recovery codes
   (sign-up); or "Can't sign in?" → emailed code + authenticator/recovery code + optional
-  new password. It also offers each OIDC provider,
-  "Sign in with a passkey", and a passkey or security key instead of the code.
+  new password. Signing in also offers each OIDC provider and "Sign in with a passkey"
+  (not sign-up, which only creates direct accounts), and a passkey or security key
+  instead of the code.
 - **Passkeys** go through `PasskeyClient` (`lib/services/passkey_client.dart`), which hands
   the server's WebAuthn options as JSON to the platform: on Android the `seldon/passkeys`
   method channel (`PasskeyChannel.kt`, Credential Manager without Play Services, so
@@ -211,8 +224,9 @@ coalescing absorbs the echo of this device's own changes.
   account (a warning, plus a proof for direct accounts), which then starts over as a new
   guest; and logout.
 - **Privacy notice:** guests are created without any screen, so `ShoppingListScreen` shows
-  a one-time banner linking the privacy policy once its URL is known
-  (`LegalService.privacyNoticeSeen`).
+  a one-time card linking the privacy policy once its URL is known
+  (`LegalService.privacyNoticeSeen`). It floats below the header over the list's usually
+  empty top, since a `MaterialBanner` would push the whole screen down.
 
 ## Sharing
 

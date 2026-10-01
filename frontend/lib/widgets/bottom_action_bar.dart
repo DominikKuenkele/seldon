@@ -15,6 +15,19 @@ class BottomActionBar extends StatelessWidget {
   final VoidCallback onShopTap;
   final VoidCallback onFabTap;
   final VoidCallback onFabSubmit;
+  final bool compact;
+
+  static const _height = 86.0;
+
+  static double _bottomGap(bool compact) => compact ? 4 : 24;
+
+  static double inputCenterFromBottom(
+    BuildContext context, {
+    required bool compact,
+  }) =>
+      _bottomGap(compact) +
+      MediaQuery.of(context).viewPadding.bottom +
+      _height / 2;
 
   const BottomActionBar({
     required this.basketLabel,
@@ -27,6 +40,7 @@ class BottomActionBar extends StatelessWidget {
     required this.onShopTap,
     required this.onFabTap,
     required this.onFabSubmit,
+    this.compact = false,
     super.key,
   });
 
@@ -38,11 +52,11 @@ class BottomActionBar extends StatelessWidget {
       padding: EdgeInsets.only(
         left: AppStyles.spacingLarge,
         right: AppStyles.spacingLarge,
-        bottom: 24 + bottomPadding,
-        top: AppStyles.spacingLarge,
+        bottom: _bottomGap(compact) + bottomPadding,
+        top: compact ? 4 : AppStyles.spacingLarge,
       ),
       child: SizedBox(
-        height: 86,
+        height: _height,
         child: Stack(
           children: [
             Center(

@@ -99,6 +99,7 @@ class _ShareSheetState extends State<ShareSheet> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(
           !isSelf
               ? l10n.removeMemberTitle
@@ -183,94 +184,102 @@ class _ShareSheetState extends State<ShareSheet> {
           20,
           20 + MediaQuery.of(context).viewPadding.bottom,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Center(child: SheetHandle()),
-            Text(
-              l10n.shareTitle(widget.name),
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              l10n.shareExplanation,
-              style: const TextStyle(color: Colors.grey),
-            ),
-            const SizedBox(height: 16),
-            if (members == null && _busy)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(
-                  child: CircularProgressIndicator(color: Colors.black),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Center(child: SheetHandle()),
+              Text(
+                l10n.shareTitle(widget.name),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-            if (members != null)
-              for (final member in members)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.person_outline),
-                  title: Text(
-                    member.userId == _currentUserId
-                        ? l10n.memberYou(member.email)
-                        : member.email,
+              const SizedBox(height: 4),
+              Text(
+                l10n.shareExplanation,
+                style: const TextStyle(color: Colors.grey),
+              ),
+              const SizedBox(height: 16),
+              if (members == null && _busy)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(
+                    child: CircularProgressIndicator(color: Colors.black),
                   ),
-                  trailing: IconButton(
-                    icon: Icon(
+                ),
+              if (members != null)
+                for (final member in members)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.person_outline),
+                    title: Text(
                       member.userId == _currentUserId
-                          ? Icons.logout
-                          : Icons.close,
+                          ? l10n.memberYou(member.email)
+                          : member.email,
                     ),
-                    tooltip: member.userId == _currentUserId
-                        ? l10n.leave
-                        : l10n.remove,
-                    onPressed: _busy ? null : () => _remove(member),
+                    trailing: IconButton(
+                      icon: Icon(
+                        member.userId == _currentUserId
+                            ? Icons.logout
+                            : Icons.close,
+                      ),
+                      tooltip: member.userId == _currentUserId
+                          ? l10n.leave
+                          : l10n.remove,
+                      onPressed: _busy ? null : () => _remove(member),
+                    ),
+                  ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    _error!,
+                    style: TextStyle(color: Colors.red[700]),
                   ),
                 ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(_error!, style: TextStyle(color: Colors.red[700])),
-              ),
-            if (_suggestions.isNotEmpty) ...[
+              if (_suggestions.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final contact in _suggestions)
+                      ActionChip(
+                        avatar: const Icon(Icons.person_add_alt, size: 18),
+                        label: Text(contact.email),
+                        onPressed: _busy ? null : () => _add(contact.email),
+                      ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
+              Row(
                 children: [
-                  for (final contact in _suggestions)
-                    ActionChip(
-                      avatar: const Icon(Icons.person_add_alt, size: 18),
-                      label: Text(contact.email),
-                      onPressed: _busy ? null : () => _add(contact.email),
+                  Expanded(
+                    child: TextField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: InputDecoration(
+                        hintText: l10n.addByEmailHint,
+                        border: const OutlineInputBorder(),
+                      ),
+                      onSubmitted: (_) => _add(),
                     ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    icon: const Icon(Icons.person_add_alt_1),
+                    tooltip: l10n.add,
+                    style: IconButton.styleFrom(backgroundColor: Colors.black),
+                    onPressed: _busy ? null : _add,
+                  ),
                 ],
               ),
             ],
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: InputDecoration(
-                      hintText: l10n.addByEmailHint,
-                      border: const OutlineInputBorder(),
-                    ),
-                    onSubmitted: (_) => _add(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  icon: const Icon(Icons.person_add_alt_1),
-                  tooltip: l10n.add,
-                  style: IconButton.styleFrom(backgroundColor: Colors.black),
-                  onPressed: _busy ? null : _add,
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );

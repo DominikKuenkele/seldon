@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../constants/app_constants.dart';
@@ -29,6 +28,8 @@ import '../widgets/empty_state.dart';
 import '../widgets/seldon_mark.dart';
 import '../widgets/selection_sheet.dart';
 import '../widgets/legal_links.dart';
+import '../widgets/morphing_fab.dart';
+import '../widgets/pull_up_to_refresh.dart';
 import 'legal_page.dart';
 import '../widgets/share_sheet.dart';
 import '../widgets/sheet_handle.dart';
@@ -57,10 +58,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
   final ShoppingLists _lists = ShoppingLists();
   double _headerDragDistance = 0;
+  double _settingsDragDistance = 0;
+  String? _privacyNoticeUrl;
   bool isFabExpanded = false;
   List<Item> suggestions = [];
   String _lastSearchQuery = '';
-  // Only the cards' animation state; what's in the list comes from _lists.
   final Set<String> consumedItems = {};
   final Set<String> slidingItems = {};
   final Set<String> deletingItems = {};
@@ -109,6 +111,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(l10n.server),
         content: Text(l10n.serverSwitchWarning),
         actions: [
@@ -140,21 +143,42 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     final privacyUrl = pickLegalUrl(legal.privacyUrls, language);
     if (privacyUrl == null) return;
     unawaited(legal.markPrivacyNoticeSeen());
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.showMaterialBanner(
-      MaterialBanner(
-        content: Text(context.l10n.privacyNotice),
-        actions: [
-          TextButton(
-            onPressed: () =>
-                openLegalPage(context, privacyUrl, context.l10n.legalPrivacy),
-            child: Text(context.l10n.legalPrivacy),
-          ),
-          TextButton(
-            onPressed: messenger.hideCurrentMaterialBanner,
-            child: Text(context.l10n.ok),
-          ),
-        ],
+    setState(() => _privacyNoticeUrl = privacyUrl);
+  }
+
+  Widget _buildPrivacyNotice(String privacyUrl) {
+    return Material(
+      elevation: 3,
+      color: AppStyles.backgroundWhite,
+      borderRadius: BorderRadius.circular(AppStyles.sheetRadius),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text(context.l10n.privacyNotice),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => openLegalPage(
+                    context,
+                    privacyUrl,
+                    context.l10n.legalPrivacy,
+                  ),
+                  child: Text(context.l10n.legalPrivacy),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _privacyNoticeUrl = null),
+                  child: Text(context.l10n.ok),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -334,8 +358,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     if (mounted) setState(() => deletingItems.remove(itemId));
   }
 
-  /// A dismissed card must leave the tree right away, before the removal is
-  /// written and the list reloaded.
+  // A dismissed Dismissible must leave the tree on the next frame.
   Future<void> _swipeDeleteItem(String itemId) async {
     final basket = _lists.currentBasket;
     if (basket == null) return;
@@ -409,13 +432,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _lists.selectShop(shop.id);
   }
 
-  Future<void> _createBasket() async {
+  Future<void> _createBasket(String name) async {
     Navigator.of(context).pop();
-    final name = await _showNameInputDialog(
-      context.l10n.createBasket,
-      context.l10n.basketNameHint,
-    );
-    if (name == null || name.isEmpty) return;
     try {
       await _lists.createBasket(name);
     } catch (_) {
@@ -423,13 +441,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     }
   }
 
-  Future<void> _createShop() async {
+  Future<void> _createShop(String name) async {
     Navigator.of(context).pop();
-    final name = await _showNameInputDialog(
-      context.l10n.createShop,
-      context.l10n.shopNameHint,
-    );
-    if (name == null || name.isEmpty) return;
     try {
       await _lists.createShop(name);
     } catch (_) {
@@ -473,6 +486,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       context: context,
       builder: (context) {
         return AlertDialog(
+          scrollable: true,
           title: Text(title),
           content: Text(message),
           actions: [
@@ -496,51 +510,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     );
   }
 
-  Future<String?> _showNameInputDialog(String title, String hint) async {
-    final controller = TextEditingController();
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(title),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            inputFormatters: [
-              LengthLimitingTextInputFormatter(AppConstants.maxNameLength),
-            ],
-            decoration: InputDecoration(
-              hintText: hint,
-              border: const OutlineInputBorder(),
-            ),
-            onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(
-                context.l10n.cancel,
-                style: const TextStyle(color: Colors.grey),
-              ),
-            ),
-            TextButton(
-              onPressed: () =>
-                  Navigator.of(context).pop(controller.text.trim()),
-              child: Text(
-                context.l10n.create,
-                style: const TextStyle(color: Colors.black),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    controller.dispose();
-    return result;
-  }
-
   String _getCurrentBasketName() {
     if (_lists.isLoadingLists) return context.l10n.loading;
     return _lists.currentBasket?.name ?? context.l10n.noBasket;
@@ -556,6 +525,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     if (!mounted) return;
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
       builder: (context) => ListenableBuilder(
@@ -571,6 +541,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         title: context.l10n.selectBasket,
         emptyText: context.l10n.emptyNoBaskets,
         createLabel: context.l10n.createBasket,
+        createHint: context.l10n.basketNameHint,
         items: _lists.baskets,
         isLoading: _lists.isLoadingLists,
         getLabel: (basket) => basket.name,
@@ -590,6 +561,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         title: context.l10n.selectShop,
         emptyText: context.l10n.emptyNoShops,
         createLabel: context.l10n.createShop,
+        createHint: context.l10n.shopNameHint,
         items: _lists.shops,
         isLoading: _lists.isLoadingLists,
         getLabel: (shop) => shop.name,
@@ -695,7 +667,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             ),
             child: Material(
               color: Colors.transparent,
-              child: _buildSettingsSheet(animation, profile),
+              child: _buildSettingsSheet(profile),
             ),
           ),
         );
@@ -749,130 +721,186 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     );
   }
 
+  // Header, list and bottom bar don't fit below this, e.g. in landscape with
+  // the keyboard open.
+  static const _compactHeight = 260.0;
+
   Widget _buildScaffold() {
     return Scaffold(
       backgroundColor: AppStyles.backgroundWhite,
       body: SafeArea(
-        child: Column(
-          children: [
-            _buildTopBar(),
-            Expanded(
-              child: Stack(
-                children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: () {
-                      if (isFabExpanded) _collapseFab();
-                    },
-                    child: _buildItemsList(),
-                  ),
-                  if (isFabExpanded && suggestions.isNotEmpty)
-                    Positioned(
-                      bottom: 0,
-                      left: 20,
-                      right: 20,
-                      child: _buildSearchResults(),
+        left: false,
+        right: false,
+        child: LayoutBuilder(
+          builder: (safeAreaContext, constraints) {
+            final compact = constraints.maxHeight < _compactHeight;
+            final inputCenter = BottomActionBar.inputCenterFromBottom(
+              safeAreaContext,
+              compact: compact,
+            );
+            return Column(
+              children: [
+                if (!compact) _buildTopBar(),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, area) => Stack(
+                      children: [
+                        Column(
+                          children: [
+                            Expanded(
+                              child: Stack(
+                                children: [
+                                  GestureDetector(
+                                    behavior: HitTestBehavior.translucent,
+                                    onTap: () {
+                                      if (isFabExpanded) _collapseFab();
+                                    },
+                                    child: _buildItemsList(),
+                                  ),
+                                  if (_privacyNoticeUrl case final url?)
+                                    Positioned(
+                                      top: AppStyles.spacingSmall,
+                                      left: AppStyles.spacingLarge,
+                                      right: AppStyles.spacingLarge,
+                                      child: _buildPrivacyNotice(url),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            BottomActionBar(
+                              basketLabel: _getCurrentBasketName(),
+                              shopLabel: _getCurrentShopName(),
+                              isFabExpanded: isFabExpanded,
+                              fabAnimation: _fabAnimation,
+                              textController: _textController,
+                              focusNode: _focusNode,
+                              onBasketTap: () => _showBottomSheet('basket'),
+                              onShopTap: () => _showBottomSheet('shop'),
+                              onFabTap: _expandFab,
+                              onFabSubmit: _submitItem,
+                              compact: compact,
+                            ),
+                          ],
+                        ),
+                        if (isFabExpanded && suggestions.isNotEmpty)
+                          Positioned(
+                            bottom: inputCenter,
+                            left: AppStyles.spacingLarge,
+                            right: AppStyles.spacingLarge,
+                            child: _buildSearchResults(
+                              area.maxHeight -
+                                  inputCenter -
+                                  MorphingFab.expandedHeight / 2 -
+                                  AppStyles.spacingSmall,
+                            ),
+                          ),
+                      ],
                     ),
-                ],
-              ),
-            ),
-            BottomActionBar(
-              basketLabel: _getCurrentBasketName(),
-              shopLabel: _getCurrentShopName(),
-              isFabExpanded: isFabExpanded,
-              fabAnimation: _fabAnimation,
-              textController: _textController,
-              focusNode: _focusNode,
-              onBasketTap: () => _showBottomSheet('basket'),
-              onShopTap: () => _showBottomSheet('shop'),
-              onFabTap: _expandFab,
-              onFabSubmit: _submitItem,
-            ),
-          ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _buildSearchResults() {
-    return TextFieldTapRegion(child: _buildSearchResultsContent());
+  static const _maxSuggestionsHeight = 300.0;
+
+  Widget _buildSearchResults(double availableHeight) {
+    return TextFieldTapRegion(
+      child: _buildSearchResultsContent(
+        availableHeight.clamp(0, _maxSuggestionsHeight),
+      ),
+    );
   }
 
-  Widget _buildSearchResultsContent() {
-    return Container(
-      constraints: const BoxConstraints(maxHeight: 300),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: Colors.black, width: 2),
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(30),
-        child: ListView.builder(
-          padding: EdgeInsets.zero,
-          shrinkWrap: true,
-          itemCount: suggestions.length,
-          itemBuilder: (context, index) {
-            final item = suggestions[index];
-            return Dismissible(
-              key: ValueKey(item.id),
-              direction: DismissDirection.startToEnd,
-              onDismissed: (direction) => _deleteSearchItem(item.id),
-              background: Container(
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.only(left: 20),
-                color: Colors.red.withValues(alpha: 0.2),
-                child: const Icon(Icons.delete, color: Colors.red, size: 24),
-              ),
-              child: InkWell(
-                onTapDown: (_) => _handleItemSelection(item.name),
-                child: Column(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 16,
+  Widget _buildSearchResultsContent(double maxHeight) {
+    const radius = MorphingFab.expandedHeight / 2;
+    return Stack(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: radius),
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(radius),
+            ),
+            child: ColoredBox(
+              color: Colors.white,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeight),
+                child: ListView.builder(
+                  padding: EdgeInsets.zero,
+                  shrinkWrap: true,
+                  itemCount: suggestions.length,
+                  itemBuilder: (context, index) {
+                    final item = suggestions[index];
+                    return Dismissible(
+                      key: ValueKey(item.id),
+                      direction: DismissDirection.startToEnd,
+                      onDismissed: (direction) => _deleteSearchItem(item.id),
+                      background: Container(
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.only(left: 20),
+                        color: Colors.red.withValues(alpha: 0.2),
+                        child: const Icon(
+                          Icons.delete,
+                          color: Colors.red,
+                          size: 24,
+                        ),
                       ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.search,
-                            size: 20,
-                            color: Colors.grey,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              item.name,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                color: Colors.black,
+                      child: InkWell(
+                        onTapDown: (_) => _handleItemSelection(item.name),
+                        child: Column(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 16,
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.search,
+                                    size: 20,
+                                    color: Colors.grey,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      item.name,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        color: Colors.black,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                        ],
+                            if (index < suggestions.length - 1)
+                              const Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: Color(0xFFEEEEEE),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                    if (index < suggestions.length - 1)
-                      const Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: Color(0xFFEEEEEE),
-                      ),
-                  ],
+                    );
+                  },
                 ),
               ),
-            );
-          },
+            ),
+          ),
         ),
-      ),
+        const Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(painter: _OpenBottomOutline(radius)),
+          ),
+        ),
+      ],
     );
   }
 
@@ -960,26 +988,46 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     );
   }
 
-  Widget _buildItemsList() {
-    if (_lists.isLoadingLists) return _loadingIndicator;
+  Widget _buildItemsList() =>
+      PullUpToRefresh(onRefresh: _refresh, child: _buildItemsContent());
+
+  Widget _scrollableFill(Widget child) => LayoutBuilder(
+    builder: (context, constraints) => ListView(
+      reverse: true,
+      physics: PullUpToRefresh.physics,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Center(child: child),
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildItemsContent() {
+    if (_lists.isLoadingLists) return _scrollableFill(_loadingIndicator);
 
     if (_lists.currentBasket == null) {
-      return EmptyState.graphic(
-        graphic: SeldonMark(size: 96, color: Colors.grey[300]),
-        text: context.l10n.emptyNoBasket,
+      return _scrollableFill(
+        EmptyState.graphic(
+          graphic: SeldonMark(size: 96, color: Colors.grey[300]),
+          text: context.l10n.emptyNoBasket,
+        ),
       );
     }
 
     final contents = _lists.contents;
     if (contents == null) {
-      if (!_lists.contentsFailed) return _loadingIndicator;
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppStyles.spacingLarge),
-          child: Text(
-            context.l10n.errorLoadFailed,
-            style: TextStyle(color: Colors.red[700]),
-            textAlign: TextAlign.center,
+      if (!_lists.contentsFailed) return _scrollableFill(_loadingIndicator);
+      return _scrollableFill(
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppStyles.spacingLarge),
+            child: Text(
+              context.l10n.errorLoadFailed,
+              style: TextStyle(color: Colors.red[700]),
+              textAlign: TextAlign.center,
+            ),
           ),
         ),
       );
@@ -989,15 +1037,18 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         .where((item) => !_swipedAwayItems.contains(item.itemId))
         .toList();
     if (items.isEmpty) {
-      return EmptyState.graphic(
-        graphic: SeldonMark(size: 96, color: Colors.grey[300]),
-        text: context.l10n.emptyNothingToBuy,
+      return _scrollableFill(
+        EmptyState.graphic(
+          graphic: SeldonMark(size: 96, color: Colors.grey[300]),
+          text: context.l10n.emptyNothingToBuy,
+        ),
       );
     }
 
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 0, top: AppStyles.spacingSmall),
       reverse: true,
+      physics: PullUpToRefresh.physics,
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];
@@ -1019,98 +1070,149 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     child: CircularProgressIndicator(color: AppStyles.primaryBlack),
   );
 
-  Widget _buildSettingsSheet(Animation<double> animation, Profile profile) {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        color: AppStyles.backgroundWhite,
-        borderRadius: BorderRadius.vertical(
-          bottom: Radius.circular(AppStyles.sheetRadius),
+  Widget _buildSettingsSheet(Profile profile) {
+    final tiles = [
+      if (profile.isGuest)
+        ListTile(
+          leading: const Icon(
+            Icons.person_outline,
+            color: AppStyles.primaryBlack,
+          ),
+          title: Text(context.l10n.accountCreate),
+          subtitle: Text(context.l10n.accountGuest),
+          onTap: () {
+            Navigator.pop(context);
+            Navigator.of(context).pushNamed('/auth');
+          },
+        )
+      else
+        ListTile(
+          leading: const Icon(
+            Icons.person_outline,
+            color: AppStyles.primaryBlack,
+          ),
+          title: Text(context.l10n.account),
+          subtitle: Text(profile.email ?? ''),
+          onTap: () {
+            Navigator.pop(context);
+            _showAccountSheet(profile);
+          },
         ),
+      ListTile(
+        leading: const Icon(Icons.language, color: AppStyles.primaryBlack),
+        title: Text(context.l10n.language),
+        subtitle: Text(_languageLabel(LocaleService().language)),
+        onTap: () {
+          Navigator.pop(context);
+          _showLanguagePicker();
+        },
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(height: MediaQuery.paddingOf(context).top + 16),
-          Text(context.l10n.settings, style: AppStyles.sheetTitleStyle),
-          const SizedBox(height: 8),
-          const SheetHandle(),
-          const SizedBox(height: AppStyles.spacingLarge),
-          ListTile(
-            leading: const Icon(Icons.refresh, color: AppStyles.primaryBlack),
-            title: Text(context.l10n.refresh),
-            onTap: () {
-              Navigator.pop(context);
-              _refresh();
-            },
+      if (ServerConfig.isChoosable)
+        ListTile(
+          leading: const Icon(Icons.dns, color: AppStyles.primaryBlack),
+          title: Text(context.l10n.server),
+          subtitle: Text(ServerConfig.url),
+          onTap: () {
+            Navigator.pop(context);
+            _changeServer();
+          },
+        ),
+      ListTile(
+        leading: const Icon(Icons.info_outline, color: AppStyles.primaryBlack),
+        title: Text(context.l10n.about),
+        onTap: () {
+          Navigator.pop(context);
+          showAboutDialog(
+            context: context,
+            applicationName: AppConstants.appName,
+            applicationIcon: const SeldonMark(size: 32),
+            applicationLegalese: AppConstants.legalese,
+            children: const [SizedBox(height: 16), LegalLinks()],
+          );
+        },
+      ),
+    ];
+    final twoColumns =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    return GestureDetector(
+      onVerticalDragStart: (_) => _settingsDragDistance = 0,
+      onVerticalDragUpdate: (details) =>
+          _settingsDragDistance += details.primaryDelta ?? 0,
+      onVerticalDragEnd: (details) {
+        if (_settingsDragDistance < -24 ||
+            (details.primaryVelocity ?? 0) < -300) {
+          Navigator.pop(context);
+        }
+      },
+      child: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          color: AppStyles.backgroundWhite,
+          borderRadius: BorderRadius.vertical(
+            bottom: Radius.circular(AppStyles.sheetRadius),
           ),
-          ListTile(
-            leading: const Icon(
-              Icons.info_outline,
-              color: AppStyles.primaryBlack,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(height: MediaQuery.paddingOf(context).top + 16),
+            Text(context.l10n.settings, style: AppStyles.sheetTitleStyle),
+            const SizedBox(height: 8),
+            const SheetHandle(),
+            SizedBox(
+              height: twoColumns
+                  ? AppStyles.spacingSmall
+                  : AppStyles.spacingLarge,
             ),
-            title: Text(context.l10n.about),
-            onTap: () {
-              Navigator.pop(context);
-              showAboutDialog(
-                context: context,
-                applicationName: AppConstants.appName,
-                applicationIcon: const SeldonMark(size: 32),
-                applicationLegalese: AppConstants.legalese,
-                children: const [SizedBox(height: 16), LegalLinks()],
-              );
-            },
-          ),
-          if (profile.isGuest)
-            ListTile(
-              leading: const Icon(
-                Icons.person_outline,
-                color: AppStyles.primaryBlack,
-              ),
-              title: Text(context.l10n.accountCreate),
-              subtitle: Text(context.l10n.accountGuest),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.of(context).pushNamed('/auth');
-              },
-            )
-          else
-            ListTile(
-              leading: const Icon(
-                Icons.person_outline,
-                color: AppStyles.primaryBlack,
-              ),
-              title: Text(context.l10n.account),
-              subtitle: Text(profile.email ?? ''),
-              onTap: () {
-                Navigator.pop(context);
-                _showAccountSheet(profile);
-              },
-            ),
-          ListTile(
-            leading: const Icon(Icons.language, color: AppStyles.primaryBlack),
-            title: Text(context.l10n.language),
-            subtitle: Text(_languageLabel(LocaleService().language)),
-            onTap: () {
-              Navigator.pop(context);
-              _showLanguagePicker();
-            },
-          ),
-          if (ServerConfig.isChoosable)
-            ListTile(
-              leading: const Icon(Icons.dns, color: AppStyles.primaryBlack),
-              title: Text(context.l10n.server),
-              subtitle: Text(ServerConfig.url),
-              onTap: () {
-                Navigator.pop(context);
-                _changeServer();
-              },
-            ),
-          const SizedBox(height: 16),
-        ],
+            if (twoColumns)
+              LayoutBuilder(
+                builder: (context, constraints) => Wrap(
+                  children: [
+                    for (final tile in tiles)
+                      SizedBox(width: constraints.maxWidth / 2, child: tile),
+                  ],
+                ),
+              )
+            else
+              ...tiles,
+            const SizedBox(height: 16),
+          ],
+        ),
       ),
     );
   }
+}
+
+/// The input field below draws the bottom edge; the sides run down to the
+/// middle of its rounded ends.
+class _OpenBottomOutline extends CustomPainter {
+  final double radius;
+
+  const _OpenBottomOutline(this.radius);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const inset = 1.0;
+    final arc = Radius.circular(radius - inset);
+    final path = Path()
+      ..moveTo(inset, size.height)
+      ..lineTo(inset, radius)
+      ..arcToPoint(Offset(radius, inset), radius: arc)
+      ..lineTo(size.width - radius, inset)
+      ..arcToPoint(Offset(size.width - inset, radius), radius: arc)
+      ..lineTo(size.width - inset, size.height);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2 * inset
+        ..color = Colors.black,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_OpenBottomOutline oldDelegate) =>
+      oldDelegate.radius != radius;
 }
 
 class _ServerDialog extends StatefulWidget {
@@ -1158,6 +1260,7 @@ class _ServerDialogState extends State<_ServerDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AlertDialog(
+      scrollable: true,
       title: Text(l10n.server),
       content: Column(
         mainAxisSize: MainAxisSize.min,

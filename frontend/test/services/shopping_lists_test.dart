@@ -7,8 +7,6 @@ import 'package:seldon/models/shop_metadata.dart';
 import 'package:seldon/services/api_service.dart';
 import 'package:seldon/services/shopping_lists.dart';
 
-/// The local replica as ShoppingLists sees it. Reads can be held open to
-/// finish in a chosen order.
 class FakeApi implements ApiService {
   final Map<String, String> baskets = {};
   final Map<String, String> shops = {};

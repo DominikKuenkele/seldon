@@ -13,6 +13,8 @@ class MorphingFab extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onSubmit;
 
+  static const expandedHeight = 64.0;
+
   const MorphingFab({
     required this.isExpanded,
     required this.animation,
@@ -32,7 +34,6 @@ class MorphingFab extends StatelessWidget {
         final expandedWidth = screenWidth - 2 * AppStyles.spacingLarge;
         final width = 86 + (expandedWidth - 86) * animation.value;
         final collapsedSize = 86.0;
-        final expandedHeight = 64.0;
         final innerHeight =
             collapsedSize + (expandedHeight - collapsedSize) * animation.value;
         final radius = innerHeight / 2;
@@ -60,24 +61,35 @@ class MorphingFab extends StatelessWidget {
   }
 
   Widget _buildTextField(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Center(
-        child: TextField(
-          controller: controller,
-          focusNode: focusNode,
-          inputFormatters: [
-            LengthLimitingTextInputFormatter(AppConstants.maxNameLength),
+    return TextFieldTapRegion(
+      child: Padding(
+        padding: const EdgeInsets.only(left: 20, right: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: controller,
+                focusNode: focusNode,
+                inputFormatters: [
+                  LengthLimitingTextInputFormatter(AppConstants.maxNameLength),
+                ],
+                style: const TextStyle(color: Colors.black),
+                decoration: InputDecoration(
+                  border: InputBorder.none,
+                  hintText: context.l10n.addItemHint,
+                  hintStyle: TextStyle(color: Colors.black54),
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+                onSubmitted: (_) => onSubmit(),
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.check, color: Colors.black),
+              tooltip: context.l10n.add,
+              onPressed: onSubmit,
+            ),
           ],
-          style: const TextStyle(color: Colors.black),
-          decoration: InputDecoration(
-            border: InputBorder.none,
-            hintText: context.l10n.addItemHint,
-            hintStyle: TextStyle(color: Colors.black54),
-            isDense: true,
-            contentPadding: EdgeInsets.zero,
-          ),
-          onSubmitted: (_) => onSubmit(),
         ),
       ),
     );

@@ -5,9 +5,6 @@ import '../models/basket_metadata.dart';
 import '../models/shop_metadata.dart';
 import 'api_service.dart';
 
-/// The single source of the baskets, shops, the selection and the selected
-/// basket's items. Everything the UI shows is derived from it, so the screen
-/// and its sheets can't disagree or point at something deleted.
 class ShoppingLists extends ChangeNotifier {
   final ApiService _api;
 
@@ -23,8 +20,7 @@ class ShoppingLists extends ChangeNotifier {
   List<String> _shopOrder = [];
   bool _contentsFailed = false;
   bool _disposed = false;
-  // Only the latest load may apply its result; an older one finishing later
-  // would bring back what a newer one already removed.
+  // An older load finishing late would bring back what a newer one removed.
   int _listsLoad = 0;
   int _contentsLoad = 0;
 
@@ -36,8 +32,6 @@ class ShoppingLists extends ChangeNotifier {
       _pick(_baskets, _chosenBasketId, (b) => b.id);
   ShopMetadata? get currentShop => _pick(_shops, _chosenShopId, (s) => s.id);
 
-  /// The current basket's items in the current shop's order, or null while
-  /// they're loading.
   Basket? get contents => _contentsAreCurrent ? _contents : null;
   List<String> get shopOrder => _contentsAreCurrent ? _shopOrder : const [];
   bool get contentsFailed => _contentsFailed;
@@ -54,7 +48,6 @@ class ShoppingLists extends ChangeNotifier {
     return all.firstOrNull;
   }
 
-  /// Rereads everything from the local replica, e.g. after a sync.
   Future<void> reload() async {
     final load = ++_listsLoad;
     final (baskets, shops) = await (_api.listBaskets(), _api.listShops()).wait;

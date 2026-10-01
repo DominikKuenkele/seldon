@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -30,7 +32,8 @@ class _AccountSheetState extends State<AccountSheet> {
   List<DeviceSession>? _sessions;
   AccountSecurity? _security;
   late String? _email = widget.profile.email;
-  String? _error;
+  String? _toast;
+  Timer? _toastTimer;
   bool _busy = false;
 
   bool get _isDirect => widget.profile.kind == AccountKind.direct;
@@ -54,18 +57,33 @@ class _AccountSheetState extends State<AccountSheet> {
     });
   }
 
-  Future<bool> _run(Future<void> Function() action) async {
-    setState(() {
-      _busy = true;
-      _error = null;
+  @override
+  void dispose() {
+    _toastTimer?.cancel();
+    super.dispose();
+  }
+
+  // The app's toasts would appear behind the sheet.
+  void _showToast(String message) {
+    _toastTimer?.cancel();
+    setState(() => _toast = message);
+    _toastTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _toast = null);
     });
+  }
+
+  Future<bool> _run(Future<void> Function() action) async {
+    setState(() => _busy = true);
     try {
       await action();
       return true;
     } on AuthException catch (e) {
       if (mounted && e.error != AuthError.cancelled) {
-        setState(() => _error = context.l10n.authError(e.error));
+        _showToast(context.l10n.authError(e.error));
       }
+      return false;
+    } catch (_) {
+      if (mounted) _showToast(context.l10n.errorGeneric);
       return false;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -82,7 +100,7 @@ class _AccountSheetState extends State<AccountSheet> {
       } on AuthException catch (e) {
         if (!security.hasPassword) {
           if (mounted && e.error != AuthError.cancelled) {
-            setState(() => _error = context.l10n.authError(e.error));
+            _showToast(context.l10n.authError(e.error));
           }
           return null;
         }
@@ -111,10 +129,7 @@ class _AccountSheetState extends State<AccountSheet> {
     }
   }
 
-  void _saved() {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(context.l10n.accountSaved)));
-  }
+  void _saved() => _showToast(context.l10n.accountSaved);
 
   Future<void> _setPassword() async {
     final l10n = context.l10n;
@@ -202,6 +217,7 @@ class _AccountSheetState extends State<AccountSheet> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(l10n.accountDelete),
         content: Text(l10n.accountDeleteWarning),
         actions: [
@@ -235,6 +251,7 @@ class _AccountSheetState extends State<AccountSheet> {
     context: context,
     barrierDismissible: false,
     builder: (context) => AlertDialog(
+      scrollable: true,
       title: Text(context.l10n.authRecoveryTitle),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -271,34 +288,33 @@ class _AccountSheetState extends State<AccountSheet> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(title),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ...above,
-              for (var i = 0; i < fields.length; i++)
-                if (fields[i].$2 == _Input.password)
-                  TextField(
-                    controller: controllers[i],
-                    obscureText: true,
-                    decoration: InputDecoration(labelText: fields[i].$1),
-                  )
-                else if (fields[i].$2 == _Input.email)
-                  TextField(
-                    controller: controllers[i],
-                    keyboardType: TextInputType.emailAddress,
-                    autocorrect: false,
-                    decoration: InputDecoration(labelText: fields[i].$1),
-                  )
-                else
-                  CodeField(
-                    controller: controllers[i],
-                    decoration: InputDecoration(labelText: fields[i].$1),
-                    acceptsRecoveryCode: fields[i].$2 == _Input.secondFactor,
-                  ),
-            ],
-          ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ...above,
+            for (var i = 0; i < fields.length; i++)
+              if (fields[i].$2 == _Input.password)
+                TextField(
+                  controller: controllers[i],
+                  obscureText: true,
+                  decoration: InputDecoration(labelText: fields[i].$1),
+                )
+              else if (fields[i].$2 == _Input.email)
+                TextField(
+                  controller: controllers[i],
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  decoration: InputDecoration(labelText: fields[i].$1),
+                )
+              else
+                CodeField(
+                  controller: controllers[i],
+                  decoration: InputDecoration(labelText: fields[i].$1),
+                  acceptsRecoveryCode: fields[i].$2 == _Input.secondFactor,
+                ),
+          ],
         ),
         actions: [
           TextButton(
@@ -345,73 +361,89 @@ class _AccountSheetState extends State<AccountSheet> {
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom + 24,
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Center(child: SheetHandle()),
-            Text(
-              l10n.account,
-              style: AppStyles.sheetTitleStyle,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 4),
-            Text(_email ?? '', textAlign: TextAlign.center),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(_error!, style: const TextStyle(color: Colors.red)),
-              ),
-            if (_security != null) ..._buildSecurity(_security!),
-            _sectionTitle(l10n.accountDevices),
-            if (_sessions == null)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else
-              for (final session in _sessions!)
-                ListTile(
-                  leading: const Icon(Icons.devices),
-                  title: Text(session.deviceName),
-                  subtitle: Text(
-                    session.current
-                        ? l10n.accountThisDevice
-                        : l10n.accountLastUsed(
-                            MaterialLocalizations.of(context)
-                                .formatMediumDate(session.lastUsedAt),
-                          ),
-                  ),
-                  trailing: session.current
-                      ? null
-                      : TextButton(
-                          onPressed: _busy ? null : () => _signOut(session),
-                          child: Text(
-                            l10n.accountSignOutDevice,
-                            style: const TextStyle(color: Colors.red),
-                          ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: _buildContent(l10n)),
+          if (_toast != null) _buildToast(_toast!),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildToast(String message) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: colors.inverseSurface,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(message, style: TextStyle(color: colors.onInverseSurface)),
+    );
+  }
+
+  Widget _buildContent(AppLocalizations l10n) {
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Center(child: SheetHandle()),
+          Text(
+            l10n.account,
+            style: AppStyles.sheetTitleStyle,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 4),
+          Text(_email ?? '', textAlign: TextAlign.center),
+          if (_security != null) ..._buildSecurity(_security!),
+          _sectionTitle(l10n.accountDevices),
+          if (_sessions == null)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else
+            for (final session in _sessions!)
+              ListTile(
+                leading: const Icon(Icons.devices),
+                title: Text(session.deviceName),
+                subtitle: Text(
+                  session.current
+                      ? l10n.accountThisDevice
+                      : l10n.accountLastUsed(
+                          MaterialLocalizations.of(context)
+                              .formatMediumDate(session.lastUsedAt),
                         ),
                 ),
-            const SizedBox(height: 8),
-            ListTile(
-              leading: const Icon(Icons.delete_forever, color: Colors.red),
-              title: Text(
-                l10n.accountDelete,
-                style: const TextStyle(color: Colors.red),
+                trailing: session.current
+                    ? null
+                    : TextButton(
+                        onPressed: _busy ? null : () => _signOut(session),
+                        child: Text(
+                          l10n.accountSignOutDevice,
+                          style: const TextStyle(color: Colors.red),
+                        ),
+                      ),
               ),
-              onTap: _busy ? null : _deleteAccount,
+          const SizedBox(height: 8),
+          ListTile(
+            leading: const Icon(Icons.delete_forever, color: Colors.red),
+            title: Text(
+              l10n.accountDelete,
+              style: const TextStyle(color: Colors.red),
             ),
-            ListTile(
-              leading: const Icon(Icons.logout, color: Colors.red),
-              title: Text(
-                l10n.logout,
-                style: const TextStyle(color: Colors.red),
-              ),
-              onTap: _busy ? null : _logout,
-            ),
-          ],
-        ),
+            onTap: _busy ? null : _deleteAccount,
+          ),
+          ListTile(
+            leading: const Icon(Icons.logout, color: Colors.red),
+            title: Text(l10n.logout, style: const TextStyle(color: Colors.red)),
+            onTap: _busy ? null : _logout,
+          ),
+        ],
       ),
     );
   }

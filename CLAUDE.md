@@ -55,6 +55,10 @@ The ordering feature (shop lists auto-sorted by learned purchase sequence) is bu
   themselves, always. To verify a backend change against the dev DB, run a throwaway
   instance on a spare port instead of touching the running one:
   `sed 's/port: 3000/port: 3099/' backend/config/dev.yaml > /tmp/dev-test.yaml`.
+- Comments only when really necessary, and then only a short "why" the code can't show (a
+  non-obvious invariant, workaround or ordering hazard). Prefer expressive names; no doc
+  comments that restate the signature, no narration of the change. Design rationale
+  belongs in the `CLAUDE.md` files. Check the diff for added comments before finishing.
 - Backend migrations run automatically on startup (`sqlx::migrate!` in
   `backend/src/infrastructure/postgres/mod.rs`) — adding a file under `backend/migrations/` is enough,
   no manual migrate step.

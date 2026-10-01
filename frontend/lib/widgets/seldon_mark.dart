@@ -3,9 +3,6 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
-/// The Seldon symbol from `assets/branding/seldon-icon-light.svg`, drawn
-/// instead of shipped as an image so it stays sharp and needs no SVG package.
-/// With [color], the whole symbol is drawn in that single colour.
 class SeldonMark extends StatelessWidget {
   final double size;
   final Color? color;

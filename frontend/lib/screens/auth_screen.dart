@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../constants/app_constants.dart';
@@ -41,7 +41,6 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isLogin = true;
   bool _isLoading = false;
   bool _sessionEnded = false;
-  String? _errorMessage;
   String? _challengeId;
   String? _registrationId;
   String? _resetId;
@@ -78,25 +77,29 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _run(Future<void> Function() action) async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    setState(() => _isLoading = true);
     try {
       await action();
     } on AuthException catch (e) {
       if (!mounted) return;
-      setState(() {
-        if (e.error == AuthError.expired) _restart();
-        if (e.error != AuthError.cancelled) {
-          _errorMessage = context.l10n.authError(e.error);
-        }
-      });
+      if (e.error == AuthError.expired) setState(_restart);
+      if (e.error != AuthError.cancelled) {
+        _showError(context.l10n.authError(e.error));
+      }
     } catch (_) {
-      if (mounted) setState(() => _errorMessage = context.l10n.errorGeneric);
+      if (mounted) _showError(context.l10n.errorGeneric);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), duration: const Duration(seconds: 4)),
+      );
   }
 
   void _restart() {
@@ -175,7 +178,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _startPasswordReset() async {
     final email = _emailController.text.trim();
     if (!email.contains('@')) {
-      setState(() => _errorMessage = context.l10n.authInvalidEmail);
+      _showError(context.l10n.authInvalidEmail);
       return;
     }
     await _run(() async {
@@ -189,11 +192,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _submitPasswordReset() async {
     final newPassword = _newPasswordController.text;
     if (newPassword.isNotEmpty && newPassword.length < minPasswordLength) {
-      setState(
-        () => _errorMessage = context.l10n.authPasswordTooShort(
-          minPasswordLength,
-        ),
-      );
+      _showError(context.l10n.authPasswordTooShort(minPasswordLength));
       return;
     }
     await _run(() async {
@@ -236,26 +235,32 @@ class _AuthScreenState extends State<AuthScreen> {
       },
       child: Scaffold(
         backgroundColor: Colors.white,
-        appBar: _step == _Step.credentials && !_sessionEnded
-            ? AppBar(backgroundColor: Colors.white, elevation: 0)
-            : null,
         body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ..._buildStep(),
-                  if (_errorMessage != null) _buildError(_errorMessage!),
-                  if (_step == _Step.credentials) ...[
-                    const SizedBox(height: 24),
-                    const LegalLinks(),
-                  ],
-                ],
+          left: false,
+          right: false,
+          child: Stack(
+            children: [
+              Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ..._buildStep(),
+                      if (_step == _Step.credentials) ...[
+                        const SizedBox(height: 12),
+                        const LegalLinks(),
+                      ],
+                    ],
+                  ),
+                ),
               ),
-            ),
+              if (_step == _Step.credentials &&
+                  !_sessionEnded &&
+                  Navigator.of(context).canPop())
+                const Positioned(top: 4, left: 4, child: BackButton()),
+            ],
           ),
         ),
       ),
@@ -349,8 +354,8 @@ class _AuthScreenState extends State<AuthScreen> {
   List<Widget> _buildCredentials() {
     final l10n = context.l10n;
     return [
-      const Center(child: SeldonMark(size: 96)),
-      const SizedBox(height: 16),
+      const Center(child: SeldonMark(size: 80)),
+      const SizedBox(height: 12),
       Text(
         AppConstants.appName,
         style: TextStyle(
@@ -361,13 +366,7 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
         textAlign: TextAlign.center,
       ),
-      const SizedBox(height: 8),
-      Text(
-        _isLogin ? l10n.authWelcomeBack : l10n.authCreateAccount,
-        style: TextStyle(fontSize: 16, color: Colors.grey[600]),
-        textAlign: TextAlign.center,
-      ),
-      const SizedBox(height: 40),
+      const SizedBox(height: 24),
       if (_sessionEnded) ...[
         Text(
           l10n.authSessionEnded,
@@ -382,15 +381,13 @@ class _AuthScreenState extends State<AuthScreen> {
           _isLoading ? null : _signInWithPasskey,
         ),
         const SizedBox(height: 12),
-      ],
-      for (final provider in _providers) ...[
-        _secondaryButton(
-          l10n.authSignInWith(provider.displayName),
-          _isLoading ? null : () => _signInWith(provider),
-        ),
-        const SizedBox(height: 12),
-      ],
-      if (_isLogin || _providers.isNotEmpty) ...[
+        for (final provider in _providers) ...[
+          _secondaryButton(
+            l10n.authSignInWith(provider.displayName),
+            _isLoading ? null : () => _signInWith(provider),
+          ),
+          const SizedBox(height: 12),
+        ],
         Text(l10n.authOr, textAlign: TextAlign.center, style: _secondaryStyle),
         const SizedBox(height: 12),
       ],
@@ -462,10 +459,7 @@ class _AuthScreenState extends State<AuthScreen> {
         )
       else
         TextButton(
-          onPressed: () => setState(() {
-            _isLogin = !_isLogin;
-            _errorMessage = null;
-          }),
+          onPressed: () => setState(() => _isLogin = !_isLogin),
           child: Text(
             _isLogin ? l10n.authSwitchToRegister : l10n.authSwitchToLogin,
             style: _secondaryStyle,
@@ -608,20 +602,6 @@ class _AuthScreenState extends State<AuthScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       child: Text(label, style: TextStyle(fontSize: 16)),
-    ),
-  );
-
-  Widget _buildError(String message) => Container(
-    padding: const EdgeInsets.all(12),
-    margin: const EdgeInsets.only(top: 16),
-    decoration: BoxDecoration(
-      color: Colors.red[50],
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: Colors.red[300]!),
-    ),
-    child: Text(
-      message,
-      style: TextStyle(color: Colors.red[900], fontSize: 14),
     ),
   );
 
