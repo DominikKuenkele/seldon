@@ -1,0 +1,16 @@
+{% extends "de/layout.txt" %}
+{% block subject %}Seldon: Dein Code für den Kontozugang {{ code }}{% endblock %}
+{% block body %}
+gib diesen Code in der App unter „Kein Zugang mehr?“ ein:
+
+    {{ code }}
+
+Du brauchst außerdem deine Authenticator-App oder einen
+Wiederherstellungscode. Danach kannst du ein neues Passwort festlegen oder
+dich einfach anmelden. Der Code ist {{ code_minutes }} Minuten gültig.
+{%- endblock %}
+{% block reason %}
+Du bekommst diese E-Mail, weil für dein Konto bei Seldon „Kein Zugang mehr?“
+gewählt wurde. Warst du das nicht, kannst du sie ignorieren: Ohne deinen
+zweiten Faktor kommt niemand in dein Konto.
+{%- endblock %}

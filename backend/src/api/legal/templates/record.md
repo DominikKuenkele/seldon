@@ -1,4 +1,4 @@
-{%- set missing = "[bitte ergänzen]" -%}
+{% set missing = "[bitte ergänzen]" -%}
 # Verzeichnis von Verarbeitungstätigkeiten (Art. 30 DSGVO)
 
 Erzeugt aus der Konfiguration dieser Instanz. Bei Änderungen an Konfiguration oder Software
@@ -18,12 +18,12 @@ neu erzeugen: `seldon --config-file <Datei> --legal-record`. Stand: {{ operator.
 - **Empfänger:**
   - Hosting: {{ operator.hosting_provider or "selbst betrieben" }}
   - E-Mail-Versand: {{ operator.email_provider or "selbst betrieben" }}
-{%- for provider in oidc_providers %}
+{% for provider in oidc_providers %}
   - Anmeldung: {{ provider }}
-{%- endfor %}
-{%- if telemetry %}
+{% endfor %}
+{% if telemetry %}
   - Observability-Stack: {{ operator.observability_provider or "selbst betrieben" }}
-{%- endif %}
+{% endif %}
 
   Externe Dienstleister nur mit AV-Vertrag nach Art. 28. Mitglieder einer geteilten Liste
   sehen deren Inhalt und die E-Mail-Adressen der anderen Mitglieder.
@@ -102,21 +102,24 @@ neu erzeugen: `seldon --config-file <Datei> --legal-record`. Stand: {{ operator.
 - **Daten:**
   - IP-Adresse, nur im Arbeitsspeicher für die Ratenbegrenzung der Anmeldeschnittstellen,
     nicht gespeichert.
-{%- if telemetry %}
+{% if telemetry %}
   - Betriebsprotokolle und Traces (OpenTelemetry): pseudonyme Nutzerkennung, Zeitpunkt, Art
     der Aktion (Route, Befehlsart), Ergebnis- und Fehlercodes, Laufzeiten, eine zufällige
-    Referenz je Anfrage. Keine IP-Adressen, E-Mail-Adressen, Passwörter, Codes, Artikel-
-    oder Listennamen; Anfrageinhalte nur auf Protokollstufe `debug`, die im Betrieb nicht
-    verwendet wird.
-  - Kennzahlen ohne Personenbezug (Anzahl und Dauer je Route, Befehlsart und Ergebnis).
-{%- endif %}
-{%- if operator.reverse_proxy_logs %}
+    Referenz je Anfrage und Befehl; genutzter Anmeldedienst, Art versendeter E-Mails,
+    Beginn, Dauer und Ende von Live-Update-Verbindungen, Anzahl benachrichtigter Geräte.
+    Keine IP-Adressen, E-Mail-Adressen, Passwörter, Codes, Artikel- oder Listennamen;
+    Anfrageinhalte nur auf Protokollstufe `debug`, die im Betrieb nicht verwendet wird.
+  - Kennzahlen ohne Personenbezug (Anzahl und Dauer je Route, Befehlsart, Ergebnis und
+    Fehlercode; Datenbank- und Verbindungsauslastung, Tabellengrößen, Versand- und
+    Wartungsergebnisse).
+{% endif %}
+{% if operator.reverse_proxy_logs %}
   - Protokolle des Reverse Proxys: IP-Adresse, Zeitpunkt und angefragte Adresse.
-{%- endif %}
-{%- if telemetry %}
+{% endif %}
+{% if telemetry %}
 - **Empfänger:** Observability-Stack, {{ operator.observability_provider or "selbst betrieben" }};
   Zugriff auf Grafana: {{ operator.record.grafana_access or missing }}.
-{%- endif %}
+{% endif %}
 - **Löschung:** Ratenbegrenzung nach Minuten{% if telemetry or operator.reverse_proxy_logs %};
   Protokolle{% if telemetry %}, Traces und Kennzahlen{% endif %} nach
   {{ operator.log_retention_days }} Tagen, also auch Einträge gelöschter Konten spätestens
@@ -134,9 +137,9 @@ neu erzeugen: `seldon --config-file <Datei> --legal-record`. Stand: {{ operator.
 - Ratenbegrenzung der Anmeldeschnittstellen; begrenzte Fehlversuche bei Codes.
 - Zugriff auf Listen und Geschäfte nur für deren Mitglieder.
 - Netzwerk und Datenbankzugriff: {{ operator.record.network or missing }}.
-{%- if telemetry %}
+{% if telemetry %}
 - Betriebsprotokolle und Traces enthalten keine Argumente von Anfragen (keine
   E-Mail-Adressen, Passwörter oder Codes); im Betrieb Protokollstufe `info`.
-{%- endif %}
+{% endif %}
 - Backups: {{ operator.record.backups or missing }}.
 - Zugriff auf Server und Datenbank: {{ operator.record.server_access or missing }}.

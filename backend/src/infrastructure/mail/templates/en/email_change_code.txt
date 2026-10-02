@@ -1,0 +1,13 @@
+{% extends "en/layout.txt" %}
+{% block subject %}Seldon: Code for your new email address {{ code }}{% endblock %}
+{% block body %}
+Enter this code in the app to use this address for your account from now on:
+
+    {{ code }}
+
+The code is valid for {{ code_minutes }} minutes.
+{%- endblock %}
+{% block reason %}
+You're receiving this email because this address is being added to an account
+at Seldon. If this wasn't you, you can ignore it.
+{%- endblock %}

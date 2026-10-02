@@ -1,0 +1,16 @@
+{% block subject %}{% endblock %}
+
+Hello,
+
+{% block body %}{% endblock %}
+
+
+Best regards,
+Seldon
+
+-- 
+{% block reason %}{% endblock %}
+
+{% if operator %}
+Seldon is run by {{ operator.name }}, {{ operator.email }}.
+{% endif %}

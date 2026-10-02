@@ -1,0 +1,15 @@
+{% extends "en/layout.txt" %}
+{% block subject %}Seldon: Your account access code {{ code }}{% endblock %}
+{% block body %}
+Enter this code in the app under "Can't sign in?":
+
+    {{ code }}
+
+You'll also need your authenticator app or a recovery code. Afterwards you can
+set a new password or just sign in. The code is valid for {{ code_minutes }} minutes.
+{%- endblock %}
+{% block reason %}
+You're receiving this email because "Can't sign in?" was used for your account
+at Seldon. If this wasn't you, you can ignore it: without your second factor,
+nobody gets into your account.
+{%- endblock %}

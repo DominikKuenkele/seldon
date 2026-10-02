@@ -1,0 +1,12 @@
+{% extends "de/layout.txt" %}
+{% block subject %}Seldon: Du hast bereits ein Konto{% endblock %}
+{% block body %}
+jemand wollte mit dieser E-Mail-Adresse ein neues Konto anlegen. Für diese
+Adresse gibt es aber schon eins: Melde dich in der App einfach an. Kommst du
+nicht mehr hinein, hilft „Kein Zugang mehr?“ auf der Anmeldeseite.
+{%- endblock %}
+{% block reason %}
+Du bekommst diese E-Mail, weil mit dieser Adresse ein Konto bei Seldon
+angelegt werden sollte. Warst du das nicht, kannst du sie ignorieren; an
+deinem Konto hat sich nichts geändert.
+{%- endblock %}

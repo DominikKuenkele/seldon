@@ -62,9 +62,13 @@ und löscht diese Protokolle nach {{ operator.log_retention_days }} Tagen.
 Um den Dienst zu betreiben und Fehler zu finden, zeichnet die App auf dem Server technische
 Betriebsprotokolle und Ablaufverfolgungen (Traces) auf: Ihre Nutzerkennung (eine zufällige
 ID, keine E-Mail-Adresse), wann Sie welche Art von Aktion ausgeführt haben (z. B. „Artikel
-abgehakt“), Fehlercodes und Laufzeiten. Inhalte wie Artikelnamen, E-Mail-Adressen,
-Passwörter oder Codes stehen darin nicht. Zusätzlich erfassen wir Kennzahlen ohne
-Personenbezug, etwa wie lange Anfragen dauern.
+abgehakt“), Fehlercodes und Laufzeiten. Dazu gehört auch, über welchen Anmeldedienst Sie
+sich angemeldet haben, welche Art von E-Mail wir Ihnen geschickt haben (z. B. einen
+Registrierungscode), wann und wie lange Ihre Geräte für Live-Aktualisierungen verbunden
+waren und wie viele davon eine Änderung erhalten haben. Inhalte wie Artikelnamen,
+E-Mail-Adressen, Passwörter oder Codes stehen darin nicht. Zusätzlich erfassen wir
+Kennzahlen ohne Personenbezug, etwa wie lange Anfragen dauern, wie oft ein Fehler auftritt
+oder wie groß die Datenbank ist.
 {% if operator.observability_provider %}
 Das Protokollsystem betreibt {{ operator.observability_provider }} für uns.
 {% else %}

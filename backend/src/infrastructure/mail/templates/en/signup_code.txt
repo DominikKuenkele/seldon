@@ -1,0 +1,13 @@
+{% extends "en/layout.txt" %}
+{% block subject %}Seldon: Your confirmation code {{ code }}{% endblock %}
+{% block body %}
+Enter this code in the app to create your account:
+
+    {{ code }}
+
+The code is valid for {{ code_minutes }} minutes.
+{%- endblock %}
+{% block reason %}
+You're receiving this email because an account is being created at Seldon
+with this address. If this wasn't you, you can ignore it.
+{%- endblock %}

@@ -55,9 +55,12 @@ logs after {{ operator.log_retention_days }} days.
 
 To run the service and find errors, the server records technical operating logs and
 traces: your user identifier (a random ID, not your email address), when you performed
-which kind of action (e.g. "ticked off an item"), error codes and durations. They don't
-contain content such as item names, email addresses, passwords or codes. We also collect
-figures without any personal reference, such as how long requests take.
+which kind of action (e.g. "ticked off an item"), error codes and durations. This includes
+which sign-in provider you used, which kind of email we sent you (e.g. a sign-up code),
+when and how long your devices were connected for live updates, and how many of them
+received a change. They don't contain content such as item names, email addresses,
+passwords or codes. We also collect figures without any personal reference, such as how
+long requests take, how often an error occurs or how large the database is.
 {% if operator.observability_provider %}
 {{ operator.observability_provider }} runs the logging system for us.
 {% else %}

@@ -1,0 +1,13 @@
+{% extends "de/layout.txt" %}
+{% block subject %}Seldon: Deine E-Mail-Adresse wurde geändert{% endblock %}
+{% block body %}
+dein Konto bei Seldon verwendet ab jetzt eine andere E-Mail-Adresse, und deine
+anderen Geräte wurden abgemeldet.
+
+Warst du das nicht, melde dich bitte sofort
+{%- if operator %} bei {{ operator.email }}{% else %} beim Betreiber der App{% endif %}.
+{%- endblock %}
+{% block reason %}
+Du bekommst diese E-Mail, weil diese Adresse bisher zu deinem Konto bei Seldon
+gehörte.
+{%- endblock %}

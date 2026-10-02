@@ -38,7 +38,8 @@ impl DIContainer {
     }
 
     pub fn with_pool(config: Config, pool: PgPool) -> Result<Self, Box<dyn std::error::Error>> {
-        let mailer = SmtpMailer::new(&config.smtp).map_err(|error| error.0)?;
+        let mailer = SmtpMailer::new(&config.smtp, config.legal.operator.as_ref())
+            .map_err(|error| error.0)?;
         let oidc_providers: Vec<Arc<dyn OidcProvider>> = config
             .auth
             .oidc_providers

@@ -1,0 +1,12 @@
+{% extends "en/layout.txt" %}
+{% block subject %}Seldon: You already have an account{% endblock %}
+{% block body %}
+Someone tried to create a new account with this email address, but it already
+has one: just sign in to the app. If you can't get in anymore, use "Can't sign
+in?" on the sign-in screen.
+{%- endblock %}
+{% block reason %}
+You're receiving this email because someone tried to create an account at
+Seldon with this address. If this wasn't you, you can ignore it; nothing about
+your account has changed.
+{%- endblock %}

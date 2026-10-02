@@ -1,0 +1,13 @@
+{% extends "de/layout.txt" %}
+{% block subject %}Seldon: Dein Bestätigungscode {{ code }}{% endblock %}
+{% block body %}
+gib diesen Code in der App ein, um dein Konto anzulegen:
+
+    {{ code }}
+
+Der Code ist {{ code_minutes }} Minuten gültig.
+{%- endblock %}
+{% block reason %}
+Du bekommst diese E-Mail, weil mit dieser Adresse ein Konto bei Seldon
+angelegt wird. Warst du das nicht, kannst du sie ignorieren.
+{%- endblock %}
