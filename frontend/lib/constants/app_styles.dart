@@ -7,6 +7,14 @@ class AppStyles {
   static const Color borderGray = Color(0xFFEEEEEE);
   static const Color errorRed = Colors.red;
 
+  // The logo's colours, as in assets/branding/seldon-icon-light.svg.
+  static const Color brandAmber = Color(0xFFF8B42A);
+  static const Color brandAmberDeep = Color(0xFFF09A1E);
+  static const Color brandCoral = Color(0xFFFF7E65);
+  static const Color brandPink = Color(0xFFF7537F);
+  static const Color brandTeal = Color(0xFF3DC7BD);
+  static const Color brandTealDeep = Color(0xFF22A9A8);
+
   static const double pillButtonRadius = 34.0;
   static const double sheetRadius = 16.0;
   static const double fabSize = 80.0;

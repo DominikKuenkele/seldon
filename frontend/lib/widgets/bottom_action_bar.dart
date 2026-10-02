@@ -16,6 +16,9 @@ class BottomActionBar extends StatelessWidget {
   final VoidCallback onFabTap;
   final VoidCallback onFabSubmit;
   final bool compact;
+  final Key? basketKey;
+  final Key? shopKey;
+  final Key? fabKey;
 
   static const _height = 86.0;
 
@@ -41,6 +44,9 @@ class BottomActionBar extends StatelessWidget {
     required this.onFabTap,
     required this.onFabSubmit,
     this.compact = false,
+    this.basketKey,
+    this.shopKey,
+    this.fabKey,
     super.key,
   });
 
@@ -63,12 +69,14 @@ class BottomActionBar extends StatelessWidget {
               child: Row(
                 children: [
                   ContextButton(
+                    key: basketKey,
                     label: basketLabel,
                     icon: Icons.shopping_basket,
                     onTap: onBasketTap,
                   ),
                   const SizedBox(width: AppStyles.spacingSmall),
                   ContextButton(
+                    key: shopKey,
                     label: shopLabel,
                     icon: Icons.store,
                     onTap: onShopTap,
@@ -79,6 +87,7 @@ class BottomActionBar extends StatelessWidget {
             ),
             Center(
               child: MorphingFab(
+                key: fabKey,
                 isExpanded: isFabExpanded,
                 animation: fabAnimation,
                 controller: textController,

@@ -1,0 +1,127 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:seldon/l10n/l10n.dart';
+import 'package:seldon/widgets/coach_marks.dart';
+
+const _color = Color(0xFFFF7E65);
+
+class Tour {
+  final top = GlobalKey();
+  final bottom = GlobalKey();
+  final unmounted = GlobalKey();
+  int done = 0;
+
+  CoachStep step(GlobalKey target, String title, {bool circle = false}) =>
+      CoachStep(target, title, '$title text', _color, circle: circle);
+
+  Future<void> pump(WidgetTester tester, List<CoachStep> steps) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('de'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ColoredBox(
+          color: const Color(0xFFFFFFFF),
+          child: Stack(
+            children: [
+              Column(
+                children: [
+                  SizedBox(key: top, height: 80, width: double.infinity),
+                  const Spacer(),
+                  SizedBox(key: bottom, height: 64, width: 120),
+                ],
+              ),
+              Positioned.fill(
+                child: CoachMarks(steps: steps, onDone: () => done++),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+}
+
+void main() {
+  testWidgets('advances by tapping anywhere', (tester) async {
+    final tour = Tour();
+    await tour.pump(tester, [
+      tour.step(tour.bottom, 'one'),
+      tour.step(tour.top, 'two'),
+      tour.step(tour.bottom, 'three', circle: true),
+    ]);
+    expect(find.text('one'), findsOneWidget);
+    expect(find.text('Tippen, um weiterzumachen'), findsOneWidget);
+
+    await tester.tapAt(const Offset(5, 300));
+    await tester.pumpAndSettle();
+    expect(find.text('two'), findsOneWidget);
+
+    await tester.tapAt(const Offset(5, 300));
+    await tester.pumpAndSettle();
+    expect(find.text('three'), findsOneWidget);
+    expect(find.text('Tippen, um loszulegen'), findsOneWidget);
+    expect(find.text('Überspringen'), findsNothing);
+
+    await tester.tapAt(const Offset(5, 300));
+    await tester.pumpAndSettle();
+    expect(tour.done, 1);
+  });
+
+  testWidgets('skipping finishes once', (tester) async {
+    final tour = Tour();
+    await tour.pump(tester, [
+      tour.step(tour.bottom, 'one'),
+      tour.step(tour.top, 'two'),
+    ]);
+    await tester.tap(find.text('Überspringen'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(5, 300));
+    await tester.pumpAndSettle();
+    expect(tour.done, 1);
+  });
+
+  testWidgets('back skips', (tester) async {
+    final tour = Tour();
+    await tour.pump(tester, [tour.step(tour.bottom, 'one')]);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tour.done, 1);
+  });
+
+  testWidgets('steps without a laid-out target are left out', (tester) async {
+    final tour = Tour();
+    await tour.pump(tester, [
+      tour.step(tour.unmounted, 'hidden'),
+      tour.step(tour.top, 'shown'),
+      tour.step(tour.unmounted, 'hidden too'),
+    ]);
+    expect(find.text('hidden'), findsNothing);
+    expect(find.text('shown'), findsOneWidget);
+
+    await tester.tapAt(const Offset(5, 300));
+    await tester.pumpAndSettle();
+    expect(tour.done, 1);
+  });
+
+  for (final size in [const Size(393, 760), const Size(800, 360)]) {
+    testWidgets('fits at ${size.width}x${size.height}', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final tour = Tour();
+      await tour.pump(tester, [
+        CoachStep(tour.bottom, 'Körbe', 'A basket is a list. ' * 4, _color),
+        CoachStep(tour.top, 'Settings', 'Swipe down. ' * 6, _color),
+      ]);
+      expect(tester.takeException(), isNull);
+      await tester.tapAt(const Offset(5, 200));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+}

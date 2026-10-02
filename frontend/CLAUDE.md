@@ -123,6 +123,28 @@ keyboard open) the screen drops its header and tightens the bottom bar. The sett
 panel never scrolls, since swiping up closes it; in landscape its entries go into two
 columns to fit.
 
+`ShoppingListScreen` composes the list; its pieces live in `lib/widgets/`: the settings
+panel with language picker and about (`settings_panel.dart`), the server switch
+(`server_dialog.dart`), search suggestions (`search_suggestions.dart`), the shared
+`PillInput` behind the add-item and create fields, `VerticalSwipeDetector` for the
+header and settings swipes, and `showToast` for every toast except the account sheet's,
+which draws its own since a `SnackBar` would land behind the sheet.
+
+## Tutorial
+
+`CoachMarks` (`lib/widgets/coach_marks.dart`, drawing in `pen_doodle.dart`) walks through
+the basket button, shop button, + and header without dimming the app: each step draws an
+oval around its target and an arrow from a short text in a felt-tip-like stroke, animated
+as if drawn, in one of the logo's colours (`AppStyles.brand*`); the list area stays blank
+meanwhile. A step whose target isn't laid out is skipped, and `avoid` keeps the ovals
+around the two pills off the + button that overlaps them.
+
+`Onboarding` (`lib/widgets/onboarding.dart`) owns the first-start hints so the screen only
+places its keys: the tutorial targets, the steps, and the order tutorial → privacy card.
+The tutorial starts by itself only on a fresh start (`Onboarding.tutorialSeen`, a
+per-device `OnceFlag`, is unset and the first load finds no baskets); otherwise the flag
+is set silently, so an existing user never sees it. Settings → Tutorial replays it.
+
 ## Sync loop
 
 `SyncService` (`lib/services/sync_service.dart`) runs after every local mutation, when
@@ -223,9 +245,9 @@ coalescing absorbs the echo of this device's own changes.
   each confirmed with a passkey if there is one, otherwise password + code; deleting the
   account (a warning, plus a proof for direct accounts), which then starts over as a new
   guest; and logout.
-- **Privacy notice:** guests are created without any screen, so `ShoppingListScreen` shows
-  a one-time card linking the privacy policy once its URL is known
-  (`LegalService.privacyNoticeSeen`). It floats below the header over the list's usually
+- **Privacy notice:** guests are created without any screen, so `Onboarding` shows a
+  one-time `PrivacyNoticeCard` linking the privacy policy once its URL is known
+  (`LegalService.privacyNoticeSeen`, a `OnceFlag`) and the tutorial is done. It floats below the header over the list's usually
   empty top, since a `MaterialBanner` would push the whole screen down.
 
 ## Sharing

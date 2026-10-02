@@ -14,26 +14,27 @@ import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/debug_service.dart';
-import '../services/legal_service.dart';
 import '../services/locale_service.dart';
 import '../services/profile_service.dart';
-import '../services/server_config.dart';
 import '../services/shopping_lists.dart';
 import '../services/sync_events_service.dart';
 import '../services/sync_service.dart';
 import '../widgets/account_sheet.dart';
 import '../widgets/bottom_action_bar.dart';
+import '../widgets/coach_marks.dart';
+import '../widgets/onboarding.dart';
 import '../widgets/debug_sheet.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/search_suggestions.dart';
 import '../widgets/seldon_mark.dart';
 import '../widgets/selection_sheet.dart';
-import '../widgets/legal_links.dart';
+import '../widgets/settings_panel.dart';
 import '../widgets/morphing_fab.dart';
 import '../widgets/pull_up_to_refresh.dart';
-import 'legal_page.dart';
 import '../widgets/share_sheet.dart';
-import '../widgets/sheet_handle.dart';
 import '../widgets/shopping_item_card.dart';
+import '../widgets/toast.dart';
+import '../widgets/vertical_swipe_detector.dart';
 
 class ShoppingListScreen extends StatefulWidget {
   const ShoppingListScreen({super.key});
@@ -57,9 +58,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   StreamSubscription<void>? _authenticationFailureSubscription;
 
   final ShoppingLists _lists = ShoppingLists();
-  double _headerDragDistance = 0;
-  double _settingsDragDistance = 0;
-  String? _privacyNoticeUrl;
+  late final Onboarding _onboarding = Onboarding(
+    language: () => Localizations.localeOf(context).languageCode,
+  );
   bool isFabExpanded = false;
   List<Item> suggestions = [];
   String _lastSearchQuery = '';
@@ -74,16 +75,12 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   @override
   void initState() {
     super.initState();
-    _reload();
+    _initialLoad();
     _textController.addListener(_onSearchChanged);
     _focusNode.addListener(_onFocusChanged);
     _initializeAnimation();
     _setupSyncListener();
     _debugService.addListener(_onDebugChanged);
-    LegalService().addListener(_showPrivacyNoticeOnce);
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _showPrivacyNoticeOnce(),
-    );
     refreshProfile();
     _syncEvents.start();
     // Only while visible: the OS suspends backgrounded apps anyway.
@@ -101,95 +98,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     if (mounted) setState(() {});
   }
 
-  Future<void> _changeServer() async {
-    final url = await showDialog<String>(
-      context: context,
-      builder: (context) => const _ServerDialog(),
-    );
-    if (url == null || url == ServerConfig.url || !mounted) return;
-    final l10n = context.l10n;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(l10n.server),
-        content: Text(l10n.serverSwitchWarning),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.serverSwitch),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await AuthService().logout();
-    await ServerConfig.choose(url);
-    await LegalService().forget();
-    unawaited(LegalService().refresh());
-    if (mounted) _startOver();
-  }
-
-  /// Guests are created silently on first start, so this is where they first learn
-  /// that their lists are stored on the server.
-  void _showPrivacyNoticeOnce() {
-    final legal = LegalService();
-    if (!mounted || legal.privacyNoticeSeen) return;
-    final language = Localizations.localeOf(context).languageCode;
-    final privacyUrl = pickLegalUrl(legal.privacyUrls, language);
-    if (privacyUrl == null) return;
-    unawaited(legal.markPrivacyNoticeSeen());
-    setState(() => _privacyNoticeUrl = privacyUrl);
-  }
-
-  Widget _buildPrivacyNotice(String privacyUrl) {
-    return Material(
-      elevation: 3,
-      color: AppStyles.backgroundWhite,
-      borderRadius: BorderRadius.circular(AppStyles.sheetRadius),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Text(context.l10n.privacyNotice),
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: () => openLegalPage(
-                    context,
-                    privacyUrl,
-                    context.l10n.legalPrivacy,
-                  ),
-                  child: Text(context.l10n.legalPrivacy),
-                ),
-                TextButton(
-                  onPressed: () => setState(() => _privacyNoticeUrl = null),
-                  child: Text(context.l10n.ok),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   void _setupSyncListener() {
     _dataRefreshSubscription = _syncService.dataRefreshStream.listen((_) {
       if (mounted) _reload();
     });
     _rejectionSubscription = _syncService.rejectionStream.listen((rejection) {
       if (!mounted) return;
-      _showToast(
+      showToast(
+        context,
         context.l10n.changeNotSaved(
           context.l10n.rejectionReason(rejection.code),
         ),
@@ -200,12 +116,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         .listen((_) {
           if (mounted) _startOver();
         });
-  }
-
-  void _showToast(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 4)),
-    );
   }
 
   void _startOver() {
@@ -227,11 +137,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   @override
   void dispose() {
     _lists.dispose();
+    _onboarding.dispose();
     _dataRefreshSubscription?.cancel();
     _rejectionSubscription?.cancel();
     _authenticationFailureSubscription?.cancel();
     _debugService.removeListener(_onDebugChanged);
-    LegalService().removeListener(_showPrivacyNoticeOnce);
     _lifecycleListener.dispose();
     _syncEvents.stop();
     _textController.removeListener(_onSearchChanged);
@@ -279,17 +189,24 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     }
   }
 
+  Future<void> _initialLoad() async {
+    await _reload();
+    if (mounted) {
+      _onboarding.onFirstLoad(hasBaskets: _lists.baskets.isNotEmpty);
+    }
+  }
+
   Future<void> _reload() async {
     try {
       await _lists.reload();
     } catch (_) {
-      if (mounted) _showToast(context.l10n.errorLoadFailed);
+      if (mounted) showToast(context, context.l10n.errorLoadFailed);
     }
   }
 
   Future<void> _refresh() async {
     if (!ConnectivityService().isOnline) {
-      _showToast(context.l10n.offlineShowingLastSynced);
+      showToast(context, context.l10n.offlineShowingLastSynced);
     }
     await _syncService.sync(force: true);
     if (!mounted) return;
@@ -318,7 +235,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     final shop = _lists.currentShop;
     if (basket == null) return;
     if (shop == null) {
-      _showToast(context.l10n.selectShopBeforeConsuming);
+      showToast(context, context.l10n.selectShopBeforeConsuming);
       return;
     }
 
@@ -333,7 +250,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     try {
       await _lists.consumeItem(basket.id, itemId, shop.id);
     } catch (_) {
-      if (mounted) _showToast(context.l10n.errorGeneric);
+      if (mounted) showToast(context, context.l10n.errorGeneric);
     }
     if (!mounted) return;
     setState(() {
@@ -353,7 +270,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     try {
       await _lists.removeItem(basket.id, itemId);
     } catch (_) {
-      if (mounted) _showToast(context.l10n.errorGeneric);
+      if (mounted) showToast(context, context.l10n.errorGeneric);
     }
     if (mounted) setState(() => deletingItems.remove(itemId));
   }
@@ -366,7 +283,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     try {
       await _lists.removeItem(basket.id, itemId);
     } catch (_) {
-      if (mounted) _showToast(context.l10n.errorGeneric);
+      if (mounted) showToast(context, context.l10n.errorGeneric);
     }
     if (mounted) setState(() => _swipedAwayItems.remove(itemId));
   }
@@ -376,26 +293,26 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     try {
       await _apiService.deleteItem(itemId);
     } catch (_) {
-      if (mounted) _showToast(context.l10n.errorGeneric);
+      if (mounted) showToast(context, context.l10n.errorGeneric);
     }
   }
 
   Future<void> _addItemToBasket(String itemName) async {
     if (_lists.currentBasket == null) {
-      _showToast(context.l10n.selectBasketBeforeAdding);
+      showToast(context, context.l10n.selectBasketBeforeAdding);
       return;
     }
 
     try {
       await _lists.addItem(itemName);
     } catch (_) {
-      if (mounted) _showToast(context.l10n.errorGeneric);
+      if (mounted) showToast(context, context.l10n.errorGeneric);
     }
   }
 
   void _expandFab() {
     if (_lists.currentBasket == null) {
-      _showToast(context.l10n.selectBasketBeforeAdding);
+      showToast(context, context.l10n.selectBasketBeforeAdding);
       return;
     }
     setState(() => isFabExpanded = true);
@@ -437,7 +354,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     try {
       await _lists.createBasket(name);
     } catch (_) {
-      if (mounted) _showToast(context.l10n.errorGeneric);
+      if (mounted) showToast(context, context.l10n.errorGeneric);
     }
   }
 
@@ -446,7 +363,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     try {
       await _lists.createShop(name);
     } catch (_) {
-      if (mounted) _showToast(context.l10n.errorGeneric);
+      if (mounted) showToast(context, context.l10n.errorGeneric);
     }
   }
 
@@ -476,7 +393,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       await delete();
       return true;
     } catch (_) {
-      if (mounted) _showToast(context.l10n.errorGeneric);
+      if (mounted) showToast(context, context.l10n.errorGeneric);
       return false;
     }
   }
@@ -591,49 +508,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     );
   }
 
-  String _languageLabel(String? language) {
-    if (language == null) return context.l10n.languageSystemDefault;
-    final locale = localeFromTag(language);
-    return AppLocalizations.delegate.isSupported(locale)
-        ? lookupAppLocalizations(locale).languageName
-        : language;
-  }
-
-  Future<void> _showLanguagePicker() async {
-    final current = LocaleService().language;
-    final options = <String?>[
-      null,
-      ...AppLocalizations.supportedLocales.map((l) => l.toLanguageTag()),
-    ];
-    final chosen = await showDialog<({String? language})>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(context.l10n.language),
-        children: [
-          for (final option in options)
-            SimpleDialogOption(
-              onPressed: () => Navigator.of(context).pop((language: option)),
-              child: Row(
-                children: [
-                  Expanded(child: Text(_languageLabel(option))),
-                  if (option == current) const Icon(Icons.check),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-    if (chosen == null || chosen.language == current) return;
-    try {
-      await LocaleService().setLanguage(chosen.language);
-    } on AuthException catch (e) {
-      if (!mounted) return;
-      _showToast(
-        context.l10n.languageNotSaved(context.l10n.authError(e.error)),
-      );
-    }
-  }
-
   void _showAccountSheet(Profile profile) {
     showModalBottomSheet<void>(
       context: context,
@@ -652,35 +526,15 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   Future<void> _showSettings() async {
     final profile = await _authService.cachedProfile();
     if (!mounted) return;
-    showGeneralDialog(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.black54,
-      transitionDuration: const Duration(milliseconds: 300),
-      pageBuilder: (context, animation, secondaryAnimation) {
-        return Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: AppConstants.maxContentWidth,
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: _buildSettingsSheet(profile),
-            ),
-          ),
-        );
+    showSettingsPanel(
+      context,
+      profile: profile,
+      onAccount: () => _showAccountSheet(profile),
+      onTutorial: () {
+        if (isFabExpanded) _collapseFab();
+        _onboarding.startTutorial();
       },
-      transitionBuilder: (context, animation, secondaryAnimation, child) {
-        return SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, -1),
-            end: Offset.zero,
-          ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOut)),
-          child: child,
-        );
-      },
+      onServerChanged: _startOver,
     );
   }
 
@@ -714,9 +568,24 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && isFabExpanded) _collapseFab();
       },
-      child: ListenableBuilder(
-        listenable: _lists,
-        builder: (context, _) => _buildScaffold(),
+      child: Stack(
+        children: [
+          ListenableBuilder(
+            listenable: Listenable.merge([_lists, _onboarding]),
+            builder: (context, _) => _buildScaffold(),
+          ),
+          Positioned.fill(
+            child: ListenableBuilder(
+              listenable: _onboarding,
+              builder: (context, _) => _onboarding.tutorialShowing
+                  ? CoachMarks(
+                      steps: _onboarding.tutorialSteps(context.l10n),
+                      onDone: _onboarding.endTutorial,
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -757,12 +626,17 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
                                     },
                                     child: _buildItemsList(),
                                   ),
-                                  if (_privacyNoticeUrl case final url?)
+                                  if (_onboarding.privacyNoticeUrl
+                                      case final url?)
                                     Positioned(
                                       top: AppStyles.spacingSmall,
                                       left: AppStyles.spacingLarge,
                                       right: AppStyles.spacingLarge,
-                                      child: _buildPrivacyNotice(url),
+                                      child: PrivacyNoticeCard(
+                                        privacyUrl: url,
+                                        onDismiss:
+                                            _onboarding.dismissPrivacyNotice,
+                                      ),
                                     ),
                                 ],
                               ),
@@ -779,6 +653,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
                               onFabTap: _expandFab,
                               onFabSubmit: _submitItem,
                               compact: compact,
+                              basketKey: _onboarding.targets.basketButton,
+                              shopKey: _onboarding.targets.shopButton,
+                              fabKey: _onboarding.targets.addButton,
                             ),
                           ],
                         ),
@@ -787,11 +664,15 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
                             bottom: inputCenter,
                             left: AppStyles.spacingLarge,
                             right: AppStyles.spacingLarge,
-                            child: _buildSearchResults(
-                              area.maxHeight -
+                            child: SearchSuggestions(
+                              items: suggestions,
+                              availableHeight:
+                                  area.maxHeight -
                                   inputCenter -
                                   MorphingFab.expandedHeight / 2 -
                                   AppStyles.spacingSmall,
+                              onSelect: _handleItemSelection,
+                              onDelete: _deleteSearchItem,
                             ),
                           ),
                       ],
@@ -803,104 +684,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
           },
         ),
       ),
-    );
-  }
-
-  static const _maxSuggestionsHeight = 300.0;
-
-  Widget _buildSearchResults(double availableHeight) {
-    return TextFieldTapRegion(
-      child: _buildSearchResultsContent(
-        availableHeight.clamp(0, _maxSuggestionsHeight),
-      ),
-    );
-  }
-
-  Widget _buildSearchResultsContent(double maxHeight) {
-    const radius = MorphingFab.expandedHeight / 2;
-    return Stack(
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: radius),
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(radius),
-            ),
-            child: ColoredBox(
-              color: Colors.white,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxHeight),
-                child: ListView.builder(
-                  padding: EdgeInsets.zero,
-                  shrinkWrap: true,
-                  itemCount: suggestions.length,
-                  itemBuilder: (context, index) {
-                    final item = suggestions[index];
-                    return Dismissible(
-                      key: ValueKey(item.id),
-                      direction: DismissDirection.startToEnd,
-                      onDismissed: (direction) => _deleteSearchItem(item.id),
-                      background: Container(
-                        alignment: Alignment.centerLeft,
-                        padding: const EdgeInsets.only(left: 20),
-                        color: Colors.red.withValues(alpha: 0.2),
-                        child: const Icon(
-                          Icons.delete,
-                          color: Colors.red,
-                          size: 24,
-                        ),
-                      ),
-                      child: InkWell(
-                        onTapDown: (_) => _handleItemSelection(item.name),
-                        child: Column(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 16,
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.search,
-                                    size: 20,
-                                    color: Colors.grey,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      item.name,
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        color: Colors.black,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (index < suggestions.length - 1)
-                              const Divider(
-                                height: 1,
-                                thickness: 1,
-                                color: Color(0xFFEEEEEE),
-                              ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
-        ),
-        const Positioned.fill(
-          child: IgnorePointer(
-            child: CustomPaint(painter: _OpenBottomOutline(radius)),
-          ),
-        ),
-      ],
     );
   }
 
@@ -945,17 +728,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   Widget _buildTitle() {
-    return GestureDetector(
+    return VerticalSwipeDetector(
+      key: _onboarding.targets.header,
       behavior: HitTestBehavior.opaque,
       onTap: _showSettings,
-      onVerticalDragStart: (_) => _headerDragDistance = 0,
-      onVerticalDragUpdate: (details) =>
-          _headerDragDistance += details.primaryDelta ?? 0,
-      onVerticalDragEnd: (details) {
-        if (_headerDragDistance > 24 || (details.primaryVelocity ?? 0) > 300) {
-          _showSettings();
-        }
-      },
+      onSwipeDown: _showSettings,
       child: Column(
         children: [
           Container(
@@ -1005,6 +782,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   );
 
   Widget _buildItemsContent() {
+    if (_onboarding.tutorialShowing) return const SizedBox.expand();
     if (_lists.isLoadingLists) return _scrollableFill(_loadingIndicator);
 
     if (_lists.currentBasket == null) {
@@ -1069,224 +847,4 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   static const _loadingIndicator = Center(
     child: CircularProgressIndicator(color: AppStyles.primaryBlack),
   );
-
-  Widget _buildSettingsSheet(Profile profile) {
-    final tiles = [
-      if (profile.isGuest)
-        ListTile(
-          leading: const Icon(
-            Icons.person_outline,
-            color: AppStyles.primaryBlack,
-          ),
-          title: Text(context.l10n.accountCreate),
-          subtitle: Text(context.l10n.accountGuest),
-          onTap: () {
-            Navigator.pop(context);
-            Navigator.of(context).pushNamed('/auth');
-          },
-        )
-      else
-        ListTile(
-          leading: const Icon(
-            Icons.person_outline,
-            color: AppStyles.primaryBlack,
-          ),
-          title: Text(context.l10n.account),
-          subtitle: Text(profile.email ?? ''),
-          onTap: () {
-            Navigator.pop(context);
-            _showAccountSheet(profile);
-          },
-        ),
-      ListTile(
-        leading: const Icon(Icons.language, color: AppStyles.primaryBlack),
-        title: Text(context.l10n.language),
-        subtitle: Text(_languageLabel(LocaleService().language)),
-        onTap: () {
-          Navigator.pop(context);
-          _showLanguagePicker();
-        },
-      ),
-      if (ServerConfig.isChoosable)
-        ListTile(
-          leading: const Icon(Icons.dns, color: AppStyles.primaryBlack),
-          title: Text(context.l10n.server),
-          subtitle: Text(ServerConfig.url),
-          onTap: () {
-            Navigator.pop(context);
-            _changeServer();
-          },
-        ),
-      ListTile(
-        leading: const Icon(Icons.info_outline, color: AppStyles.primaryBlack),
-        title: Text(context.l10n.about),
-        onTap: () {
-          Navigator.pop(context);
-          showAboutDialog(
-            context: context,
-            applicationName: AppConstants.appName,
-            applicationIcon: const SeldonMark(size: 32),
-            applicationLegalese: AppConstants.legalese,
-            children: const [SizedBox(height: 16), LegalLinks()],
-          );
-        },
-      ),
-    ];
-    final twoColumns =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
-    return GestureDetector(
-      onVerticalDragStart: (_) => _settingsDragDistance = 0,
-      onVerticalDragUpdate: (details) =>
-          _settingsDragDistance += details.primaryDelta ?? 0,
-      onVerticalDragEnd: (details) {
-        if (_settingsDragDistance < -24 ||
-            (details.primaryVelocity ?? 0) < -300) {
-          Navigator.pop(context);
-        }
-      },
-      child: Container(
-        width: double.infinity,
-        decoration: const BoxDecoration(
-          color: AppStyles.backgroundWhite,
-          borderRadius: BorderRadius.vertical(
-            bottom: Radius.circular(AppStyles.sheetRadius),
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(height: MediaQuery.paddingOf(context).top + 16),
-            Text(context.l10n.settings, style: AppStyles.sheetTitleStyle),
-            const SizedBox(height: 8),
-            const SheetHandle(),
-            SizedBox(
-              height: twoColumns
-                  ? AppStyles.spacingSmall
-                  : AppStyles.spacingLarge,
-            ),
-            if (twoColumns)
-              LayoutBuilder(
-                builder: (context, constraints) => Wrap(
-                  children: [
-                    for (final tile in tiles)
-                      SizedBox(width: constraints.maxWidth / 2, child: tile),
-                  ],
-                ),
-              )
-            else
-              ...tiles,
-            const SizedBox(height: 16),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The input field below draws the bottom edge; the sides run down to the
-/// middle of its rounded ends.
-class _OpenBottomOutline extends CustomPainter {
-  final double radius;
-
-  const _OpenBottomOutline(this.radius);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const inset = 1.0;
-    final arc = Radius.circular(radius - inset);
-    final path = Path()
-      ..moveTo(inset, size.height)
-      ..lineTo(inset, radius)
-      ..arcToPoint(Offset(radius, inset), radius: arc)
-      ..lineTo(size.width - radius, inset)
-      ..arcToPoint(Offset(size.width - inset, radius), radius: arc)
-      ..lineTo(size.width - inset, size.height);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2 * inset
-        ..color = Colors.black,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_OpenBottomOutline oldDelegate) =>
-      oldDelegate.radius != radius;
-}
-
-class _ServerDialog extends StatefulWidget {
-  const _ServerDialog();
-
-  @override
-  State<_ServerDialog> createState() => _ServerDialogState();
-}
-
-class _ServerDialogState extends State<_ServerDialog> {
-  final _controller = TextEditingController(text: ServerConfig.url);
-  String? _error;
-  bool _checking = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final l10n = context.l10n;
-    final url = ServerConfig.normalize(_controller.text);
-    if (url == null) {
-      setState(() => _error = l10n.serverInvalid);
-      return;
-    }
-    setState(() {
-      _checking = true;
-      _error = null;
-    });
-    final reachable = await ServerConfig.isReachable(url);
-    if (!mounted) return;
-    if (reachable) {
-      Navigator.of(context).pop(url);
-    } else {
-      setState(() {
-        _checking = false;
-        _error = l10n.serverUnreachable;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return AlertDialog(
-      scrollable: true,
-      title: Text(l10n.server),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(l10n.serverHint),
-          TextField(
-            controller: _controller,
-            keyboardType: TextInputType.url,
-            autocorrect: false,
-            decoration: InputDecoration(errorText: _error),
-            onSubmitted: (_) => _submit(),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => _controller.text = ServerConfig.defaultUrl,
-          child: Text(l10n.serverUseDefault),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel),
-        ),
-        TextButton(onPressed: _checking ? null : _submit, child: Text(l10n.ok)),
-      ],
-    );
-  }
 }

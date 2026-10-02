@@ -23,3 +23,23 @@ class SecureKeyValueStore implements KeyValueStore {
   @override
   Future<void> delete(String key) => _storage.delete(key: key);
 }
+
+class OnceFlag {
+  final String key;
+  final KeyValueStore _storage;
+  bool isSet = false;
+
+  OnceFlag(this.key, {this._storage = const SecureKeyValueStore()});
+
+  Future<void> load() async => isSet = await _storage.read(key) == 'true';
+
+  Future<void> set() async {
+    isSet = true;
+    await _storage.write(key, 'true');
+  }
+
+  Future<void> clear() async {
+    isSet = false;
+    await _storage.delete(key);
+  }
+}

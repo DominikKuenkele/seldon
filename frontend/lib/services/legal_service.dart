@@ -15,18 +15,17 @@ class LegalService extends ChangeNotifier {
   LegalService._internal();
 
   static const String _cacheKey = 'legal_urls';
-  static const String _noticeSeenKey = 'privacy_notice_seen';
   static const String _documentsKey = 'legal_documents';
 
   final KeyValueStore _storage = const SecureKeyValueStore();
 
   Map<String, String> imprintUrls = {};
   Map<String, String> privacyUrls = {};
-  bool privacyNoticeSeen = false;
+  final privacyNoticeSeen = OnceFlag('privacy_notice_seen');
   Map<String, String> _documents = {};
 
   Future<void> loadCached() async {
-    privacyNoticeSeen = await _storage.read(_noticeSeenKey) == 'true';
+    await privacyNoticeSeen.load();
     final documents = await _storage.read(_documentsKey);
     if (documents != null) {
       _documents = (json.decode(documents) as Map<String, dynamic>)
@@ -83,17 +82,11 @@ class LegalService extends ChangeNotifier {
   Future<void> forget() async {
     imprintUrls = {};
     privacyUrls = {};
-    privacyNoticeSeen = false;
     _documents = {};
     await _storage.delete(_cacheKey);
     await _storage.delete(_documentsKey);
-    await _storage.delete(_noticeSeenKey);
+    await privacyNoticeSeen.clear();
     notifyListeners();
-  }
-
-  Future<void> markPrivacyNoticeSeen() async {
-    privacyNoticeSeen = true;
-    await _storage.write(_noticeSeenKey, 'true');
   }
 
   void _apply(Map<String, dynamic> body) {

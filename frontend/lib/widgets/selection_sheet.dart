@@ -1,9 +1,8 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../constants/app_constants.dart';
 import '../l10n/l10n.dart';
 import 'empty_state.dart';
+import 'pill_input.dart';
 import 'sheet_handle.dart';
 
 class SelectionSheet<T> extends StatefulWidget {
@@ -260,40 +259,20 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
   }
 
   Widget _buildNameField() {
-    return TextFieldTapRegion(
-      child: Container(
-        height: 56,
-        padding: const EdgeInsets.only(left: 20),
-        decoration: BoxDecoration(
-          border: Border.all(color: Colors.black, width: 2),
-          borderRadius: BorderRadius.circular(28),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _nameController,
-                autofocus: true,
-                textCapitalization: TextCapitalization.sentences,
-                inputFormatters: [
-                  LengthLimitingTextInputFormatter(AppConstants.maxNameLength),
-                ],
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  hintText: widget.createHint,
-                  isDense: true,
-                ),
-                onTapOutside: (_) => _cancelCreating(),
-                onSubmitted: (_) => _submitName(),
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.check),
-              tooltip: widget.createLabel,
-              onPressed: _submitName,
-            ),
-          ],
-        ),
+    return Container(
+      height: 56,
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.black, width: 2),
+        borderRadius: BorderRadius.circular(28),
+      ),
+      child: PillInput(
+        controller: _nameController,
+        hint: widget.createHint,
+        confirmLabel: widget.createLabel,
+        onSubmit: _submitName,
+        onTapOutside: (_) => _cancelCreating(),
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
       ),
     );
   }

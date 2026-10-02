@@ -9,6 +9,7 @@ import '../services/auth_service.dart';
 import '../services/oidc_login.dart';
 import '../widgets/code_field.dart';
 import '../widgets/legal_links.dart';
+import '../widgets/toast.dart';
 import '../widgets/seldon_mark.dart';
 
 enum _Step {
@@ -85,21 +86,13 @@ class _AuthScreenState extends State<AuthScreen> {
       if (!mounted) return;
       if (e.error == AuthError.expired) setState(_restart);
       if (e.error != AuthError.cancelled) {
-        _showError(context.l10n.authError(e.error));
+        showToast(context, context.l10n.authError(e.error));
       }
     } catch (_) {
-      if (mounted) _showError(context.l10n.errorGeneric);
+      if (mounted) showToast(context, context.l10n.errorGeneric);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
-  }
-
-  void _showError(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(message), duration: const Duration(seconds: 4)),
-      );
   }
 
   void _restart() {
@@ -178,7 +171,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _startPasswordReset() async {
     final email = _emailController.text.trim();
     if (!email.contains('@')) {
-      _showError(context.l10n.authInvalidEmail);
+      showToast(context, context.l10n.authInvalidEmail);
       return;
     }
     await _run(() async {
@@ -192,7 +185,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _submitPasswordReset() async {
     final newPassword = _newPasswordController.text;
     if (newPassword.isNotEmpty && newPassword.length < minPasswordLength) {
-      _showError(context.l10n.authPasswordTooShort(minPasswordLength));
+      showToast(context, context.l10n.authPasswordTooShort(minPasswordLength));
       return;
     }
     await _run(() async {
@@ -517,8 +510,7 @@ class _AuthScreenState extends State<AuthScreen> {
             ClipboardData(text: _recoveryCodes.join('\n')),
           );
           if (mounted) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(SnackBar(content: Text(l10n.authRecoveryCopied)));
+            showToast(context, l10n.authRecoveryCopied);
           }
         },
       ),

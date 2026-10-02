@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../constants/app_styles.dart';
+
 class SeldonMark extends StatelessWidget {
   final double size;
   final Color? color;
@@ -29,13 +31,6 @@ class _SeldonMarkPainter extends CustomPainter {
 
   static const _bounds = Rect.fromLTRB(422, 226, 876, 793);
 
-  static const _amber = Color(0xFFF8B42A);
-  static const _amberEnd = Color(0xFFF09A1E);
-  static const _coral = Color(0xFFFF7E65);
-  static const _pink = Color(0xFFF7537F);
-  static const _teal = Color(0xFF3DC7BD);
-  static const _darkTeal = Color(0xFF22A9A8);
-
   @override
   void paint(Canvas canvas, Size size) {
     final scale = math.min(
@@ -57,8 +52,8 @@ class _SeldonMarkPainter extends CustomPainter {
         ..lineTo(695, 272),
       20,
       _gradient(const Offset(523, 352), const Offset(653, 291), [
-        _coral,
-        _amber,
+        AppStyles.brandCoral,
+        AppStyles.brandAmber,
       ]),
     );
     _stroke(
@@ -68,8 +63,8 @@ class _SeldonMarkPainter extends CustomPainter {
         ..lineTo(704, 481),
       20,
       _gradient(const Offset(523, 394), const Offset(660, 460), [
-        _coral,
-        _pink,
+        AppStyles.brandCoral,
+        AppStyles.brandPink,
       ]),
     );
     _stroke(
@@ -80,13 +75,16 @@ class _SeldonMarkPainter extends CustomPainter {
         ..quadraticBezierTo(566, 562, 528, 562)
         ..lineTo(471, 572),
       20,
-      _gradient(const Offset(658, 499), const Offset(517, 554), [_pink, _teal]),
+      _gradient(const Offset(658, 499), const Offset(517, 554), [
+        AppStyles.brandPink,
+        AppStyles.brandTeal,
+      ]),
     );
 
     final arrow = _gradient(
       const Offset(722, 435),
       const Offset(862, 418),
-      [_pink, _amber, _amberEnd],
+      [AppStyles.brandPink, AppStyles.brandAmber, AppStyles.brandAmberDeep],
       [0, 0.4, 1],
     );
     _stroke(
@@ -120,18 +118,18 @@ class _SeldonMarkPainter extends CustomPainter {
         ..lineTo(794, 634),
       28,
       _gradient(const Offset(514, 594), const Offset(794, 690), [
-        _teal,
-        _darkTeal,
+        AppStyles.brandTeal,
+        AppStyles.brandTealDeep,
       ]),
     );
 
     for (final (center, radius, nodeColor) in const [
-      (Offset(695, 272), 46.0, _amber),
-      (Offset(479, 373), 49.0, _coral),
-      (Offset(704, 481), 49.0, _pink),
-      (Offset(471, 572), 49.0, _teal),
-      (Offset(578, 758), 35.0, _darkTeal),
-      (Offset(710, 758), 35.0, _darkTeal),
+      (Offset(695, 272), 46.0, AppStyles.brandAmber),
+      (Offset(479, 373), 49.0, AppStyles.brandCoral),
+      (Offset(704, 481), 49.0, AppStyles.brandPink),
+      (Offset(471, 572), 49.0, AppStyles.brandTeal),
+      (Offset(578, 758), 35.0, AppStyles.brandTealDeep),
+      (Offset(710, 758), 35.0, AppStyles.brandTealDeep),
     ]) {
       canvas.drawCircle(center, radius, Paint()..color = color ?? nodeColor);
     }

@@ -1,9 +1,8 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../constants/app_constants.dart';
 import '../constants/app_styles.dart';
 import '../l10n/l10n.dart';
+import 'pill_input.dart';
 
 class MorphingFab extends StatelessWidget {
   final bool isExpanded;
@@ -61,37 +60,12 @@ class MorphingFab extends StatelessWidget {
   }
 
   Widget _buildTextField(BuildContext context) {
-    return TextFieldTapRegion(
-      child: Padding(
-        padding: const EdgeInsets.only(left: 20, right: 4),
-        child: Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: controller,
-                focusNode: focusNode,
-                inputFormatters: [
-                  LengthLimitingTextInputFormatter(AppConstants.maxNameLength),
-                ],
-                style: const TextStyle(color: Colors.black),
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  hintText: context.l10n.addItemHint,
-                  hintStyle: TextStyle(color: Colors.black54),
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
-                ),
-                onSubmitted: (_) => onSubmit(),
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.check, color: Colors.black),
-              tooltip: context.l10n.add,
-              onPressed: onSubmit,
-            ),
-          ],
-        ),
-      ),
+    return PillInput(
+      controller: controller,
+      focusNode: focusNode,
+      hint: context.l10n.addItemHint,
+      confirmLabel: context.l10n.add,
+      onSubmit: onSubmit,
     );
   }
 
