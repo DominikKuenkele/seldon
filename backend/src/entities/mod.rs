@@ -1,7 +1,9 @@
+pub mod auth;
 pub mod basket;
 pub mod command;
 pub mod item;
 pub mod membership;
+pub mod notification;
 pub mod ordering;
 pub mod passkey;
 pub mod shop;

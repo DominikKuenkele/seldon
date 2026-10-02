@@ -167,7 +167,7 @@ fn provider_with(issuer_url: &str, client_id: &str, trust_email: bool) -> HttpOi
 
 async fn redeem(
     provider: &HttpOidcProvider,
-) -> Result<seldon::domain::auth::OidcTokens, OidcError> {
+) -> Result<seldon::entities::auth::OidcTokens, OidcError> {
     provider
         .redeem("code", "verifier", "de.dominikkuenkele.seldon://auth")
         .await

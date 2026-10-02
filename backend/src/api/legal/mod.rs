@@ -8,7 +8,10 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{api::error::ApiError, config::Config};
+use crate::{
+    api::error::{ApiError, ApiResult},
+    config::Config,
+};
 
 pub mod documents;
 
@@ -73,7 +76,10 @@ pub async fn legal(State(state): State<Arc<LegalState>>) -> Json<LegalResponse> 
     Json(state.links.clone())
 }
 
-pub async fn imprint(State(state): State<Arc<LegalState>>, headers: HeaderMap) -> Response {
+pub async fn imprint(
+    State(state): State<Arc<LegalState>>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
     page(
         state.documents.as_ref().map(LegalDocuments::imprint),
         &headers,
@@ -84,7 +90,7 @@ pub async fn privacy(
     State(state): State<Arc<LegalState>>,
     Query(query): Query<PrivacyQuery>,
     headers: HeaderMap,
-) -> Response {
+) -> ApiResult<Response> {
     page(
         state
             .documents
@@ -94,24 +100,25 @@ pub async fn privacy(
     )
 }
 
-fn page(rendered: Option<Result<Document, minijinja::Error>>, headers: &HeaderMap) -> Response {
-    let document = match rendered {
-        None => return ApiError::not_found().into_response(),
-        Some(Err(error)) => return ApiError::internal(error).into_response(),
-        Some(Ok(document)) => document,
-    };
+fn page(
+    rendered: Option<Result<Document, minijinja::Error>>,
+    headers: &HeaderMap,
+) -> ApiResult<Response> {
+    let document = rendered
+        .ok_or_else(ApiError::not_found)?
+        .map_err(ApiError::internal)?;
     let wants_markdown = headers
         .get(header::ACCEPT)
         .and_then(|accept| accept.to_str().ok())
         .is_some_and(|accept| accept.contains("text/markdown"));
     if wants_markdown {
-        return (
+        return Ok((
             [(header::CONTENT_TYPE, "text/markdown; charset=utf-8")],
             document.markdown,
         )
-            .into_response();
+            .into_response());
     }
-    (
+    Ok((
         [
             (header::CONTENT_TYPE, "text/html; charset=utf-8"),
             (
@@ -121,5 +128,5 @@ fn page(rendered: Option<Result<Document, minijinja::Error>>, headers: &HeaderMa
         ],
         document.to_html(),
     )
-        .into_response()
+        .into_response())
 }

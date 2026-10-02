@@ -1,10 +1,14 @@
 use uuid::Uuid;
 
 use super::{
-    AuthError, EMAIL_CODE_TTL, Handler, MAX_CODE_ATTEMPTS, Session, credentials,
-    direct::check_password_rules, normalize_email,
+    AuthError, EMAIL_CODE_TTL, Handler, MAX_CODE_ATTEMPTS, credentials,
+    direct::check_password_rules,
 };
-use crate::entities::user::{PasswordReset, SessionUser};
+use crate::{
+    entities::auth::Session,
+    entities::user::{PasswordReset, SessionUser},
+    libs::text::normalize_email,
+};
 
 pub struct PasswordResetCompletion<'a> {
     pub reset_id: Uuid,

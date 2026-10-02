@@ -7,7 +7,8 @@ use common::{
     register, setup,
 };
 use seldon::{
-    domain::auth::{AuthError, Handler, PasswordResetCompletion, Proof, Registered, Session},
+    domain::auth::{AuthError, Handler, PasswordResetCompletion, Proof},
+    entities::auth::{Registered, Session},
     entities::user::SessionUser,
 };
 use sqlx::PgPool;

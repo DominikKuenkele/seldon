@@ -14,7 +14,10 @@ use serde::{Deserialize, Serialize};
 use tokio::time::{Instant, interval_at, timeout};
 use uuid::Uuid;
 
-use crate::domain::{auth, command, notification::UserEvent};
+use crate::{
+    domain::{auth, command},
+    entities::notification::UserEvent,
+};
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 /// Below the common 60s idle timeout of reverse proxies.

@@ -10,7 +10,10 @@ use axum::{
 use prost::Message;
 use uuid::Uuid;
 
-use crate::{api::error::ApiError, domain::telemetry::PUSH_COMMANDS};
+use crate::{
+    api::error::{ApiError, ApiResult},
+    domain::telemetry::PUSH_COMMANDS,
+};
 use crate::{
     api::{
         middleware::auth::AuthState,
@@ -37,17 +40,17 @@ pub async fn push(
     State(handler): State<Arc<Handler>>,
     Extension(auth): Extension<AuthState>,
     body: Bytes,
-) -> impl IntoResponse {
-    let request = match PushCommandsRequest::decode(body) {
-        Ok(request) => request,
-        Err(error) => {
-            tracing::debug!("Undecodable push: {error}");
-            return ApiError::new(StatusCode::BAD_REQUEST, "invalid_request").into_response();
-        }
-    };
+) -> ApiResult<impl IntoResponse> {
+    let request = PushCommandsRequest::decode(body).map_err(|error| {
+        tracing::debug!("Undecodable push: {error}");
+        invalid_request()
+    })?;
     tracing::debug!(?request, "push request");
     if request.commands.len() > MAX_COMMANDS_PER_PUSH {
-        return ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "too_many_commands").into_response();
+        return Err(ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "too_many_commands",
+        ));
     }
     PUSH_COMMANDS.record(request.commands.len() as u64, &[]);
 
@@ -57,10 +60,7 @@ pub async fn push(
         // retrying it.
         let outcome = match to_domain(&envelope) {
             Ok((command_id, command)) => {
-                match handler.execute(auth.user_id, command_id, &command).await {
-                    Ok(outcome) => outcome,
-                    Err(error) => return ApiError::internal(error).into_response(),
-                }
+                handler.execute(auth.user_id, command_id, &command).await?
             }
             Err(rejection) => rejection,
         };
@@ -70,36 +70,37 @@ pub async fn push(
     let response = PushCommandsResponse { results };
     tracing::debug!(?response, "push response");
 
-    let body = response.encode_to_vec();
-    ([(header::CONTENT_TYPE, "application/x-protobuf")], body).into_response()
+    Ok(protobuf(&response))
 }
 
 pub async fn pull(
     State(handler): State<Arc<Handler>>,
     Extension(auth): Extension<AuthState>,
     body: Bytes,
-) -> impl IntoResponse {
-    let request = match PullChangesRequest::decode(body) {
-        Ok(request) => request,
-        Err(error) => {
-            tracing::debug!("Undecodable pull: {error}");
-            return ApiError::new(StatusCode::BAD_REQUEST, "invalid_request").into_response();
-        }
-    };
+) -> ApiResult<impl IntoResponse> {
+    let request = PullChangesRequest::decode(body).map_err(|error| {
+        tracing::debug!("Undecodable pull: {error}");
+        invalid_request()
+    })?;
     tracing::debug!(?request, "pull request");
 
-    match handler
+    let page = handler
         .pull_changes(auth.user_id, request.after_cursor, request.limit)
-        .await
-    {
-        Ok(page) => {
-            let response = to_wire_page(page);
-            tracing::debug!(?response, "pull response");
-            let body = response.encode_to_vec();
-            ([(header::CONTENT_TYPE, "application/x-protobuf")], body).into_response()
-        }
-        Err(error) => ApiError::internal(error).into_response(),
-    }
+        .await?;
+    let response = to_wire_page(page);
+    tracing::debug!(?response, "pull response");
+    Ok(protobuf(&response))
+}
+
+fn invalid_request() -> ApiError {
+    ApiError::new(StatusCode::BAD_REQUEST, "invalid_request")
+}
+
+fn protobuf<M: Message>(message: &M) -> impl IntoResponse + use<M> {
+    (
+        [(header::CONTENT_TYPE, "application/x-protobuf")],
+        message.encode_to_vec(),
+    )
 }
 
 pub fn to_domain(envelope: &CommandEnvelope) -> Result<(Uuid, Command), CommandOutcome> {

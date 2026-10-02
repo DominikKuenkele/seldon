@@ -4,13 +4,15 @@ use axum::{
     Extension, Json,
     extract::{Path, State},
     http::StatusCode,
-    response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    api::{error::ApiError, middleware::auth::AuthState},
+    api::{
+        error::{ApiError, ApiResult},
+        middleware::auth::AuthState,
+    },
     domain::sharing::{Handler, SharingError},
     entities::membership::{Member, SharedEntity},
 };
@@ -38,24 +40,18 @@ impl From<Member> for MemberResponse {
 pub async fn contacts(
     State(handler): State<Arc<Handler>>,
     Extension(auth): Extension<AuthState>,
-) -> Response {
-    match handler.contacts(auth.user_id).await {
-        Ok(contacts) => Json(
-            contacts
-                .into_iter()
-                .map(MemberResponse::from)
-                .collect::<Vec<_>>(),
-        )
-        .into_response(),
-        Err(error) => error_response(error),
-    }
+) -> ApiResult<Json<Vec<MemberResponse>>> {
+    let contacts = handler.contacts(auth.user_id).await?;
+    Ok(Json(
+        contacts.into_iter().map(MemberResponse::from).collect(),
+    ))
 }
 
 pub async fn list_basket_members(
     state: State<Arc<Handler>>,
     auth: Extension<AuthState>,
     Path(id): Path<Uuid>,
-) -> Response {
+) -> ApiResult<Json<Vec<MemberResponse>>> {
     list(state, auth, SharedEntity::Basket(id)).await
 }
 
@@ -63,7 +59,7 @@ pub async fn list_shop_members(
     state: State<Arc<Handler>>,
     auth: Extension<AuthState>,
     Path(id): Path<Uuid>,
-) -> Response {
+) -> ApiResult<Json<Vec<MemberResponse>>> {
     list(state, auth, SharedEntity::Shop(id)).await
 }
 
@@ -72,7 +68,7 @@ pub async fn add_basket_member(
     auth: Extension<AuthState>,
     Path(id): Path<Uuid>,
     request: Json<AddMemberRequest>,
-) -> Response {
+) -> ApiResult<StatusCode> {
     add(state, auth, SharedEntity::Basket(id), request).await
 }
 
@@ -81,7 +77,7 @@ pub async fn add_shop_member(
     auth: Extension<AuthState>,
     Path(id): Path<Uuid>,
     request: Json<AddMemberRequest>,
-) -> Response {
+) -> ApiResult<StatusCode> {
     add(state, auth, SharedEntity::Shop(id), request).await
 }
 
@@ -89,7 +85,7 @@ pub async fn remove_basket_member(
     state: State<Arc<Handler>>,
     auth: Extension<AuthState>,
     Path((id, member_id)): Path<(Uuid, Uuid)>,
-) -> Response {
+) -> ApiResult<StatusCode> {
     remove(state, auth, SharedEntity::Basket(id), member_id).await
 }
 
@@ -97,7 +93,7 @@ pub async fn remove_shop_member(
     state: State<Arc<Handler>>,
     auth: Extension<AuthState>,
     Path((id, member_id)): Path<(Uuid, Uuid)>,
-) -> Response {
+) -> ApiResult<StatusCode> {
     remove(state, auth, SharedEntity::Shop(id), member_id).await
 }
 
@@ -105,17 +101,11 @@ async fn list(
     State(handler): State<Arc<Handler>>,
     Extension(auth): Extension<AuthState>,
     entity: SharedEntity,
-) -> Response {
-    match handler.list(auth.user_id, entity).await {
-        Ok(members) => Json(
-            members
-                .into_iter()
-                .map(MemberResponse::from)
-                .collect::<Vec<_>>(),
-        )
-        .into_response(),
-        Err(error) => error_response(error),
-    }
+) -> ApiResult<Json<Vec<MemberResponse>>> {
+    let members = handler.list(auth.user_id, entity).await?;
+    Ok(Json(
+        members.into_iter().map(MemberResponse::from).collect(),
+    ))
 }
 
 async fn add(
@@ -123,11 +113,9 @@ async fn add(
     Extension(auth): Extension<AuthState>,
     entity: SharedEntity,
     Json(request): Json<AddMemberRequest>,
-) -> Response {
-    match handler.add(auth.user_id, entity, &request.email).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(error) => error_response(error),
-    }
+) -> ApiResult<StatusCode> {
+    handler.add(auth.user_id, entity, &request.email).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn remove(
@@ -135,19 +123,18 @@ async fn remove(
     Extension(auth): Extension<AuthState>,
     entity: SharedEntity,
     member_id: Uuid,
-) -> Response {
-    match handler.remove(auth.user_id, entity, member_id).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(error) => error_response(error),
-    }
+) -> ApiResult<StatusCode> {
+    handler.remove(auth.user_id, entity, member_id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
-fn error_response(error: SharingError) -> Response {
-    match error {
-        SharingError::NotFound => ApiError::not_found(),
-        SharingError::UserNotFound => ApiError::new(StatusCode::NOT_FOUND, "user_not_found"),
-        SharingError::LoginRequired => ApiError::new(StatusCode::FORBIDDEN, "login_required"),
-        SharingError::Storage(error) => ApiError::internal(error),
+impl From<SharingError> for ApiError {
+    fn from(error: SharingError) -> Self {
+        match error {
+            SharingError::NotFound => Self::not_found(),
+            SharingError::UserNotFound => Self::new(StatusCode::NOT_FOUND, "user_not_found"),
+            SharingError::LoginRequired => Self::new(StatusCode::FORBIDDEN, "login_required"),
+            SharingError::Storage(error) => error.into(),
+        }
     }
-    .into_response()
 }

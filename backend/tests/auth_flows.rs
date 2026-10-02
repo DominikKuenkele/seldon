@@ -10,11 +10,9 @@ use common::{
     password_proof, register, setup, sharing_handler, start_sign_up, totp_code,
 };
 use seldon::{
-    domain::auth::{
-        AuthError, OidcError, OidcLogin, OidcProvider, OidcTokens, PasswordResetCompletion,
-        RefreshedTokens,
-    },
+    domain::auth::{AuthError, OidcError, OidcLogin, OidcProvider, PasswordResetCompletion},
     entities::{
+        auth::{OidcTokens, RefreshedTokens},
         membership::SharedEntity,
         user::{OidcClaims, OidcProviderInfo, UserKind},
     },

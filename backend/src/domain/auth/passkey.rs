@@ -8,7 +8,8 @@ use webauthn_rs::prelude::{
 };
 use webauthn_rs_proto::ResidentKeyRequirement;
 
-use super::{AuthError, Handler, MAX_CODE_ATTEMPTS, Proof, Registered, Session};
+use super::{AuthError, Handler, MAX_CODE_ATTEMPTS, Proof};
+use crate::entities::auth::{PasskeyOptions, PasskeySummary, Registered, Session};
 use crate::entities::{
     passkey::{PasskeyCeremony, StoredPasskey},
     user::SessionUser,
@@ -16,18 +17,6 @@ use crate::entities::{
 
 pub(super) const CEREMONY_TTL: Duration = Duration::from_mins(5);
 const MAX_PASSKEY_NAME_LENGTH: usize = 50;
-
-pub struct PasskeyOptions<T> {
-    pub ceremony_id: Uuid,
-    pub options: T,
-}
-
-pub struct PasskeySummary {
-    pub id: Uuid,
-    pub name: String,
-    pub created_at_ms: i64,
-    pub last_used_at_ms: Option<i64>,
-}
 
 impl Handler {
     #[tracing::instrument(skip_all)]

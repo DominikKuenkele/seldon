@@ -4,12 +4,13 @@
 
 use std::sync::{Arc, Mutex};
 
-use seldon::domain::auth::{AuthenticatorSetup, MailError, Mailer, OidcProvider, Proof};
-use seldon::domain::notification::{ChangeNotifier, ChangeSubscription, UserEvent};
+use seldon::domain::auth::{MailError, Mailer, OidcProvider, Proof};
+use seldon::domain::notification::{ChangeNotifier, ChangeSubscription};
 use seldon::domain::{account, auth, command, debug, item, sharing};
 use seldon::entities::command::{Command, CommandOutcome};
 use seldon::entities::membership::SharedEntity;
 use seldon::entities::user::SessionUser;
+use seldon::entities::{auth::AuthenticatorSetup, notification::UserEvent};
 use seldon::infrastructure::notification::InProcessChangeNotifier;
 use seldon::infrastructure::postgres::{
     PgAuthRepository, PgCommandRepository, PgItemRepository, PgOrderingInsightsRepository,

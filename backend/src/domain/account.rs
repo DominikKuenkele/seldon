@@ -5,9 +5,10 @@ use uuid::Uuid;
 use crate::domain::{
     command::CommandRepository,
     error::StorageError,
-    notification::{ChangeNotifier, UserEvent},
+    notification::ChangeNotifier,
     sharing::{self, SharingError, append_current_state},
 };
+use crate::entities::notification::UserEvent;
 
 pub struct Handler {
     repository: Arc<dyn CommandRepository>,

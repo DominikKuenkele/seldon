@@ -3,13 +3,15 @@ use std::sync::Arc;
 use axum::{
     Extension, Json,
     extract::{Path, State},
-    response::IntoResponse,
 };
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::{
-    api::{error::ApiError, middleware::auth::AuthState},
+    api::{
+        error::{ApiError, ApiResult},
+        middleware::auth::AuthState,
+    },
     domain::debug::Handler,
     entities::ordering::{Consumption, GraphNode, PrecedenceEdge, ShopGraph},
 };
@@ -94,28 +96,27 @@ pub async fn shop_graph(
     State(handler): State<Arc<Handler>>,
     Extension(auth): Extension<AuthState>,
     Path(shop_id): Path<Uuid>,
-) -> impl IntoResponse {
-    match handler.shop_graph(auth.user_id, shop_id).await {
-        Ok(Some(graph)) => Json(ShopGraphResponse::from(graph)).into_response(),
-        Ok(None) => ApiError::not_found().into_response(),
-        Err(error) => ApiError::internal(error).into_response(),
-    }
+) -> ApiResult<Json<ShopGraphResponse>> {
+    let graph = handler
+        .shop_graph(auth.user_id, shop_id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    Ok(Json(graph.into()))
 }
 
 pub async fn basket_consumptions(
     State(handler): State<Arc<Handler>>,
     Extension(auth): Extension<AuthState>,
     Path(basket_id): Path<Uuid>,
-) -> impl IntoResponse {
-    match handler.basket_consumptions(auth.user_id, basket_id).await {
-        Ok(Some(consumptions)) => Json(
-            consumptions
-                .into_iter()
-                .map(ConsumptionResponse::from)
-                .collect::<Vec<_>>(),
-        )
-        .into_response(),
-        Ok(None) => ApiError::not_found().into_response(),
-        Err(error) => ApiError::internal(error).into_response(),
-    }
+) -> ApiResult<Json<Vec<ConsumptionResponse>>> {
+    let consumptions = handler
+        .basket_consumptions(auth.user_id, basket_id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    Ok(Json(
+        consumptions
+            .into_iter()
+            .map(ConsumptionResponse::from)
+            .collect(),
+    ))
 }

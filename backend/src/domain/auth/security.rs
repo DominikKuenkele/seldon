@@ -2,26 +2,20 @@ use uuid::Uuid;
 use webauthn_rs::prelude::RequestChallengeResponse;
 
 use super::{
-    AuthError, AuthenticatorSetup, EMAIL_CODE_TTL, Handler, MAX_CODE_ATTEMPTS, PasskeyOptions,
-    PasskeySummary, Proof,
+    AuthError, EMAIL_CODE_TTL, Handler, MAX_CODE_ATTEMPTS, Proof,
     credentials::{self, check_totp},
     direct::{check_password_rules, is_plausible_email},
-    normalize_email,
     passkey::CEREMONY_TTL,
 };
 use crate::{
-    domain::notification::UserEvent,
+    entities::auth::{AccountSecurity, AuthenticatorSetup, PasskeyOptions},
+    entities::notification::UserEvent,
     entities::{
         passkey::PasskeyCeremony,
         user::{CredentialRemoval, EmailChange, RemovalOutcome, SessionUser, UserKind, WaysIn},
     },
+    libs::text::normalize_email,
 };
-
-pub struct AccountSecurity {
-    pub has_password: bool,
-    pub has_authenticator: bool,
-    pub passkeys: Vec<PasskeySummary>,
-}
 
 impl Handler {
     #[tracing::instrument(skip_all)]

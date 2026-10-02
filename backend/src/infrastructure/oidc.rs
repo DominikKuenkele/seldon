@@ -6,7 +6,8 @@ use tokio::sync::{OnceCell, RwLock};
 
 use crate::{
     config::OidcProviderConfig,
-    domain::auth::{OidcError, OidcProvider, OidcTokens, RefreshedTokens},
+    domain::auth::{OidcError, OidcProvider},
+    entities::auth::{OidcTokens, RefreshedTokens},
     entities::user::{OidcClaims, OidcProviderInfo},
 };
 

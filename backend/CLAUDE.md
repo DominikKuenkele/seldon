@@ -15,7 +15,9 @@ new feature split this way; don't put queries in a domain handler.
 - **`api/`** is the entrypoint: axum handlers, serde request/response DTOs (with a `From<entity>`
   per response), the protobuf wire contract (`api/protocol.rs`) and its mapping
   (`api/command_sync.rs`), plus middleware (`api/middleware/`). It translates wire
-  formats into domain language and back. No SQL, no business rules. Malformed input is
+  formats into domain language and back. No SQL, no business rules. Handlers return
+  `ApiResult<…>` and use `?`: each domain error has one `From<…> for ApiError`
+  (`StorageError` → 500), so no handler matches on errors itself. Malformed input is
   rejected here: `to_domain` turns an invalid command id or entity id, or a missing
   payload, into the `invalid_*`/`missing_command` rejections, which are never stored in
   `processed_commands`. That's safe because they're deterministic.
@@ -37,7 +39,15 @@ new feature split this way; don't put queries in a domain handler.
   (`command/processed_commands.rs`) are private serde structs. Keep their field names stable, since existing
   rows are read back through them.
 - **`entities/`** holds plain domain data types (`Command`, `CommandOutcome`/`RejectionCode`,
-  snapshots, `Change`, ordering types, users) shared by all three layers.
+  snapshots, `Change`, ordering types, users, auth results like `Session`) shared by all
+  three layers. Only a domain function's own input parameters (`OidcLogin`, `Proof`) and
+  algorithm internals (`graph::Trip`) stay in `domain/`.
+- **`libs/`** holds general helpers with no business meaning: hashing, tokens and random
+  values (`crypto.rs`), argon2 (`password.rs`), TOTP (`totp.rs`), clock (`time.rs`), text
+  normalization (`text.rs`), the log formatter. The domain keeps the rules on top (code
+  formats, the timing-safe decoy check), but doesn't import crypto crates itself.
+- Command handling: `domain/command/mod.rs` is the handler (dedup, lock, notify);
+  `apply.rs` applies one command, one method per command on `Applying`.
 - `di.rs` wires the `Pg*` repositories into the domain handlers. Integration tests do the
   same through the `tests/common` helpers (`command_handler(&pool)` etc.).
 
@@ -99,8 +109,9 @@ The backend never builds user-facing text; the app translates everything.
 ## Accounts and sessions
 
 Code: `domain/auth/` (flows), `domain/account.rs` (guest merge and cleanup),
-`infrastructure/postgres/auth.rs`, `infrastructure/oidc.rs`, `infrastructure/mail.rs`,
-`api/auth.rs`, `api/middleware/{auth,rate_limit}.rs`.
+`domain/auth/{repository,ports}.rs` (the traits), `infrastructure/postgres/auth/` (one file
+per repository trait), `infrastructure/oidc.rs`, `infrastructure/mail.rs`,
+`api/auth/{mod,dto}.rs`, `api/middleware/{auth,rate_limit}.rs`.
 
 - **Three kinds of user** (`users.kind`), each with exactly one way in, never linked:
   - `anonymous`: a guest. `POST /auth/guest` creates the user and its session in one

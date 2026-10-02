@@ -7,10 +7,14 @@ use axum::{
 };
 use serde::Serialize;
 
+use crate::domain::error::StorageError;
+
 tokio::task_local! {
     /// Set per request by `middleware::telemetry::trace_request`.
     pub static REFERENCE: String;
 }
+
+pub type ApiResult<T> = Result<T, ApiError>;
 
 #[derive(Debug)]
 pub struct ApiError {
@@ -69,5 +73,11 @@ impl IntoResponse for ApiError {
             reference: reference.filter(|_| self.status.is_server_error()),
         };
         (self.status, Json(body)).into_response()
+    }
+}
+
+impl From<StorageError> for ApiError {
+    fn from(error: StorageError) -> Self {
+        Self::internal(error)
     }
 }

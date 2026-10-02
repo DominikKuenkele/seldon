@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
-use super::{AuthError, Handler, OidcError, OidcProvider, Session};
+use super::{AuthError, Handler, OidcError, OidcProvider};
+use crate::entities::auth::Session;
 use crate::entities::user::{OidcIdentity, OidcProviderInfo, SessionUser, UserKind};
 
 const IDENTITY_CHECK_INTERVAL: Duration = Duration::from_hours(24);

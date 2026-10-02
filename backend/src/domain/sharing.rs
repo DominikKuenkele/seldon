@@ -4,17 +4,18 @@ use uuid::Uuid;
 
 use crate::{
     domain::{
-        auth::normalize_email,
         command::{
             CommandRepository, CommandUnitOfWork, append_for_members, basket_upsert, shop_upsert,
         },
         error::StorageError,
-        notification::{ChangeNotifier, UserEvent},
+        notification::ChangeNotifier,
     },
+    entities::notification::UserEvent,
     entities::{
         membership::{Member, SharedEntity},
         sync::ChangedEntity,
     },
+    libs::text::normalize_email,
 };
 
 #[derive(Debug)]

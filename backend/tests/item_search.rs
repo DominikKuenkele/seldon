@@ -4,7 +4,7 @@ use common::{
     add_item, command_handler, consume, create_basket, create_shop, item_handler, item_id_for,
     setup,
 };
-use seldon::domain::item;
+use seldon::entities::item::DeleteOutcome;
 use uuid::Uuid;
 
 #[tokio::test]
@@ -76,7 +76,7 @@ async fn delete_active_item_is_rejected_as_in_use() {
 
     let item_id = item_id_for(&pool, "Eggs").await;
     let outcome = items.delete(user_id, item_id).await.unwrap();
-    assert_eq!(outcome, item::DeleteOutcome::InUse);
+    assert_eq!(outcome, DeleteOutcome::InUse);
 
     let still_active: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM basket_items WHERE id = $1 AND removed_at IS NULL)",
@@ -105,7 +105,7 @@ async fn delete_historical_item_removes_it_and_cascades_history_without_touching
     let item_id = item_id_for(&pool, "Bread").await;
 
     let outcome = items.delete(user_id, item_id).await.unwrap();
-    assert_eq!(outcome, item::DeleteOutcome::Deleted);
+    assert_eq!(outcome, DeleteOutcome::Deleted);
 
     let catalog_row_exists: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM items WHERE id = $1)")
@@ -157,7 +157,7 @@ async fn delete_by_a_user_who_never_used_the_item_is_not_found_and_does_not_affe
     let item_id = item_id_for(&pool, "Nutella").await;
 
     let outcome = items.delete(user_a, item_id).await.unwrap();
-    assert_eq!(outcome, item::DeleteOutcome::NotFound);
+    assert_eq!(outcome, DeleteOutcome::NotFound);
 
     let b_still_has_it: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM basket_items WHERE id = $1 AND removed_at IS NULL)",

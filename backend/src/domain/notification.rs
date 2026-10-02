@@ -1,14 +1,6 @@
+use crate::entities::notification::UserEvent;
 use async_trait::async_trait;
 use uuid::Uuid;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UserEvent {
-    DataChanged,
-    ProfileChanged,
-    SessionsChanged,
-    /// Events were dropped for a slow subscriber, so it should refresh everything.
-    Missed,
-}
 
 /// Carries no data: pulls and profile fetches stay the only data paths, so a
 /// lost event is harmless.

@@ -7,7 +7,8 @@ use async_trait::async_trait;
 use tokio::sync::broadcast::{self, error::RecvError};
 use uuid::Uuid;
 
-use crate::domain::notification::{ChangeNotifier, ChangeSubscription, UserEvent};
+use crate::domain::notification::{ChangeNotifier, ChangeSubscription};
+use crate::entities::notification::UserEvent;
 
 /// Only a poke, never data, so a lagging subscriber losing some is harmless.
 const CHANNEL_CAPACITY: usize = 16;

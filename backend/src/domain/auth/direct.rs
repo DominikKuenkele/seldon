@@ -1,28 +1,18 @@
 use uuid::Uuid;
 
 use super::{
-    AuthError, EMAIL_CODE_TTL, Handler, MAX_CODE_ATTEMPTS, PENDING_STEP_TTL, Session,
+    AuthError, EMAIL_CODE_TTL, Handler, MAX_CODE_ATTEMPTS, PENDING_STEP_TTL,
     credentials::{self, check_totp},
-    normalize_email,
 };
+use crate::entities::auth::{AuthenticatorSetup, Registered, Session};
 use crate::entities::{
     passkey::StoredPasskey,
     user::{ConfirmedTotp, LoginChallenge, NewDirectAccount, PendingRegistration, SessionUser},
 };
+use crate::libs::text::normalize_email;
 
 const MIN_PASSWORD_LENGTH: usize = 10;
 const MAX_PASSWORD_LENGTH: usize = 256;
-
-pub struct AuthenticatorSetup {
-    pub id: Uuid,
-    pub secret: String,
-    pub otpauth_url: String,
-}
-
-pub struct Registered {
-    pub session: Session,
-    pub recovery_codes: Vec<String>,
-}
 
 impl Handler {
     #[tracing::instrument(skip_all)]

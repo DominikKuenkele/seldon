@@ -1,8 +1,6 @@
 use super::{AuthError, Handler, Proof};
-use crate::{
-    domain::notification::UserEvent,
-    entities::user::{SessionUser, UserKind},
-};
+use crate::entities::notification::UserEvent;
+use crate::entities::user::{SessionUser, UserKind};
 
 impl Handler {
     #[tracing::instrument(skip_all)]

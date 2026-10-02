@@ -4,7 +4,8 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::{
-    domain::error::StorageError, entities::item::ItemSuggestion, libs::text::canonical_name,
+    domain::error::StorageError, entities::item::DeleteOutcome, entities::item::ItemSuggestion,
+    libs::text::canonical_name,
 };
 
 const SEARCH_LIMIT: i64 = 20;
@@ -24,13 +25,6 @@ pub trait ItemRepository: Send + Sync {
         item_id: Uuid,
     ) -> Result<u64, StorageError>;
     async fn is_active_for(&self, user_id: Uuid, item_id: Uuid) -> Result<bool, StorageError>;
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum DeleteOutcome {
-    Deleted,
-    NotFound,
-    InUse,
 }
 
 pub struct Handler {
