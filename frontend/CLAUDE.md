@@ -117,8 +117,11 @@ their own order.
 ## Debug mode
 
 Users with the debug flag get a toggle that shows ordering positions on items and a sheet
-with sync state and the server's debug views. It's only UI gating; the server enforces
-access.
+with sync state and the server's debug views. The ordering graph opens on its own page
+(`OrderingGraphScreen`) as an arc diagram or a matrix in solved order. Both directions of
+a pair are drawn: the weight agreeing with the order in grey, the opposing one in red
+(these add up to the server's conflicts number), outlined where the order goes against
+the majority. It's only UI gating; the server enforces access.
 
 ## Testing
 

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/debug_info.dart';
 import '../models/shop_metadata.dart';
+import '../screens/ordering_graph_screen.dart';
 import '../services/api_service.dart';
 import '../services/debug_service.dart';
 import '../services/sync_events_service.dart';
@@ -105,48 +106,31 @@ class _DebugSheetState extends State<DebugSheet> {
       future: _graph,
       builder: (context, snapshot) => _loaded(snapshot, (graph) {
         if (graph.nodes.isEmpty) return const Text('No consumptions yet');
-        final names = {
-          for (final node in graph.nodes)
-            node.itemId: node.displayName ?? _short(node.itemId),
-        };
-        String describe(
-          Iterable<GraphEdge> edges,
-          String Function(GraphEdge) id,
-        ) => edges
-            .map(
-              (e) =>
-                  '${names[id(e)] ?? _short(id(e))}×${e.weight.toStringAsFixed(2)}',
-            )
-            .join(', ');
-
+        final shopName = widget.shops
+            .where((shop) => shop.id == widget.shopId)
+            .map((shop) => shop.name)
+            .firstOrNull;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'conflicts ${graph.conflicts.toStringAsFixed(2)} · ${graph.nodes.length} items · '
-              '${graph.edges.length} pairs',
+              'conflicts ${graph.conflicts.toStringAsFixed(2)} · '
+              '${graph.nodes.length} items · ${graph.edges.length} edges',
               style: _mono,
             ),
             const SizedBox(height: 8),
-            for (final node in graph.nodes)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${node.position?.toString() ?? '–'}. '
-                      '${names[node.itemId]}',
-                      style: const TextStyle(fontSize: 15),
-                    ),
-                    Text(
-                      '← ${describe(graph.edges.where((e) => e.afterItemId == node.itemId), (e) => e.beforeItemId)}\n'
-                      '→ ${describe(graph.edges.where((e) => e.beforeItemId == node.itemId), (e) => e.afterItemId)}',
-                      style: _mono.copyWith(color: AppStyles.textGray),
-                    ),
-                  ],
+            OutlinedButton.icon(
+              icon: const Icon(Icons.hub_outlined),
+              label: const Text('Open graph'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (context) => OrderingGraphScreen(
+                    graph: graph,
+                    shopName: shopName ?? _short(widget.shopId),
+                  ),
                 ),
               ),
+            ),
           ],
         );
       }),
