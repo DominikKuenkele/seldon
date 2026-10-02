@@ -1,5 +1,8 @@
+use std::time::Instant;
+
 use async_trait::async_trait;
 use jsonwebtoken::{DecodingKey, Validation, decode, decode_header, jwk::JwkSet};
+use opentelemetry::KeyValue;
 use reqwest::StatusCode;
 use serde::Deserialize;
 use tokio::sync::{OnceCell, RwLock};
@@ -7,6 +10,7 @@ use tokio::sync::{OnceCell, RwLock};
 use crate::{
     config::OidcProviderConfig,
     domain::auth::{OidcError, OidcProvider},
+    domain::telemetry::OIDC_DURATION,
     entities::auth::{OidcTokens, RefreshedTokens},
     entities::user::{OidcClaims, OidcProviderInfo},
 };
@@ -47,6 +51,29 @@ struct IdTokenClaims {
 }
 
 impl HttpOidcProvider {
+    async fn measured<T>(
+        &self,
+        operation: &'static str,
+        call: impl Future<Output = Result<T, OidcError>>,
+    ) -> Result<T, OidcError> {
+        let started = Instant::now();
+        let result = call.await;
+        let outcome = match &result {
+            Ok(_) => "ok",
+            Err(OidcError::Rejected) => "rejected",
+            Err(OidcError::Unavailable) => "unavailable",
+        };
+        OIDC_DURATION.record(
+            started.elapsed().as_secs_f64(),
+            &[
+                KeyValue::new("provider", self.config.id.clone()),
+                KeyValue::new("operation", operation),
+                KeyValue::new("outcome", outcome),
+            ],
+        );
+        result
+    }
+
     pub fn new(config: OidcProviderConfig) -> Self {
         super::tls::install_crypto_provider();
         Self {
@@ -182,19 +209,22 @@ impl OidcProvider for HttpOidcProvider {
 
     #[tracing::instrument(skip_all, fields(provider = %self.config.id))]
     async fn info(&self) -> Result<OidcProviderInfo, OidcError> {
-        let discovery = self.discovery().await?;
-        Ok(OidcProviderInfo {
-            id: self.config.id.clone(),
-            display_name: self.config.display_name.clone(),
-            authorization_endpoint: discovery.authorization_endpoint.clone(),
-            client_id: self.config.client_id.clone(),
-            scopes: vec![
-                "openid".into(),
-                "email".into(),
-                "profile".into(),
-                "offline_access".into(),
-            ],
+        self.measured("info", async {
+            let discovery = self.discovery().await?;
+            Ok(OidcProviderInfo {
+                id: self.config.id.clone(),
+                display_name: self.config.display_name.clone(),
+                authorization_endpoint: discovery.authorization_endpoint.clone(),
+                client_id: self.config.client_id.clone(),
+                scopes: vec![
+                    "openid".into(),
+                    "email".into(),
+                    "profile".into(),
+                    "offline_access".into(),
+                ],
+            })
         })
+        .await
     }
 
     #[tracing::instrument(skip_all, fields(provider = %self.config.id))]
@@ -204,38 +234,44 @@ impl OidcProvider for HttpOidcProvider {
         code_verifier: &str,
         redirect_uri: &str,
     ) -> Result<OidcTokens, OidcError> {
-        let response = self
-            .token_request(&[
-                ("grant_type", "authorization_code"),
-                ("code", code),
-                ("code_verifier", code_verifier),
-                ("redirect_uri", redirect_uri),
-                ("client_id", &self.config.client_id),
-            ])
-            .await?;
-        let id_token = response.id_token.ok_or(OidcError::Rejected)?;
-        Ok(OidcTokens {
-            claims: self.verify_id_token(&id_token).await?,
-            refresh_token: response.refresh_token,
+        self.measured("redeem", async {
+            let response = self
+                .token_request(&[
+                    ("grant_type", "authorization_code"),
+                    ("code", code),
+                    ("code_verifier", code_verifier),
+                    ("redirect_uri", redirect_uri),
+                    ("client_id", &self.config.client_id),
+                ])
+                .await?;
+            let id_token = response.id_token.ok_or(OidcError::Rejected)?;
+            Ok(OidcTokens {
+                claims: self.verify_id_token(&id_token).await?,
+                refresh_token: response.refresh_token,
+            })
         })
+        .await
     }
 
     #[tracing::instrument(skip_all, fields(provider = %self.config.id))]
     async fn refresh(&self, refresh_token: &str) -> Result<RefreshedTokens, OidcError> {
-        let response = self
-            .token_request(&[
-                ("grant_type", "refresh_token"),
-                ("refresh_token", refresh_token),
-                ("client_id", &self.config.client_id),
-            ])
-            .await?;
-        let claims = match response.id_token {
-            Some(id_token) => Some(self.verify_id_token(&id_token).await?),
-            None => None,
-        };
-        Ok(RefreshedTokens {
-            claims,
-            refresh_token: response.refresh_token,
+        self.measured("refresh", async {
+            let response = self
+                .token_request(&[
+                    ("grant_type", "refresh_token"),
+                    ("refresh_token", refresh_token),
+                    ("client_id", &self.config.client_id),
+                ])
+                .await?;
+            let claims = match response.id_token {
+                Some(id_token) => Some(self.verify_id_token(&id_token).await?),
+                None => None,
+            };
+            Ok(RefreshedTokens {
+                claims,
+                refresh_token: response.refresh_token,
+            })
         })
+        .await
     }
 }

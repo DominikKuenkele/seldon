@@ -1,9 +1,11 @@
 use std::{sync::Arc, time::Duration};
 
+use opentelemetry::KeyValue;
 use uuid::Uuid;
 use webauthn_rs::{Webauthn, prelude::PublicKeyCredential};
 
 use crate::{
+    domain::telemetry::MAINTENANCE_DELETED,
     domain::{account, error::StorageError, notification::ChangeNotifier},
     entities::auth::Session,
     entities::notification::UserEvent,
@@ -204,12 +206,20 @@ impl Handler {
             .delete_idle_sessions(SESSION_IDLE_TIMEOUT)
             .await?;
         span.record("sessions_deleted", sessions);
-        span.record("steps_deleted", self.repository.delete_expired().await?);
+        let steps = self.repository.delete_expired().await?;
+        span.record("steps_deleted", steps);
         let guests = self.repository.abandoned_guests().await?;
         for guest_id in &guests {
             self.accounts.delete_user(*guest_id).await?;
         }
         span.record("guests_deleted", guests.len());
+        for (kind, deleted) in [
+            ("sessions", sessions),
+            ("steps", steps),
+            ("guests", guests.len() as u64),
+        ] {
+            MAINTENANCE_DELETED.add(deleted, &[KeyValue::new("kind", kind)]);
+        }
         self.check_oidc_identities().await
     }
 

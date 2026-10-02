@@ -7,7 +7,7 @@ use crate::{
     domain::{
         error::StorageError,
         graph,
-        telemetry::{SOLVE_DURATION, SOLVE_ITEMS},
+        telemetry::{SOLVE_CONSUMPTIONS, SOLVE_DURATION, SOLVE_ITEMS},
     },
     entities::{
         basket::BasketSnapshot,
@@ -348,6 +348,7 @@ async fn resolve_shop_order(
     decay_rate: f64,
 ) -> Result<(), StorageError> {
     let consumptions = unit.ordering().shop_consumptions(shop_id).await?;
+    SOLVE_CONSUMPTIONS.record(consumptions.len() as u64, &[]);
     let ordered_item_ids = {
         let _span = tracing::info_span!(
             "solve_shop_order",

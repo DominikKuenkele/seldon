@@ -4,6 +4,7 @@ use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::{
+    domain::telemetry::LOCK_WAIT,
     domain::{
         command::{
             AccountRepository, BasketItemRepository, BasketRepository, ChangeLog,
@@ -54,11 +55,13 @@ impl PgCommandRepository {
 impl CommandRepository for PgCommandRepository {
     async fn begin(&self) -> Result<Box<dyn CommandUnitOfWork>, StorageError> {
         let mut transaction = self.pool.begin().await?;
+        let started = std::time::Instant::now();
         sqlx::query("SELECT pg_advisory_xact_lock($1)")
             .bind(COMMAND_LOCK_KEY)
             .execute(&mut *transaction)
             .instrument(tracing::info_span!("command_lock"))
             .await?;
+        LOCK_WAIT.record(started.elapsed().as_secs_f64(), &[]);
         Ok(Box::new(PgCommandUnitOfWork { transaction }))
     }
 

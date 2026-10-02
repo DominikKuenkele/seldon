@@ -10,13 +10,17 @@ use axum::{
     },
     response::IntoResponse,
 };
+use opentelemetry::KeyValue;
 use serde::{Deserialize, Serialize};
 use tokio::time::{Instant, interval_at, timeout};
 use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::{
-    domain::{auth, command},
+    domain::{
+        auth, command,
+        telemetry::{LIVE_CLOSED, LIVE_CONNECTIONS, LIVE_MISSED},
+    },
     entities::notification::UserEvent,
 };
 
@@ -66,6 +70,7 @@ async fn run(socket: WebSocket, state: SyncEventsState) {
     let (messages_sent, closed_by) = serve(socket, state).instrument(span.clone()).await;
     span.record("messages_sent", messages_sent);
     span.record("closed_by", closed_by);
+    LIVE_CLOSED.add(1, &[KeyValue::new("reason", closed_by)]);
 }
 
 async fn serve(mut socket: WebSocket, state: SyncEventsState) -> (u32, &'static str) {
@@ -74,12 +79,24 @@ async fn serve(mut socket: WebSocket, state: SyncEventsState) -> (u32, &'static 
         return (0, "auth_failed");
     };
     tracing::Span::current().record("user_id", tracing::field::display(user_id));
+    LIVE_CONNECTIONS.add(1, &[]);
+    let result = serve_authenticated(&mut socket, &state, user_id, &token).await;
+    LIVE_CONNECTIONS.add(-1, &[]);
+    let _ = socket.send(Message::Close(None)).await;
+    result
+}
 
+async fn serve_authenticated(
+    socket: &mut WebSocket,
+    state: &SyncEventsState,
+    user_id: Uuid,
+    token: &str,
+) -> (u32, &'static str) {
     // Subscribed before `ready`: the client pulls on `ready`, so nothing committed
     // after that pull can slip through.
     let mut subscription = state.commands.subscribe_changes(user_id);
     let mut messages_sent = 0;
-    if send(&mut socket, ServerMessage::Ready).await.is_err() {
+    if send(socket, ServerMessage::Ready).await.is_err() {
         return (messages_sent, "send_failed");
     }
     messages_sent += 1;
@@ -92,20 +109,21 @@ async fn serve(mut socket: WebSocket, state: SyncEventsState) -> (u32, &'static 
                 Some(UserEvent::DataChanged) => &[ServerMessage::Changed],
                 Some(UserEvent::ProfileChanged) => &[ServerMessage::ProfileChanged],
                 Some(UserEvent::SessionsChanged) => {
-                    if !still_valid(&state.auth, &token).await {
+                    if !still_valid(&state.auth, token).await {
                         break "session_ended";
                     }
                     &[]
                 }
                 Some(UserEvent::Missed) => {
-                    if !still_valid(&state.auth, &token).await {
+                    LIVE_MISSED.add(1, &[]);
+                    if !still_valid(&state.auth, token).await {
                         break "session_ended";
                     }
                     &[ServerMessage::Changed, ServerMessage::ProfileChanged]
                 }
             },
             _ = heartbeat.tick() => {
-                if !still_valid(&state.auth, &token).await {
+                if !still_valid(&state.auth, token).await {
                     break "session_ended";
                 }
                 &[ServerMessage::Heartbeat]
@@ -117,7 +135,7 @@ async fn serve(mut socket: WebSocket, state: SyncEventsState) -> (u32, &'static 
         };
         let mut failed = false;
         for message in messages {
-            if send(&mut socket, *message).await.is_err() {
+            if send(socket, *message).await.is_err() {
                 failed = true;
                 break;
             }
@@ -127,7 +145,6 @@ async fn serve(mut socket: WebSocket, state: SyncEventsState) -> (u32, &'static 
             break "send_failed";
         }
     };
-    let _ = socket.send(Message::Close(None)).await;
     (messages_sent, closed_by)
 }
 

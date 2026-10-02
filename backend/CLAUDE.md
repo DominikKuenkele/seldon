@@ -511,10 +511,20 @@ self-hosters without a stack) exports nothing. Stdout logging stays as configure
   execution its `command_id`. Spans that notify other devices record `notified_users` and
   `notified_devices` (`notification::publish_to`); maintenance records what it deleted.
 - **Metrics** (`domain/telemetry.rs`, instruments on the global meter, no-ops without a
-  provider): `http.server.request.duration`, `seldon.command.duration`,
-  `seldon.sync.pull.duration`, `seldon.sync.push.commands`,
-  `seldon.ordering.solve.duration`, `seldon.ordering.solve.items`,
-  `seldon.auth.hash.duration`, exported every 15 s (Grafana's `$__rate_interval` assumes
+  provider), each aimed at a risk:
+  - requests: `http.server.request.duration` with route, status and `error.code` (taken
+    from the `ErrorCode` response extension `ApiError` sets);
+  - the global command lock: `seldon.command.duration`, `seldon.command.lock_wait.duration`;
+  - ordering, which runs inside that lock on unbounded history:
+    `seldon.ordering.solve.{duration,items,consumptions}`;
+  - sync: `seldon.sync.pull.{duration,changes}`, `seldon.sync.push.commands`, live updates
+    `seldon.sync.events.{connections,closed,missed}`;
+  - database (`infrastructure/postgres/metrics.rs`, gauges): `seldon.db.pool.connections`
+    by state, `seldon.db.table.{rows,bytes}` from `pg_stat_user_tables` every 5 minutes;
+  - jobs and external services: `seldon.maintenance.{runs,deleted}`, `seldon.mail.sent`,
+    `seldon.oidc.duration` by provider, operation and outcome, `seldon.auth.hash.duration`.
+
+  Exported every 15 s (Grafana's `$__rate_interval` assumes
   that; the SDK's 60 s default leaves the dashboards empty). Attributes stay low-cardinality: route templates, command
   names, outcomes, never ids. In Prometheus they appear as e.g.
   `seldon_ordering_solve_duration_seconds_bucket{job="seldon-backend"}`.
@@ -523,6 +533,7 @@ self-hosters without a stack) exports nothing. Stdout logging stays as configure
   Loki's OTLP endpoint (trace ids as structured metadata) and metrics to Prometheus by remote
   write. Grafana on http://localhost:3001 with the "Seldon backend" and "Seldon ordering"
   dashboards (`observability/grafana/dashboards/`), traces linked to their logs and back.
+  No alert rules yet; process resources (memory, CPU) are left to the hosting stack.
   Retention 14 days. Production uses a separate shared stack; only the endpoint changes.
 
 ## Known gaps

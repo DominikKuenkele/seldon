@@ -11,7 +11,10 @@ use tracing::Instrument;
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 use uuid::Uuid;
 
-use crate::{api::error::REFERENCE, domain::telemetry::HTTP_REQUEST_DURATION};
+use crate::{
+    api::error::{ErrorCode, REFERENCE},
+    domain::telemetry::HTTP_REQUEST_DURATION,
+};
 
 pub const TRACE_ID_HEADER: &str = "x-trace-id";
 
@@ -58,14 +61,15 @@ pub async fn trace_request(request: Request, next: Next) -> Response {
     span.in_scope(|| {
         tracing::debug!(status, latency_ms = elapsed.as_millis(), "request finished");
     });
-    HTTP_REQUEST_DURATION.record(
-        elapsed.as_secs_f64(),
-        &[
-            KeyValue::new("http.route", route),
-            KeyValue::new("http.request.method", method),
-            KeyValue::new("http.response.status_code", i64::from(status)),
-        ],
-    );
+    let mut attributes = vec![
+        KeyValue::new("http.route", route),
+        KeyValue::new("http.request.method", method),
+        KeyValue::new("http.response.status_code", i64::from(status)),
+    ];
+    if let Some(ErrorCode(code)) = response.extensions().get::<ErrorCode>() {
+        attributes.push(KeyValue::new("error.code", *code));
+    }
+    HTTP_REQUEST_DURATION.record(elapsed.as_secs_f64(), &attributes);
     response
 }
 

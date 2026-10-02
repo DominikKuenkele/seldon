@@ -12,7 +12,14 @@ use axum::{
 };
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
-use crate::{api, api::middleware::rate_limit::RateLimiter, di::DIContainer, domain};
+use opentelemetry::KeyValue;
+
+use crate::{
+    api,
+    api::middleware::rate_limit::RateLimiter,
+    di::DIContainer,
+    domain::{self, telemetry::MAINTENANCE_RUNS},
+};
 
 const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 
@@ -62,9 +69,14 @@ fn spawn_maintenance(auth: Arc<domain::auth::Handler>, rate_limiter: Arc<RateLim
         loop {
             interval.tick().await;
             rate_limiter.forget_idle_clients();
-            if let Err(error) = auth.run_maintenance().await {
-                tracing::error!("Auth maintenance failed: {error}");
-            }
+            let outcome = match auth.run_maintenance().await {
+                Ok(()) => "ok",
+                Err(error) => {
+                    tracing::error!("Auth maintenance failed: {error}");
+                    "failed"
+                }
+            };
+            MAINTENANCE_RUNS.add(1, &[KeyValue::new("outcome", outcome)]);
         }
     });
 }

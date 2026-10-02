@@ -8,7 +8,7 @@ use crate::{
     domain::{
         error::StorageError,
         notification::{ChangeNotifier, ChangeSubscription, publish_to},
-        telemetry::{COMMAND_DURATION, PULL_DURATION},
+        telemetry::{COMMAND_DURATION, PULL_CHANGES, PULL_DURATION},
     },
     entities::notification::UserEvent,
     entities::{
@@ -138,6 +138,7 @@ impl Handler {
         let page = self.page_after(user_id, after_cursor, limit).await?;
         tracing::Span::current().record("changes", page.changes.len());
         PULL_DURATION.record(started.elapsed().as_secs_f64(), &[]);
+        PULL_CHANGES.record(page.changes.len() as u64, &[]);
         Ok(page)
     }
 

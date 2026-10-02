@@ -73,9 +73,15 @@ impl IntoResponse for ApiError {
             error: self.code,
             reference: reference.filter(|_| self.status.is_server_error()),
         };
-        (self.status, Json(body)).into_response()
+        let mut response = (self.status, Json(body)).into_response();
+        response.extensions_mut().insert(ErrorCode(self.code));
+        response
     }
 }
+
+/// Lets the request metrics count failures by code, not just by status.
+#[derive(Clone, Copy)]
+pub struct ErrorCode(pub &'static str);
 
 impl From<StorageError> for ApiError {
     fn from(error: StorageError) -> Self {

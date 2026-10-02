@@ -8,6 +8,7 @@ mod consumptions;
 pub mod debug;
 mod enums;
 pub mod item;
+pub mod metrics;
 
 pub use auth::PgAuthRepository;
 pub use command::PgCommandRepository;

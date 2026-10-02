@@ -33,6 +33,7 @@ pub struct DIContainer {
 impl DIContainer {
     pub async fn build(config: Config) -> Result<Self, Box<dyn std::error::Error>> {
         let pool = postgres::connect(&config.postgres).await?;
+        postgres::metrics::observe(&pool);
         Self::with_pool(config, pool)
     }
 

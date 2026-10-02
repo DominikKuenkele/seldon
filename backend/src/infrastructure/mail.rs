@@ -4,10 +4,12 @@ use lettre::{
     message::{Mailbox, header::ContentType},
     transport::smtp::authentication::Credentials,
 };
+use opentelemetry::KeyValue;
 
 use crate::{
     config::{Smtp, SmtpSecurity},
     domain::auth::{MailError, Mailer},
+    domain::telemetry::MAILS_SENT,
 };
 
 pub struct SmtpMailer {
@@ -61,8 +63,15 @@ impl SmtpMailer {
             .header(ContentType::TEXT_PLAIN)
             .body(body)
             .map_err(error)?;
-        self.transport.send(message).await.map_err(error)?;
-        Ok(())
+        let sent = self.transport.send(message).await.map_err(error);
+        MAILS_SENT.add(
+            1,
+            &[
+                KeyValue::new("kind", kind),
+                KeyValue::new("outcome", if sent.is_ok() { "sent" } else { "failed" }),
+            ],
+        );
+        sent.map(|_| ())
     }
 }
 

@@ -2,7 +2,7 @@ use std::sync::LazyLock;
 
 use opentelemetry::{
     global,
-    metrics::{Histogram, Meter},
+    metrics::{Counter, Histogram, Meter, UpDownCounter},
 };
 
 const SECONDS: [f64; 14] = [
@@ -11,7 +11,7 @@ const SECONDS: [f64; 14] = [
 
 // Created on first use, which is after `main` installed the meter provider; tests get
 // no-op instruments.
-static METER: LazyLock<Meter> = LazyLock::new(|| global::meter("seldon"));
+pub static METER: LazyLock<Meter> = LazyLock::new(|| global::meter("seldon"));
 
 pub static HTTP_REQUEST_DURATION: LazyLock<Histogram<f64>> =
     LazyLock::new(|| duration("http.server.request.duration", "HTTP requests by route"));
@@ -53,6 +53,87 @@ pub static SOLVE_ITEMS: LazyLock<Histogram<u64>> = LazyLock::new(|| {
 
 pub static HASH_DURATION: LazyLock<Histogram<f64>> =
     LazyLock::new(|| duration("seldon.auth.hash.duration", "Password hashing (argon2)"));
+
+pub static LOCK_WAIT: LazyLock<Histogram<f64>> = LazyLock::new(|| {
+    duration(
+        "seldon.command.lock_wait.duration",
+        "Waiting for the global command lock",
+    )
+});
+
+pub static SOLVE_CONSUMPTIONS: LazyLock<Histogram<u64>> = LazyLock::new(|| {
+    count(
+        "seldon.ordering.solve.consumptions",
+        "Purchase history a solve works through",
+        &[
+            10, 50, 100, 250, 500, 1000, 2500, 5000, 10_000, 25_000, 50_000,
+        ],
+    )
+});
+
+pub static PULL_CHANGES: LazyLock<Histogram<u64>> = LazyLock::new(|| {
+    count(
+        "seldon.sync.pull.changes",
+        "Changes per pull; the limit means a device is far behind",
+        &[0, 1, 5, 10, 25, 50, 100, 250, 500],
+    )
+});
+
+pub static LIVE_CONNECTIONS: LazyLock<UpDownCounter<i64>> = LazyLock::new(|| {
+    METER
+        .i64_up_down_counter("seldon.sync.events.connections")
+        .with_description("Open live update connections")
+        .build()
+});
+
+pub static LIVE_CLOSED: LazyLock<Counter<u64>> = LazyLock::new(|| {
+    counter(
+        "seldon.sync.events.closed",
+        "Live update connections ended, by reason",
+    )
+});
+
+pub static LIVE_MISSED: LazyLock<Counter<u64>> = LazyLock::new(|| {
+    counter(
+        "seldon.sync.events.missed",
+        "Events a slow live update subscriber missed",
+    )
+});
+
+pub static MAINTENANCE_RUNS: LazyLock<Counter<u64>> =
+    LazyLock::new(|| counter("seldon.maintenance.runs", "Maintenance runs by outcome"));
+
+pub static MAINTENANCE_DELETED: LazyLock<Counter<u64>> = LazyLock::new(|| {
+    counter(
+        "seldon.maintenance.deleted",
+        "Rows maintenance deleted, by kind",
+    )
+});
+
+pub static MAILS_SENT: LazyLock<Counter<u64>> =
+    LazyLock::new(|| counter("seldon.mail.sent", "Mails by kind and outcome"));
+
+pub static OIDC_DURATION: LazyLock<Histogram<f64>> = LazyLock::new(|| {
+    duration(
+        "seldon.oidc.duration",
+        "Calls to OIDC providers by provider, operation and outcome",
+    )
+});
+
+fn counter(name: &'static str, description: &'static str) -> Counter<u64> {
+    METER
+        .u64_counter(name)
+        .with_description(description)
+        .build()
+}
+
+fn count(name: &'static str, description: &'static str, boundaries: &[u32]) -> Histogram<u64> {
+    METER
+        .u64_histogram(name)
+        .with_description(description)
+        .with_boundaries(boundaries.iter().map(|&b| f64::from(b)).collect())
+        .build()
+}
 
 fn duration(name: &'static str, description: &'static str) -> Histogram<f64> {
     METER
