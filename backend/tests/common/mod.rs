@@ -86,8 +86,9 @@ impl RecordingNotifier {
 }
 
 impl ChangeNotifier for RecordingNotifier {
-    fn publish(&self, user_id: Uuid, event: UserEvent) {
+    fn publish(&self, user_id: Uuid, event: UserEvent) -> usize {
         self.events.lock().unwrap().push((user_id, event));
+        0
     }
 
     fn subscribe(&self, _user_id: Uuid) -> Box<dyn ChangeSubscription> {

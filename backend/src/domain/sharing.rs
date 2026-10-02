@@ -8,7 +8,7 @@ use crate::{
             CommandRepository, CommandUnitOfWork, append_for_members, basket_upsert, shop_upsert,
         },
         error::StorageError,
-        notification::ChangeNotifier,
+        notification::{ChangeNotifier, publish_to},
     },
     entities::notification::UserEvent,
     entities::{
@@ -47,7 +47,7 @@ impl Handler {
         }
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(%user_id))]
     pub async fn contacts(&self, user_id: Uuid) -> Result<Vec<Member>, SharingError> {
         let mut unit = self.repository.begin().await?;
         let contacts = unit.members().contacts(user_id).await?;
@@ -55,7 +55,7 @@ impl Handler {
         Ok(contacts)
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(%user_id, entity = entity.kind()))]
     pub async fn list(
         &self,
         user_id: Uuid,
@@ -68,7 +68,10 @@ impl Handler {
         Ok(members)
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(
+        skip_all,
+        fields(%user_id, entity = entity.kind(), notified_users = tracing::field::Empty, notified_devices = tracing::field::Empty)
+    )]
     pub async fn add(
         &self,
         user_id: Uuid,
@@ -98,13 +101,14 @@ impl Handler {
         }
         unit.commit().await?;
 
-        for recipient in recipients {
-            self.notifier.publish(recipient, UserEvent::DataChanged);
-        }
+        publish_to(self.notifier.as_ref(), recipients, UserEvent::DataChanged);
         Ok(())
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(
+        skip_all,
+        fields(%user_id, entity = entity.kind(), notified_users = tracing::field::Empty, notified_devices = tracing::field::Empty)
+    )]
     pub async fn remove(
         &self,
         user_id: Uuid,
@@ -150,9 +154,7 @@ impl Handler {
             .await?;
         unit.commit().await?;
 
-        for recipient in recipients {
-            self.notifier.publish(recipient, UserEvent::DataChanged);
-        }
+        publish_to(self.notifier.as_ref(), recipients, UserEvent::DataChanged);
         Ok(())
     }
 }

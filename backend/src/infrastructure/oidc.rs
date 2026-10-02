@@ -180,7 +180,7 @@ impl OidcProvider for HttpOidcProvider {
         &self.config.issuer
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(provider = %self.config.id))]
     async fn info(&self) -> Result<OidcProviderInfo, OidcError> {
         let discovery = self.discovery().await?;
         Ok(OidcProviderInfo {
@@ -197,7 +197,7 @@ impl OidcProvider for HttpOidcProvider {
         })
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(provider = %self.config.id))]
     async fn redeem(
         &self,
         code: &str,
@@ -220,7 +220,7 @@ impl OidcProvider for HttpOidcProvider {
         })
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(provider = %self.config.id))]
     async fn refresh(&self, refresh_token: &str) -> Result<RefreshedTokens, OidcError> {
         let response = self
             .token_request(&[

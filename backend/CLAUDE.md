@@ -498,9 +498,18 @@ self-hosters without a stack) exports nothing. Stdout logging stays as configure
   `pull_changes`, every auth, sharing, item and account operation); leaving the process
   (`db.<repository>.<method>` on the command and auth repositories, OIDC, SMTP); waiting
   (`command_lock`, the global lock); and CPU work (`solve_shop_order` with `graph.weights`
-  and `graph.solve`, `password_hash`). No spans on helpers, per loop element, or the
-  long-lived WebSocket. Always `#[tracing::instrument(skip_all)]`: arguments hold emails,
-  codes and passwords, so fields are added explicitly and only ids or counts.
+  and `graph.solve`, `password_hash`). No spans on helpers or per loop element. A live
+  updates connection is its own trace (`sync_events.connection`: user, messages sent,
+  `closed_by`); its heartbeat session checks stay outside it, or an hours-long connection
+  would collect thousands of children. Always `#[tracing::instrument(skip_all)]`:
+  arguments hold emails, codes and passwords, so fields are added explicitly and only
+  what the privacy policy names: user ids, kinds, error codes, counts, durations.
+- **Span fields:** the request span gets `enduser.id` (auth middleware), `error.code`
+  (every `ApiError`, so 4xx are searchable too) and `sync.commands` on a push. Use-case
+  spans carry `user_id` (sign-in flows record it once the user is known, in
+  `issue_session`), sharing the entity kind, OIDC the provider, mail its kind, command
+  execution its `command_id`. Spans that notify other devices record `notified_users` and
+  `notified_devices` (`notification::publish_to`); maintenance records what it deleted.
 - **Metrics** (`domain/telemetry.rs`, instruments on the global meter, no-ops without a
   provider): `http.server.request.duration`, `seldon.command.duration`,
   `seldon.sync.pull.duration`, `seldon.sync.push.commands`,

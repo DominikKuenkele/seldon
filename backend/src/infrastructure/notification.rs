@@ -27,13 +27,15 @@ impl InProcessChangeNotifier {
 }
 
 impl ChangeNotifier for InProcessChangeNotifier {
-    fn publish(&self, user_id: Uuid, event: UserEvent) {
+    fn publish(&self, user_id: Uuid, event: UserEvent) -> usize {
         let mut channels = self.channels.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(sender) = channels.get(&user_id)
-            && sender.send(event).is_err()
-        {
+        let Some(sender) = channels.get(&user_id) else {
+            return 0;
+        };
+        sender.send(event).unwrap_or_else(|_| {
             channels.remove(&user_id);
-        }
+            0
+        })
     }
 
     fn subscribe(&self, user_id: Uuid) -> Box<dyn ChangeSubscription> {

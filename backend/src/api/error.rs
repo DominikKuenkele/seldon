@@ -54,6 +54,7 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        tracing::Span::current().record("error.code", self.code);
         let reference = REFERENCE.try_with(Clone::clone).ok();
         let status = self.status.as_u16();
         if self.status.is_server_error() {

@@ -19,6 +19,7 @@ impl PgItemRepository {
 
 #[async_trait]
 impl ItemRepository for PgItemRepository {
+    #[tracing::instrument(skip_all, name = "db.items.search_used_by")]
     async fn search_used_by(
         &self,
         user_id: Uuid,
@@ -58,6 +59,8 @@ impl ItemRepository for PgItemRepository {
             .collect())
     }
 
+    #[tracing::instrument(skip_all, name = "db.items.delete_history_unless_active")]
+
     async fn delete_history_unless_active(
         &self,
         user_id: Uuid,
@@ -80,6 +83,8 @@ impl ItemRepository for PgItemRepository {
         .await?;
         Ok(result.rows_affected())
     }
+
+    #[tracing::instrument(skip_all, name = "db.items.is_active_for")]
 
     async fn is_active_for(&self, user_id: Uuid, item_id: Uuid) -> Result<bool, StorageError> {
         Ok(sqlx::query_scalar(

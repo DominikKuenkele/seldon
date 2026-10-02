@@ -31,6 +31,9 @@ pub async fn trace_request(request: Request, next: Next) -> Response {
         http.route = %route,
         http.response.status_code = tracing::field::Empty,
         reference = tracing::field::Empty,
+        enduser.id = tracing::field::Empty,
+        error.code = tracing::field::Empty,
+        sync.commands = tracing::field::Empty,
     );
     let reference = reference(&span);
     span.record("reference", &reference);

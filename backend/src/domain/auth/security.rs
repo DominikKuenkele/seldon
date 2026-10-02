@@ -18,7 +18,7 @@ use crate::{
 };
 
 impl Handler {
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(%user_id))]
     pub async fn account_security(&self, user_id: Uuid) -> Result<AccountSecurity, AuthError> {
         let ways_in = self.ways_in(user_id).await?;
         Ok(AccountSecurity {
@@ -28,7 +28,7 @@ impl Handler {
         })
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = %user.user_id))]
     pub async fn start_reauthentication(
         &self,
         user: SessionUser,
@@ -91,7 +91,7 @@ impl Handler {
         }
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = %user.user_id))]
     pub async fn set_password(
         &self,
         user: SessionUser,
@@ -106,7 +106,7 @@ impl Handler {
             .await
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = %user.user_id))]
     pub async fn remove_password(
         &self,
         user: SessionUser,
@@ -117,7 +117,7 @@ impl Handler {
         Ok(())
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = %user.user_id))]
     pub async fn start_authenticator_setup(
         &self,
         user: SessionUser,
@@ -142,7 +142,7 @@ impl Handler {
     }
 
     /// Returns fresh recovery codes: the old ones may have been seen with the old app.
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = %user.user_id))]
     pub async fn confirm_authenticator_setup(
         &self,
         user: SessionUser,
@@ -164,7 +164,7 @@ impl Handler {
         Ok(recovery_codes)
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = %user.user_id))]
     pub async fn remove_authenticator(
         &self,
         user: SessionUser,
@@ -175,7 +175,7 @@ impl Handler {
         Ok(())
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = %user.user_id))]
     pub async fn delete_passkey(
         &self,
         user: SessionUser,
@@ -187,7 +187,7 @@ impl Handler {
             .await
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = %user.user_id))]
     pub async fn start_email_change(
         &self,
         user: SessionUser,
@@ -240,7 +240,7 @@ impl Handler {
         Ok(change.id)
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = %user.user_id))]
     pub async fn confirm_email_change(
         &self,
         user: SessionUser,

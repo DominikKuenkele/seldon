@@ -12,6 +12,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use tokio::time::{Instant, interval_at, timeout};
+use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::{
@@ -35,7 +36,7 @@ enum ClientMessage {
     Auth { token: String },
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Copy, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum ServerMessage {
     Ready,
@@ -53,63 +54,81 @@ pub async fn events(
         .on_upgrade(move |socket| run(socket, state))
 }
 
-async fn run(mut socket: WebSocket, state: SyncEventsState) {
+async fn run(socket: WebSocket, state: SyncEventsState) {
+    // Its own trace for the whole connection, which can last hours.
+    let span = tracing::info_span!(
+        parent: None,
+        "sync_events.connection",
+        user_id = tracing::field::Empty,
+        messages_sent = tracing::field::Empty,
+        closed_by = tracing::field::Empty,
+    );
+    let (messages_sent, closed_by) = serve(socket, state).instrument(span.clone()).await;
+    span.record("messages_sent", messages_sent);
+    span.record("closed_by", closed_by);
+}
+
+async fn serve(mut socket: WebSocket, state: SyncEventsState) -> (u32, &'static str) {
     let Some((user_id, token)) = authenticate(&mut socket, &state.auth).await else {
-        tracing::debug!("Sync events: authentication failed, closing");
         let _ = socket.send(Message::Close(None)).await;
-        return;
+        return (0, "auth_failed");
     };
-    tracing::debug!(%user_id, "Sync events: connected");
+    tracing::Span::current().record("user_id", tracing::field::display(user_id));
 
     // Subscribed before `ready`: the client pulls on `ready`, so nothing committed
     // after that pull can slip through.
     let mut subscription = state.commands.subscribe_changes(user_id);
+    let mut messages_sent = 0;
     if send(&mut socket, ServerMessage::Ready).await.is_err() {
-        return;
+        return (messages_sent, "send_failed");
     }
+    messages_sent += 1;
 
     let mut heartbeat = interval_at(Instant::now() + HEARTBEAT_INTERVAL, HEARTBEAT_INTERVAL);
-    loop {
-        let sent = tokio::select! {
+    let closed_by = loop {
+        let messages: &[ServerMessage] = tokio::select! {
             event = subscription.next() => match event {
-                None => break,
-                Some(UserEvent::DataChanged) => send(&mut socket, ServerMessage::Changed).await,
-                Some(UserEvent::ProfileChanged) => {
-                    send(&mut socket, ServerMessage::ProfileChanged).await
-                }
+                None => break "server",
+                Some(UserEvent::DataChanged) => &[ServerMessage::Changed],
+                Some(UserEvent::ProfileChanged) => &[ServerMessage::ProfileChanged],
                 Some(UserEvent::SessionsChanged) => {
                     if !still_valid(&state.auth, &token).await {
-                        break;
+                        break "session_ended";
                     }
-                    Ok(())
+                    &[]
                 }
                 Some(UserEvent::Missed) => {
                     if !still_valid(&state.auth, &token).await {
-                        break;
+                        break "session_ended";
                     }
-                    match send(&mut socket, ServerMessage::Changed).await {
-                        Ok(()) => send(&mut socket, ServerMessage::ProfileChanged).await,
-                        failed => failed,
-                    }
+                    &[ServerMessage::Changed, ServerMessage::ProfileChanged]
                 }
             },
             _ = heartbeat.tick() => {
                 if !still_valid(&state.auth, &token).await {
-                    break;
+                    break "session_ended";
                 }
-                send(&mut socket, ServerMessage::Heartbeat).await
+                &[ServerMessage::Heartbeat]
             }
             incoming = socket.recv() => match incoming {
-                None | Some(Err(_) | Ok(Message::Close(_))) => break,
-                Some(Ok(_)) => Ok(()),
+                None | Some(Err(_) | Ok(Message::Close(_))) => break "client",
+                Some(Ok(_)) => &[],
             },
         };
-        if sent.is_err() {
-            break;
+        let mut failed = false;
+        for message in messages {
+            if send(&mut socket, *message).await.is_err() {
+                failed = true;
+                break;
+            }
+            messages_sent += 1;
         }
-    }
+        if failed {
+            break "send_failed";
+        }
+    };
     let _ = socket.send(Message::Close(None)).await;
-    tracing::debug!(%user_id, "Sync events: disconnected");
+    (messages_sent, closed_by)
 }
 
 async fn authenticate(socket: &mut WebSocket, auth: &auth::Handler) -> Option<(Uuid, String)> {
@@ -124,7 +143,10 @@ async fn authenticate(socket: &mut WebSocket, auth: &auth::Handler) -> Option<(U
 
 /// Logout, revocation or idleness end the session; its live updates end with it.
 async fn still_valid(auth: &auth::Handler, token: &str) -> bool {
-    matches!(auth.verify_session(token).await, Ok(Some(_)))
+    // Outside the connection's trace, which would otherwise collect a check
+    // every heartbeat.
+    let check = auth.verify_session(token).instrument(tracing::Span::none());
+    matches!(check.await, Ok(Some(_)))
 }
 
 async fn send(socket: &mut WebSocket, message: ServerMessage) -> Result<(), axum::Error> {

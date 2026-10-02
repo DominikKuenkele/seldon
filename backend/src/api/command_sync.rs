@@ -53,6 +53,7 @@ pub async fn push(
         ));
     }
     PUSH_COMMANDS.record(request.commands.len() as u64, &[]);
+    tracing::Span::current().record("sync.commands", request.commands.len());
 
     let mut results = Vec::with_capacity(request.commands.len());
     for envelope in request.commands {

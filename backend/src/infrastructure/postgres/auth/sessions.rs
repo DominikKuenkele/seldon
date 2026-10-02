@@ -107,11 +107,13 @@ impl SessionRepository for PgAuthRepository {
     }
 
     #[tracing::instrument(skip_all, name = "db.auth.delete_idle_sessions")]
-    async fn delete_idle_sessions(&self, idle_timeout: Duration) -> Result<(), StorageError> {
-        sqlx::query("DELETE FROM sessions WHERE last_used_at <= NOW() - make_interval(secs => $1)")
-            .bind(seconds(idle_timeout))
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+    async fn delete_idle_sessions(&self, idle_timeout: Duration) -> Result<u64, StorageError> {
+        let deleted = sqlx::query(
+            "DELETE FROM sessions WHERE last_used_at <= NOW() - make_interval(secs => $1)",
+        )
+        .bind(seconds(idle_timeout))
+        .execute(&self.pool)
+        .await?;
+        Ok(deleted.rows_affected())
     }
 }

@@ -38,7 +38,7 @@ impl Handler {
 
     /// Only from the user's own baskets, never shared shops' graphs: nobody sees items
     /// from baskets they can't access.
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(%user_id, results = tracing::field::Empty))]
     pub async fn search(
         &self,
         user_id: Uuid,
@@ -49,12 +49,15 @@ impl Handler {
         if normalized.is_empty() {
             return Ok(vec![]);
         }
-        self.repository
+        let suggestions = self
+            .repository
             .search_used_by(user_id, &normalized, basket_id, SEARCH_LIMIT)
-            .await
+            .await?;
+        tracing::Span::current().record("results", suggestions.len());
+        Ok(suggestions)
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(%user_id))]
     pub async fn delete(
         &self,
         user_id: Uuid,

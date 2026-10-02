@@ -45,6 +45,7 @@ impl Handler {
         }
     }
 
+    #[tracing::instrument(skip_all, fields(%user_id))]
     pub async fn shop_graph(
         &self,
         user_id: Uuid,
@@ -87,6 +88,7 @@ impl Handler {
         }))
     }
 
+    #[tracing::instrument(skip_all, fields(%user_id))]
     pub async fn basket_consumptions(
         &self,
         user_id: Uuid,

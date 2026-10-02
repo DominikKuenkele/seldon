@@ -52,6 +52,7 @@ pub async fn auth_middleware(
         .map_err(ApiError::internal)?
         .ok_or_else(unauthorized)?;
 
+    tracing::Span::current().record("enduser.id", tracing::field::display(session.user_id));
     request.extensions_mut().insert(AuthState {
         user_id: session.user_id,
         is_debug: session.is_debug,

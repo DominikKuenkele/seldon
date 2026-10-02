@@ -52,7 +52,7 @@ impl Handler {
     /// The emailed code alone isn't enough: a second factor keeps a mailbox
     /// takeover from becoming an account takeover. Without a new password it just
     /// signs in, e.g. so a passkey-only account can add a new passkey.
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = tracing::field::Empty))]
     pub async fn complete_password_reset(
         &self,
         completion: PasswordResetCompletion<'_>,

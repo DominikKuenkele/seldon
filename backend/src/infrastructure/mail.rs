@@ -47,8 +47,13 @@ fn error(error: impl std::fmt::Display) -> MailError {
 }
 
 impl SmtpMailer {
-    #[tracing::instrument(skip_all)]
-    async fn send(&self, to: &str, (subject, body): (String, String)) -> Result<(), MailError> {
+    #[tracing::instrument(skip_all, fields(kind = kind))]
+    async fn send(
+        &self,
+        kind: &'static str,
+        to: &str,
+        (subject, body): (String, String),
+    ) -> Result<(), MailError> {
         let message = Message::builder()
             .from(self.from.clone())
             .to(to.parse().map_err(error)?)
@@ -69,11 +74,13 @@ impl Mailer for SmtpMailer {
         code: &str,
         language: Option<&str>,
     ) -> Result<(), MailError> {
-        self.send(to, signup_code_text(code, language)).await
+        self.send("signup_code", to, signup_code_text(code, language))
+            .await
     }
 
     async fn send_account_exists(&self, to: &str, language: Option<&str>) -> Result<(), MailError> {
-        self.send(to, account_exists_text(language)).await
+        self.send("account_exists", to, account_exists_text(language))
+            .await
     }
 
     async fn send_password_reset_code(
@@ -82,7 +89,12 @@ impl Mailer for SmtpMailer {
         code: &str,
         language: Option<&str>,
     ) -> Result<(), MailError> {
-        self.send(to, password_reset_text(code, language)).await
+        self.send(
+            "password_reset_code",
+            to,
+            password_reset_text(code, language),
+        )
+        .await
     }
 
     async fn send_email_change_code(
@@ -91,11 +103,17 @@ impl Mailer for SmtpMailer {
         code: &str,
         language: Option<&str>,
     ) -> Result<(), MailError> {
-        self.send(to, email_change_code_text(code, language)).await
+        self.send(
+            "email_change_code",
+            to,
+            email_change_code_text(code, language),
+        )
+        .await
     }
 
     async fn send_email_changed(&self, to: &str, language: Option<&str>) -> Result<(), MailError> {
-        self.send(to, email_changed_text(language)).await
+        self.send("email_changed", to, email_changed_text(language))
+            .await
     }
 }
 

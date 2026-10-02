@@ -111,7 +111,7 @@ pub trait SessionRepository: Send + Sync {
         user_id: Uuid,
         keep: Option<Uuid>,
     ) -> Result<(), StorageError>;
-    async fn delete_idle_sessions(&self, idle_timeout: Duration) -> Result<(), StorageError>;
+    async fn delete_idle_sessions(&self, idle_timeout: Duration) -> Result<u64, StorageError>;
 }
 
 #[async_trait]
@@ -160,7 +160,7 @@ pub trait ChallengeRepository: Send + Sync {
     async fn count_email_change_attempt(&self, id: Uuid) -> Result<(), StorageError>;
     async fn delete_email_change(&self, id: Uuid) -> Result<(), StorageError>;
 
-    async fn delete_expired(&self) -> Result<(), StorageError>;
+    async fn delete_expired(&self) -> Result<u64, StorageError>;
 }
 
 #[async_trait]

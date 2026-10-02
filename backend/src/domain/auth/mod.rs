@@ -122,7 +122,7 @@ impl Handler {
         }
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = tracing::field::Empty))]
     pub async fn start_guest(&self, device_name: &str) -> Result<Session, AuthError> {
         let user_id = Uuid::new_v4();
         let token = credentials::new_token();
@@ -137,26 +137,30 @@ impl Handler {
         Ok(Session { token, user_id })
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = tracing::field::Empty))]
     pub async fn verify_session(&self, token: &str) -> Result<Option<SessionUser>, AuthError> {
-        Ok(self
+        let user = self
             .repository
             .use_session(&credentials::hash_token(token), SESSION_IDLE_TIMEOUT)
-            .await?)
+            .await?;
+        if let Some(user) = &user {
+            tracing::Span::current().record("user_id", tracing::field::display(user.user_id));
+        }
+        Ok(user)
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = %user.user_id))]
     pub async fn logout(&self, user: SessionUser) -> Result<(), AuthError> {
         self.revoke_session(user.user_id, user.session_id).await?;
         Ok(())
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(%user_id))]
     pub async fn sessions(&self, user_id: Uuid) -> Result<Vec<DeviceSession>, AuthError> {
         Ok(self.repository.sessions(user_id).await?)
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(%user_id))]
     pub async fn revoke_session(&self, user_id: Uuid, session_id: Uuid) -> Result<bool, AuthError> {
         let deleted = self.repository.delete_session(user_id, session_id).await?;
         if deleted {
@@ -165,13 +169,13 @@ impl Handler {
         Ok(deleted)
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(%user_id))]
     pub async fn profile(&self, user_id: Uuid) -> Result<Option<UserProfile>, AuthError> {
         Ok(self.repository.profile(user_id).await?)
     }
 
     /// `None` follows the device's language.
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(%user_id))]
     pub async fn set_language(
         &self,
         user_id: Uuid,
@@ -185,19 +189,32 @@ impl Handler {
         Ok(())
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(
+        skip_all,
+        fields(
+            sessions_deleted = tracing::field::Empty,
+            steps_deleted = tracing::field::Empty,
+            guests_deleted = tracing::field::Empty,
+        )
+    )]
     pub async fn run_maintenance(&self) -> Result<(), AuthError> {
-        self.repository
+        let span = tracing::Span::current();
+        let sessions = self
+            .repository
             .delete_idle_sessions(SESSION_IDLE_TIMEOUT)
             .await?;
-        self.repository.delete_expired().await?;
-        for guest_id in self.repository.abandoned_guests().await? {
-            self.accounts.delete_user(guest_id).await?;
+        span.record("sessions_deleted", sessions);
+        span.record("steps_deleted", self.repository.delete_expired().await?);
+        let guests = self.repository.abandoned_guests().await?;
+        for guest_id in &guests {
+            self.accounts.delete_user(*guest_id).await?;
         }
+        span.record("guests_deleted", guests.len());
         self.check_oidc_identities().await
     }
 
     async fn issue_session(&self, user_id: Uuid, device_name: &str) -> Result<Session, AuthError> {
+        tracing::Span::current().record("user_id", tracing::field::display(user_id));
         let token = credentials::new_token();
         self.repository
             .create_session(

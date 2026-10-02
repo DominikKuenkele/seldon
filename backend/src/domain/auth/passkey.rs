@@ -19,7 +19,7 @@ pub(super) const CEREMONY_TTL: Duration = Duration::from_mins(5);
 const MAX_PASSKEY_NAME_LENGTH: usize = 50;
 
 impl Handler {
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = %user.user_id))]
     pub async fn start_passkey_registration(
         &self,
         user: SessionUser,
@@ -62,7 +62,7 @@ impl Handler {
         })
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = %user.user_id))]
     pub async fn finish_passkey_registration(
         &self,
         user: SessionUser,
@@ -101,7 +101,7 @@ impl Handler {
         Ok(())
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(%user_id))]
     pub async fn passkeys(&self, user_id: Uuid) -> Result<Vec<PasskeySummary>, AuthError> {
         Ok(self
             .repository
@@ -142,7 +142,7 @@ impl Handler {
         })
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = tracing::field::Empty))]
     pub async fn finish_registration_passkey(
         &self,
         ceremony_id: Uuid,
@@ -220,7 +220,7 @@ impl Handler {
         })
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = tracing::field::Empty))]
     pub async fn finish_passkey_login(
         &self,
         ceremony_id: Uuid,
@@ -290,7 +290,7 @@ impl Handler {
         })
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = tracing::field::Empty))]
     pub async fn finish_passkey_second_factor(
         &self,
         ceremony_id: Uuid,

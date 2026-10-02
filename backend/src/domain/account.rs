@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::domain::{
     command::CommandRepository,
     error::StorageError,
-    notification::ChangeNotifier,
+    notification::{ChangeNotifier, publish_to},
     sharing::{self, SharingError, append_current_state},
 };
 use crate::entities::notification::UserEvent;
@@ -29,7 +29,10 @@ impl Handler {
         }
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(
+        skip_all,
+        fields(%guest_id, user_id = %into, notified_users = tracing::field::Empty, notified_devices = tracing::field::Empty)
+    )]
     pub async fn merge_guest(&self, guest_id: Uuid, into: Uuid) -> Result<(), StorageError> {
         let mut unit = self.repository.begin().await?;
         let mut recipients = HashSet::from([into]);
@@ -42,13 +45,11 @@ impl Handler {
         unit.accounts().delete_user(guest_id).await?;
         unit.commit().await?;
 
-        for recipient in recipients {
-            self.notifier.publish(recipient, UserEvent::DataChanged);
-        }
+        publish_to(self.notifier.as_ref(), recipients, UserEvent::DataChanged);
         Ok(())
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(%user_id))]
     pub async fn delete_user(&self, user_id: Uuid) -> Result<(), StorageError> {
         let entities = {
             let mut unit = self.repository.begin().await?;

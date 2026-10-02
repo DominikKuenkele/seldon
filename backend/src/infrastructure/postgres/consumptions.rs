@@ -3,6 +3,8 @@ use uuid::Uuid;
 
 use crate::{domain::error::StorageError, entities::ordering::ShopConsumption};
 
+#[tracing::instrument(skip_all, name = "db.consumptions.shop_consumptions")]
+
 pub(crate) async fn shop_consumptions(
     executor: impl PgExecutor<'_>,
     shop_id: Uuid,

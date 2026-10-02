@@ -294,7 +294,8 @@ impl ChallengeRepository for PgAuthRepository {
     }
 
     #[tracing::instrument(skip_all, name = "db.auth.delete_expired")]
-    async fn delete_expired(&self) -> Result<(), StorageError> {
+    async fn delete_expired(&self) -> Result<u64, StorageError> {
+        let mut deleted = 0;
         for table in [
             "pending_registrations",
             "login_challenges",
@@ -302,10 +303,11 @@ impl ChallengeRepository for PgAuthRepository {
             "email_changes",
             "passkey_ceremonies",
         ] {
-            sqlx::query(&format!("DELETE FROM {table} WHERE expires_at <= NOW()"))
+            deleted += sqlx::query(&format!("DELETE FROM {table} WHERE expires_at <= NOW()"))
                 .execute(&self.pool)
-                .await?;
+                .await?
+                .rows_affected();
         }
-        Ok(())
+        Ok(deleted)
     }
 }

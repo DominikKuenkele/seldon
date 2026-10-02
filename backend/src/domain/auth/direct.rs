@@ -111,7 +111,7 @@ impl Handler {
         })
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = tracing::field::Empty))]
     pub async fn confirm_registration(
         &self,
         registration_id: Uuid,
@@ -226,7 +226,7 @@ impl Handler {
         Ok(challenge.id)
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = tracing::field::Empty))]
     pub async fn complete_login(
         &self,
         challenge_id: Uuid,

@@ -7,7 +7,7 @@ pub use self::repository::*;
 use crate::{
     domain::{
         error::StorageError,
-        notification::{ChangeNotifier, ChangeSubscription},
+        notification::{ChangeNotifier, ChangeSubscription, publish_to},
         telemetry::{COMMAND_DURATION, PULL_DURATION},
     },
     entities::notification::UserEvent,
@@ -47,7 +47,14 @@ impl Handler {
 
     #[tracing::instrument(
         skip_all,
-        fields(%user_id, command = command.name(), outcome = tracing::field::Empty)
+        fields(
+            %user_id,
+            %command_id,
+            command = command.name(),
+            outcome = tracing::field::Empty,
+            notified_users = tracing::field::Empty,
+            notified_devices = tracing::field::Empty,
+        )
     )]
     pub async fn execute(
         &self,
@@ -107,9 +114,7 @@ impl Handler {
 
         // Only after commit, so rolled-back work never pokes clients.
         if outcome == CommandOutcome::Accepted {
-            for recipient in recipients {
-                self.notifier.publish(recipient, UserEvent::DataChanged);
-            }
+            publish_to(self.notifier.as_ref(), recipients, UserEvent::DataChanged);
         }
         let label = match &outcome {
             CommandOutcome::Accepted => "accepted",

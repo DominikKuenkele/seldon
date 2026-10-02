@@ -24,6 +24,7 @@ type ConsumptionRow = (i64, Uuid, Uuid, String, Uuid, i64);
 
 #[async_trait]
 impl OrderingInsightsRepository for PgOrderingInsightsRepository {
+    #[tracing::instrument(skip_all, name = "db.debug.owns_shop")]
     async fn owns_shop(&self, user_id: Uuid, shop_id: Uuid) -> Result<bool, StorageError> {
         Ok(sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM shop_members WHERE shop_id = $1 AND user_id = $2)",
@@ -34,6 +35,8 @@ impl OrderingInsightsRepository for PgOrderingInsightsRepository {
         .await?)
     }
 
+    #[tracing::instrument(skip_all, name = "db.debug.owns_basket")]
+
     async fn owns_basket(&self, user_id: Uuid, basket_id: Uuid) -> Result<bool, StorageError> {
         Ok(sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM basket_members WHERE basket_id = $1 AND user_id = $2)",
@@ -43,6 +46,8 @@ impl OrderingInsightsRepository for PgOrderingInsightsRepository {
         .fetch_one(&self.pool)
         .await?)
     }
+
+    #[tracing::instrument(skip_all, name = "db.debug.current_order")]
 
     async fn current_order(&self, user_id: Uuid, shop_id: Uuid) -> Result<Vec<Uuid>, StorageError> {
         let order: Option<Json<Option<Vec<Uuid>>>> = sqlx::query_scalar(
@@ -58,9 +63,13 @@ impl OrderingInsightsRepository for PgOrderingInsightsRepository {
         Ok(order.and_then(|Json(order)| order).unwrap_or_default())
     }
 
+    #[tracing::instrument(skip_all, name = "db.debug.shop_consumptions")]
+
     async fn shop_consumptions(&self, shop_id: Uuid) -> Result<Vec<ShopConsumption>, StorageError> {
         consumptions::shop_consumptions(&self.pool, shop_id).await
     }
+
+    #[tracing::instrument(skip_all, name = "db.debug.display_names")]
 
     async fn display_names(
         &self,
@@ -80,6 +89,8 @@ impl OrderingInsightsRepository for PgOrderingInsightsRepository {
         .await?;
         Ok(rows.into_iter().collect())
     }
+
+    #[tracing::instrument(skip_all, name = "db.debug.consumptions")]
 
     async fn consumptions(
         &self,

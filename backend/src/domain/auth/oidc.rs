@@ -34,7 +34,7 @@ impl Handler {
         providers
     }
 
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(provider = login.provider_id, user_id = tracing::field::Empty))]
     pub async fn oidc_login(
         &self,
         login: OidcLogin<'_>,

@@ -3,7 +3,7 @@ use crate::entities::notification::UserEvent;
 use crate::entities::user::{SessionUser, UserKind};
 
 impl Handler {
-    #[tracing::instrument(skip_all)]
+    #[tracing::instrument(skip_all, fields(user_id = %user.user_id))]
     pub async fn delete_account(
         &self,
         user: SessionUser,
