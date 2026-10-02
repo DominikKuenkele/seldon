@@ -92,7 +92,10 @@ follows this split.
   the real domain and `assetlinks.json`.
 - OIDC: the app is a public client with PKCE, the backend verifies the ID token and issues
   its own session. A daily refresh ends the sessions of users the provider refused.
-  Refresh tokens are stored encrypted.
+  Refresh tokens are stored encrypted. Providers are pure configuration (any OIDC
+  provider, name included); `listed: false` hides one behind "More sign-in options",
+  for a provider only a few people (e.g. the operator's family) have accounts at. That's
+  display only: without an account there, nobody signs in through it.
 - Hourly maintenance deletes idle sessions, expired steps and guests without sessions.
 - Rate limiting per client IP on the unauthenticated auth endpoints; `X-Forwarded-For`
   only counts from a private peer.

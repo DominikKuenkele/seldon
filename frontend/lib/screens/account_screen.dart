@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -9,31 +7,29 @@ import '../l10n/l10n.dart';
 import '../models/auth.dart';
 import '../models/profile.dart';
 import '../services/auth_service.dart';
-import 'code_field.dart';
-import 'sheet_handle.dart';
+import '../widgets/code_field.dart';
+import '../widgets/toast.dart';
 
-class AccountSheet extends StatefulWidget {
+class AccountScreen extends StatefulWidget {
   final Profile profile;
   final VoidCallback onLoggedOut;
 
-  const AccountSheet({
+  const AccountScreen({
     required this.profile,
     required this.onLoggedOut,
     super.key,
   });
 
   @override
-  State<AccountSheet> createState() => _AccountSheetState();
+  State<AccountScreen> createState() => _AccountScreenState();
 }
 
-class _AccountSheetState extends State<AccountSheet> {
+class _AccountScreenState extends State<AccountScreen> {
   final AuthService _authService = AuthService();
 
   List<DeviceSession>? _sessions;
   AccountSecurity? _security;
   late String? _email = widget.profile.email;
-  String? _toast;
-  Timer? _toastTimer;
   bool _busy = false;
 
   bool get _isDirect => widget.profile.kind == AccountKind.direct;
@@ -57,20 +53,7 @@ class _AccountSheetState extends State<AccountSheet> {
     });
   }
 
-  @override
-  void dispose() {
-    _toastTimer?.cancel();
-    super.dispose();
-  }
-
-  // The app's toasts would appear behind the sheet.
-  void _showToast(String message) {
-    _toastTimer?.cancel();
-    setState(() => _toast = message);
-    _toastTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted) setState(() => _toast = null);
-    });
-  }
+  void _showToast(String message) => showToast(context, message);
 
   Future<bool> _run(Future<void> Function() action) async {
     setState(() => _busy = true);
@@ -130,6 +113,18 @@ class _AccountSheetState extends State<AccountSheet> {
   }
 
   void _saved() => _showToast(context.l10n.accountSaved);
+
+  Future<void> _removeUnlessLastWayIn(
+    bool allowed,
+    String title,
+    Future<void> Function(Map<String, dynamic> proof) remove,
+  ) async {
+    if (!allowed) {
+      _showToast(context.l10n.authError(AuthError.lastWayIn));
+      return;
+    }
+    await _change(title, remove);
+  }
 
   Future<void> _setPassword() async {
     final l10n = context.l10n;
@@ -283,57 +278,11 @@ class _AccountSheetState extends State<AccountSheet> {
     List<(String, _Input)> fields, {
     required String title,
     List<Widget> above = const [],
-  }) async {
-    final controllers = [for (final _ in fields) TextEditingController()];
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ...above,
-            for (var i = 0; i < fields.length; i++)
-              if (fields[i].$2 == _Input.password)
-                TextField(
-                  controller: controllers[i],
-                  obscureText: true,
-                  decoration: InputDecoration(labelText: fields[i].$1),
-                )
-              else if (fields[i].$2 == _Input.email)
-                TextField(
-                  controller: controllers[i],
-                  keyboardType: TextInputType.emailAddress,
-                  autocorrect: false,
-                  decoration: InputDecoration(labelText: fields[i].$1),
-                )
-              else
-                CodeField(
-                  controller: controllers[i],
-                  decoration: InputDecoration(labelText: fields[i].$1),
-                  acceptsRecoveryCode: fields[i].$2 == _Input.secondFactor,
-                ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(context.l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(context.l10n.authConfirm),
-          ),
-        ],
-      ),
-    );
-    final values = [for (final c in controllers) c.text];
-    for (final controller in controllers) {
-      controller.dispose();
-    }
-    return confirmed == true ? values : null;
-  }
+  }) => showDialog<List<String>>(
+    context: context,
+    builder: (context) =>
+        _AskForDialog(title: title, fields: fields, above: above),
+  );
 
   Future<void> _logout() async {
     setState(() => _busy = true);
@@ -351,53 +300,25 @@ class _AccountSheetState extends State<AccountSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppStyles.backgroundWhite,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppStyles.sheetRadius),
-        ),
+    return Scaffold(
+      backgroundColor: AppStyles.backgroundWhite,
+      appBar: AppBar(
+        title: Text(l10n.account),
+        backgroundColor: AppStyles.backgroundWhite,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
       ),
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(child: _buildContent(l10n)),
-          if (_toast != null) _buildToast(_toast!),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildToast(String message) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: colors.inverseSurface,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(message, style: TextStyle(color: colors.onInverseSurface)),
+      body: SafeArea(top: false, child: _buildContent(l10n)),
     );
   }
 
   Widget _buildContent(AppLocalizations l10n) {
     return SingleChildScrollView(
+      padding: const EdgeInsets.only(top: 8, bottom: 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Center(child: SheetHandle()),
-          Text(
-            l10n.account,
-            style: AppStyles.sheetTitleStyle,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 4),
           Text(_email ?? '', textAlign: TextAlign.center),
           if (_security != null) ..._buildSecurity(_security!),
           _sectionTitle(l10n.accountDevices),
@@ -473,7 +394,8 @@ class _AccountSheetState extends State<AccountSheet> {
           title: Text(l10n.accountRemovePassword),
           onTap: _busy
               ? null
-              : () => _change(
+              : () => _removeUnlessLastWayIn(
+                  security.canRemovePassword,
                   l10n.accountRemovePassword,
                   _authService.removePassword,
                 ),
@@ -494,7 +416,8 @@ class _AccountSheetState extends State<AccountSheet> {
           title: Text(l10n.accountRemoveAuthenticator),
           onTap: _busy
               ? null
-              : () => _change(
+              : () => _removeUnlessLastWayIn(
+                  security.canRemoveAuthenticator,
                   l10n.accountRemoveAuthenticator,
                   _authService.removeAuthenticator,
                 ),
@@ -517,7 +440,8 @@ class _AccountSheetState extends State<AccountSheet> {
             tooltip: l10n.remove,
             onPressed: _busy
                 ? null
-                : () => _change(
+                : () => _removeUnlessLastWayIn(
+                    security.canRemovePasskey,
                     l10n.remove,
                     (proof) => _authService.deletePasskey(passkey.id, proof),
                   ),
@@ -544,3 +468,79 @@ class _AccountSheetState extends State<AccountSheet> {
 }
 
 enum _Input { email, password, code, secondFactor }
+
+class _AskForDialog extends StatefulWidget {
+  final String title;
+  final List<(String, _Input)> fields;
+  final List<Widget> above;
+
+  const _AskForDialog({
+    required this.title,
+    required this.fields,
+    required this.above,
+  });
+
+  @override
+  State<_AskForDialog> createState() => _AskForDialogState();
+}
+
+// Owns the controllers so they outlive the dialog's closing animation.
+class _AskForDialogState extends State<_AskForDialog> {
+  late final _controllers = [
+    for (final _ in widget.fields) TextEditingController(),
+  ];
+
+  @override
+  void dispose() {
+    for (final controller in _controllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fields = widget.fields;
+    return AlertDialog(
+      scrollable: true,
+      title: Text(widget.title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ...widget.above,
+          for (var i = 0; i < fields.length; i++)
+            if (fields[i].$2 == _Input.password)
+              TextField(
+                controller: _controllers[i],
+                obscureText: true,
+                decoration: InputDecoration(labelText: fields[i].$1),
+              )
+            else if (fields[i].$2 == _Input.email)
+              TextField(
+                controller: _controllers[i],
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                decoration: InputDecoration(labelText: fields[i].$1),
+              )
+            else
+              CodeField(
+                controller: _controllers[i],
+                decoration: InputDecoration(labelText: fields[i].$1),
+                acceptsRecoveryCode: fields[i].$2 == _Input.secondFactor,
+              ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(context.l10n.cancel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context)
+              .pop([for (final controller in _controllers) controller.text]),
+          child: Text(context.l10n.authConfirm),
+        ),
+      ],
+    );
+  }
+}

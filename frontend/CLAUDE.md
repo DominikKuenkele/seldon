@@ -66,8 +66,8 @@ which signs out, wipes local data and forgets the old operator's legal links.
   state.
 - Sheets and dialogs are separate routes whose `builder` runs once: anything they show
   from the screen comes through a `ListenableBuilder`, never a captured value.
-- Toasts go through `showToast`. The account sheet draws its own, since a `SnackBar`
-  would land behind the sheet.
+- Toasts go through `showToast`. Screens with a lot of content (sign-in, account) are
+  pages, not sheets, so their toasts and safe areas work like everywhere else.
 - Landscape only has to stay usable: sheets and dialogs scroll, and with little height
   the screen drops its header. The settings panel never scrolls, because swiping up
   closes it.
@@ -81,7 +81,7 @@ which signs out, wipes local data and forgets the old operator's legal links.
 - Signing in as a different user wipes local data, unless a guest merged into the account,
   which keeps the outbox (its commands now belong to the account).
 - Sign-up only creates direct accounts; OIDC and passkey login are offered for signing
-  in.
+  in. Providers the server marks as unlisted only appear after "More sign-in options".
 - Legal links come from the server, are cached for offline use, and the server's own
   pages render in the app.
 

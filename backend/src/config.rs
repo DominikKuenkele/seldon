@@ -135,6 +135,14 @@ pub struct OidcProviderConfig {
     /// as unverified by default, which would keep its users from being shared with.
     #[serde(default)]
     pub trust_email: bool,
+    /// `false` keeps the button out of sight, behind "More sign-in options": for a
+    /// provider only a few people (e.g. the operator's family) have accounts at.
+    #[serde(default = "listed_by_default")]
+    pub listed: bool,
+}
+
+fn listed_by_default() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]

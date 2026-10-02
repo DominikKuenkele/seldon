@@ -46,6 +46,7 @@ class OidcProviderInfo {
   final String authorizationEndpoint;
   final String clientId;
   final List<String> scopes;
+  final bool listed;
 
   OidcProviderInfo({
     required this.id,
@@ -53,6 +54,7 @@ class OidcProviderInfo {
     required this.authorizationEndpoint,
     required this.clientId,
     required this.scopes,
+    this.listed = true,
   });
 
   factory OidcProviderInfo.fromJson(Map<String, dynamic> json) =>
@@ -62,6 +64,7 @@ class OidcProviderInfo {
         authorizationEndpoint: json['authorization_endpoint'] as String,
         clientId: json['client_id'] as String,
         scopes: (json['scopes'] as List).cast<String>(),
+        listed: json['listed'] as bool? ?? true,
       );
 }
 
@@ -100,4 +103,24 @@ class AccountSecurity {
             .map((row) => PasskeyInfo.fromJson(row as Map<String, dynamic>))
             .toList(),
       );
+
+  bool get canRemovePassword =>
+      _canSignIn(password: false, authenticator: hasAuthenticator);
+
+  bool get canRemoveAuthenticator =>
+      _canSignIn(password: hasPassword, authenticator: false);
+
+  bool get canRemovePasskey => _canSignIn(
+    password: hasPassword,
+    authenticator: hasAuthenticator,
+    passkeys: passkeys.length - 1,
+  );
+
+  // The server's rule (`WaysIn::can_sign_in`), so the app can refuse before
+  // asking for a proof; the server still checks.
+  bool _canSignIn({
+    required bool password,
+    required bool authenticator,
+    int? passkeys,
+  }) => (passkeys ?? this.passkeys.length) > 0 || (password && authenticator);
 }

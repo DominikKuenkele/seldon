@@ -295,6 +295,7 @@ pub struct OidcProviderResponse {
     pub authorization_endpoint: String,
     pub client_id: String,
     pub scopes: Vec<String>,
+    pub listed: bool,
 }
 
 impl From<OidcProviderInfo> for OidcProviderResponse {
@@ -305,6 +306,7 @@ impl From<OidcProviderInfo> for OidcProviderResponse {
             authorization_endpoint: info.authorization_endpoint,
             client_id: info.client_id,
             scopes: info.scopes,
+            listed: info.listed,
         }
     }
 }

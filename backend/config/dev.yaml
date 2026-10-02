@@ -47,6 +47,7 @@ auth:
       issuer: "http://localhost:9000/application/o/seldon/"
       client_id: "seldon-local-dev"
       trust_email: true
+      listed: false
 
 smtp:
   host: localhost

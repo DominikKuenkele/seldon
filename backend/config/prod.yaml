@@ -71,6 +71,8 @@ auth:
       issuer: "https://CHANGE_ME/application/o/seldon/"
       client_id: "CHANGE_ME"
       trust_email: true
+      # false: only behind "More sign-in options", for a provider only a few people use.
+      listed: true
 
 smtp:
   host: "CHANGE_ME"

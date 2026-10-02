@@ -121,6 +121,7 @@
   "authSessionEnded": "Du wurdest abgemeldet. Melde dich erneut an, um deine letzten Änderungen zu synchronisieren.",
   "authDiscardAndContinueAsGuest": "Verwerfen und als Gast fortfahren",
   "authForgotPassword": "Kein Zugang mehr?",
+  "authMoreSignInOptions": "Weitere Anmeldemöglichkeiten",
   "authResetTitle": "Kein Zugang mehr?",
   "authResetHint": "Hat {email} ein Konto, haben wir einen Code dorthin geschickt. Außerdem brauchst du einen Code aus deiner Authenticator-App oder einen deiner Wiederherstellungscodes. Danach kannst du in den Einstellungen einen neuen Passkey anlegen.",
   "authEmailCode": "Code aus der E-Mail",

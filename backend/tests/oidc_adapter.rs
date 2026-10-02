@@ -162,6 +162,7 @@ fn provider_with(issuer_url: &str, client_id: &str, trust_email: bool) -> HttpOi
         issuer: format!("{issuer_url}/"),
         client_id: client_id.to_string(),
         trust_email,
+        listed: true,
     })
 }
 

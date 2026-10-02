@@ -19,7 +19,8 @@ import '../services/profile_service.dart';
 import '../services/shopping_lists.dart';
 import '../services/sync_events_service.dart';
 import '../services/sync_service.dart';
-import '../widgets/account_sheet.dart';
+import '../widgets/app_sheet.dart';
+import 'account_screen.dart';
 import '../widgets/bottom_action_bar.dart';
 import '../widgets/coach_marks.dart';
 import '../widgets/onboarding.dart';
@@ -440,14 +441,13 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   Future<void> _showBottomSheet(String type) async {
     final canShare = !(await _authService.cachedProfile()).isGuest;
     if (!mounted) return;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
-      builder: (context) => ListenableBuilder(
-        listenable: _lists,
-        builder: (context, _) => _buildSelectionSheet(type, canShare),
+    unawaited(
+      showAppSheet<void>(
+        context,
+        (context) => ListenableBuilder(
+          listenable: _lists,
+          builder: (context, _) => _buildSelectionSheet(type, canShare),
+        ),
       ),
     );
   }
@@ -498,27 +498,21 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
   void _showShareSheet(String collection, String id, String name) {
     Navigator.of(context).pop();
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
-      builder: (context) =>
-          ShareSheet(collection: collection, id: id, name: name),
+    showAppSheet<void>(
+      context,
+      (context) => ShareSheet(collection: collection, id: id, name: name),
     );
   }
 
-  void _showAccountSheet(Profile profile) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
-      builder: (context) => AccountSheet(
-        profile: profile,
-        onLoggedOut: () {
-          if (mounted) _startOver();
-        },
+  void _showAccount(Profile profile) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => AccountScreen(
+          profile: profile,
+          onLoggedOut: () {
+            if (mounted) _startOver();
+          },
+        ),
       ),
     );
   }
@@ -529,7 +523,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     showSettingsPanel(
       context,
       profile: profile,
-      onAccount: () => _showAccountSheet(profile),
+      onAccount: () => _showAccount(profile),
       onTutorial: () {
         if (isFabExpanded) _collapseFab();
         _onboarding.startTutorial();
@@ -539,12 +533,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   void _showDebugSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      constraints: const BoxConstraints(maxWidth: AppConstants.maxContentWidth),
-      builder: (context) => DebugSheet(
+    showAppSheet<void>(
+      context,
+      (context) => DebugSheet(
         shopId: _lists.currentShop?.id ?? '',
         basketId: _lists.currentBasket?.id ?? '',
         shops: _lists.shops,

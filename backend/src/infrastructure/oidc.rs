@@ -216,6 +216,7 @@ impl OidcProvider for HttpOidcProvider {
                 display_name: self.config.display_name.clone(),
                 authorization_endpoint: discovery.authorization_endpoint.clone(),
                 client_id: self.config.client_id.clone(),
+                listed: self.config.listed,
                 scopes: vec![
                     "openid".into(),
                     "email".into(),

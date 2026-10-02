@@ -156,4 +156,5 @@ pub struct OidcProviderInfo {
     pub authorization_endpoint: String,
     pub client_id: String,
     pub scopes: Vec<String>,
+    pub listed: bool,
 }

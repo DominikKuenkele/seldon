@@ -201,6 +201,7 @@
   "authSessionEnded": "You were signed out. Sign in again to sync your latest changes.",
   "authDiscardAndContinueAsGuest": "Discard them and continue as guest",
   "authForgotPassword": "Can't sign in?",
+  "authMoreSignInOptions": "More sign-in options",
   "authResetTitle": "Can't sign in?",
   "authResetHint": "If {email} has an account, we sent a code to it. You also need a code from your authenticator app or one of your recovery codes. Afterwards you can add a new passkey in the settings.",
   "authEmailCode": "Code from the email",

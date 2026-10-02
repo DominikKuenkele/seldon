@@ -42,6 +42,7 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isLogin = true;
   bool _isLoading = false;
   bool _sessionEnded = false;
+  bool _showMoreSignInOptions = false;
   String? _challengeId;
   String? _registrationId;
   String? _resetId;
@@ -374,7 +375,7 @@ class _AuthScreenState extends State<AuthScreen> {
           _isLoading ? null : _signInWithPasskey,
         ),
         const SizedBox(height: 12),
-        for (final provider in _providers) ...[
+        for (final provider in _providers.where((p) => p.listed)) ...[
           _secondaryButton(
             l10n.authSignInWith(provider.displayName),
             _isLoading ? null : () => _signInWith(provider),
@@ -458,6 +459,32 @@ class _AuthScreenState extends State<AuthScreen> {
             style: _secondaryStyle,
           ),
         ),
+      ..._buildMoreSignInOptions(),
+    ];
+  }
+
+  List<Widget> _buildMoreSignInOptions() {
+    final unlisted = _providers.where((p) => !p.listed).toList();
+    if (!_isLogin || unlisted.isEmpty) return [];
+    if (!_showMoreSignInOptions) {
+      return [
+        TextButton(
+          onPressed: () => setState(() => _showMoreSignInOptions = true),
+          child: Text(
+            context.l10n.authMoreSignInOptions,
+            style: _secondaryStyle,
+          ),
+        ),
+      ];
+    }
+    return [
+      for (final provider in unlisted) ...[
+        const SizedBox(height: 12),
+        _secondaryButton(
+          context.l10n.authSignInWith(provider.displayName),
+          _isLoading ? null : () => _signInWith(provider),
+        ),
+      ],
     ];
   }
 
