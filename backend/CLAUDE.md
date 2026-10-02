@@ -41,8 +41,10 @@ follows this split.
   cursor is assigned at insert, not at commit: without the lock, two transactions could
   commit out of cursor order and a client could skip an entry for good, and two members
   could both pass the same version check. Pulls and other reads don't take it (sharing
-  reads use a read-only unit of work). This is plenty for few users per instance; if
-  `seldon.command.lock_wait.duration` grows, per-entity locking is the upgrade path.
+  reads use a read-only unit of work). Commands queue in-process before taking a
+  connection, so waiting for the lock never drains the pool. This is plenty for few users
+  per instance; if `seldon.command.lock_wait.duration` grows, per-entity locking is the
+  upgrade path.
 - Every accepted mutation bumps the entity's version and appends a full snapshot to the
   log of each current member, with that member's own cursor (a sequence, not a time).
   Clients always get full snapshots, never diffs.
@@ -156,8 +158,12 @@ would need the full history everywhere and could diverge.
   `ordering.half_life_trips`.
 - Purchase times come from the device clock, falling back to server time when missing or
   in the future.
-- It runs inside the global lock on a history that's never truncated; watch
-  `seldon.ordering.solve.consumptions` against solve time.
+- It runs inside the global lock (on a blocking thread, off the async workers), so the
+  pairs it weighs are bounded: the 20,000 most recent purchases of the shop and the first
+  300 purchases of a trip. The history itself is never truncated. Watch
+  `seldon.ordering.solve.duration`.
+- The order holds at most the 1,000 most recently bought items, since every shop snapshot
+  carries it to every member on every purchase; the rest sort last.
 
 ## Debug views
 

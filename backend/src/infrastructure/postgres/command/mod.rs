@@ -1,5 +1,8 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use sqlx::{PgPool, Postgres, Transaction, types::Json};
+use tokio::sync::{Mutex, OwnedMutexGuard};
 use tracing::Instrument;
 use uuid::Uuid;
 
@@ -43,26 +46,41 @@ type SyncChangeRow = (
 
 pub struct PgCommandRepository {
     pool: PgPool,
+    /// Queues commands before they take a connection, so waiting for the lock can't drain
+    /// the pool that pulls and sign-ins need. The advisory lock still guards against any
+    /// other repository on the same database.
+    queue: Arc<Mutex<()>>,
 }
 
 impl PgCommandRepository {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            queue: Arc::new(Mutex::new(())),
+        }
     }
 }
 
 #[async_trait]
 impl CommandRepository for PgCommandRepository {
     async fn begin(&self) -> Result<Box<dyn CommandUnitOfWork>, StorageError> {
-        let mut transaction = self.pool.begin().await?;
         let started = std::time::Instant::now();
-        sqlx::query("SELECT pg_advisory_xact_lock($1)")
-            .bind(COMMAND_LOCK_KEY)
-            .execute(&mut *transaction)
-            .instrument(tracing::info_span!("command_lock"))
-            .await?;
+        let (queued, transaction) = async {
+            let queued = self.queue.clone().lock_owned().await;
+            let mut transaction = self.pool.begin().await?;
+            sqlx::query("SELECT pg_advisory_xact_lock($1)")
+                .bind(COMMAND_LOCK_KEY)
+                .execute(&mut *transaction)
+                .await?;
+            Ok::<_, StorageError>((queued, transaction))
+        }
+        .instrument(tracing::info_span!("command_lock"))
+        .await?;
         LOCK_WAIT.record(started.elapsed().as_secs_f64(), &[]);
-        Ok(Box::new(PgCommandUnitOfWork { transaction }))
+        Ok(Box::new(PgCommandUnitOfWork {
+            transaction,
+            _queued: Some(queued),
+        }))
     }
 
     async fn begin_read_only(&self) -> Result<Box<dyn CommandUnitOfWork>, StorageError> {
@@ -70,7 +88,10 @@ impl CommandRepository for PgCommandRepository {
         sqlx::query("SET TRANSACTION READ ONLY")
             .execute(&mut *transaction)
             .await?;
-        Ok(Box::new(PgCommandUnitOfWork { transaction }))
+        Ok(Box::new(PgCommandUnitOfWork {
+            transaction,
+            _queued: None,
+        }))
     }
 
     #[tracing::instrument(skip_all, name = "db.commands.changes_after")]
@@ -123,6 +144,8 @@ impl CommandRepository for PgCommandRepository {
 
 pub struct PgCommandUnitOfWork {
     pub(super) transaction: Transaction<'static, Postgres>,
+    /// Dropped after the transaction ends, on commit or rollback alike.
+    _queued: Option<OwnedMutexGuard<()>>,
 }
 
 /// Implements every repository trait itself (one impl per file), so each accessor

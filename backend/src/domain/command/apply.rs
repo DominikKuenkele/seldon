@@ -347,22 +347,27 @@ async fn resolve_shop_order(
     recipients: &mut HashSet<Uuid>,
     decay_rate: f64,
 ) -> Result<(), StorageError> {
-    let consumptions = unit.ordering().shop_consumptions(shop_id).await?;
+    let consumptions = unit
+        .ordering()
+        .shop_consumptions(shop_id, graph::MAX_CONSUMPTIONS)
+        .await?;
     SOLVE_CONSUMPTIONS.record(consumptions.len() as u64, &[]);
-    let ordered_item_ids = {
-        let _span = tracing::info_span!(
-            "solve_shop_order",
-            consumptions = consumptions.len(),
-            items = tracing::field::Empty
-        )
-        .entered();
+    let span = tracing::info_span!(
+        "solve_shop_order",
+        consumptions = consumptions.len(),
+        items = tracing::field::Empty
+    );
+    // Off the async workers: a long solve would otherwise stall unrelated requests.
+    let ordered_item_ids = tokio::task::spawn_blocking(move || {
+        let _entered = span.enter();
         let started = Instant::now();
         let order = graph::learned_order(&consumptions, decay_rate);
-        tracing::Span::current().record("items", order.len());
+        span.record("items", order.len());
         SOLVE_DURATION.record(started.elapsed().as_secs_f64(), &[]);
         SOLVE_ITEMS.record(order.len() as u64, &[]);
         order
-    };
+    })
+    .await?;
 
     let version = unit.shops().increment_version(shop_id, user_id).await?;
     let member_count = i32::try_from(unit.members().ids(SharedEntity::Shop(shop_id)).await?.len())

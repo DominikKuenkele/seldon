@@ -149,10 +149,12 @@ pub trait OrderingRepository: Send {
         shop_id: Uuid,
         consumed_at_ms: i64,
     ) -> Result<(), StorageError>;
-    /// Ordered by user, basket and purchase, as `graph::trips` expects.
+    /// The `limit` most recent, ordered by user, basket and purchase, as `graph::trips`
+    /// expects.
     async fn shop_consumptions(
         &mut self,
         shop_id: Uuid,
+        limit: i64,
     ) -> Result<Vec<ShopConsumption>, StorageError>;
 }
 

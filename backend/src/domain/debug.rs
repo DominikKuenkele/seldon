@@ -18,7 +18,11 @@ pub trait OrderingInsightsRepository: Send + Sync {
     async fn owns_shop(&self, user_id: Uuid, shop_id: Uuid) -> Result<bool, StorageError>;
     async fn owns_basket(&self, user_id: Uuid, basket_id: Uuid) -> Result<bool, StorageError>;
     async fn current_order(&self, user_id: Uuid, shop_id: Uuid) -> Result<Vec<Uuid>, StorageError>;
-    async fn shop_consumptions(&self, shop_id: Uuid) -> Result<Vec<ShopConsumption>, StorageError>;
+    async fn shop_consumptions(
+        &self,
+        shop_id: Uuid,
+        limit: i64,
+    ) -> Result<Vec<ShopConsumption>, StorageError>;
     async fn display_names(
         &self,
         user_id: Uuid,
@@ -56,8 +60,14 @@ impl Handler {
         }
 
         let ordered_ids = self.repository.current_order(user_id, shop_id).await?;
-        let consumptions = self.repository.shop_consumptions(shop_id).await?;
-        let weights = graph::weights(&graph::trips(&consumptions), self.decay_rate);
+        let consumptions = self
+            .repository
+            .shop_consumptions(shop_id, graph::MAX_CONSUMPTIONS)
+            .await?;
+        let weights = graph::weights(
+            &graph::trips(&graph::considered(&consumptions)),
+            self.decay_rate,
+        );
         let conflicts = graph::conflicts(&weights, &ordered_ids);
 
         let mut unordered: BTreeSet<Uuid> = consumptions.iter().map(|c| c.item_id).collect();

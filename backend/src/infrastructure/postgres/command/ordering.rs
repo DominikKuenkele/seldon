@@ -39,7 +39,8 @@ impl OrderingRepository for PgCommandUnitOfWork {
     async fn shop_consumptions(
         &mut self,
         shop_id: Uuid,
+        limit: i64,
     ) -> Result<Vec<ShopConsumption>, StorageError> {
-        shop_consumptions(&mut *self.transaction, shop_id).await
+        shop_consumptions(&mut *self.transaction, shop_id, limit).await
     }
 }

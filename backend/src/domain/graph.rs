@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     num::NonZeroU32,
     time::Duration,
 };
@@ -13,6 +13,13 @@ use crate::entities::ordering::{PrecedenceEdge, ShopConsumption};
 const RANDOM_STARTS: u64 = 20;
 
 pub const TRIP_GAP: Duration = Duration::from_mins(45);
+
+/// Bound the pairs a solve weighs under the command lock: with any decay, older trips
+/// barely count, and no real trip comes close to the limit.
+pub const MAX_CONSUMPTIONS: i64 = 20_000;
+const MAX_TRIP_ITEMS: usize = 300;
+/// Bounds the order, which every shop snapshot carries to every member on every purchase.
+const MAX_ITEMS: usize = 1_000;
 
 pub type Weights = BTreeMap<(Uuid, Uuid), f64>;
 
@@ -36,7 +43,11 @@ pub fn trips(consumptions: &[ShopConsumption]) -> Vec<Trip> {
                     <= TRIP_GAP.as_millis()
         });
         match trips.last_mut() {
-            Some(trip) if continues_trip => trip.items.push(consumption.item_id),
+            Some(trip) if continues_trip => {
+                if trip.items.len() < MAX_TRIP_ITEMS {
+                    trip.items.push(consumption.item_id);
+                }
+            }
             _ => trips.push(Trip {
                 started_at_ms: consumption.consumed_at_ms,
                 items: vec![consumption.item_id],
@@ -92,7 +103,36 @@ pub fn edges(weights: &Weights) -> Vec<PrecedenceEdge> {
     edges
 }
 
+/// Items beyond [`MAX_ITEMS`] that weren't bought for the longest time drop out, and
+/// with them their place in the order.
+pub fn considered(consumptions: &[ShopConsumption]) -> Vec<ShopConsumption> {
+    let mut last_bought: HashMap<Uuid, i64> = HashMap::new();
+    for consumption in consumptions {
+        let last = last_bought
+            .entry(consumption.item_id)
+            .or_insert(consumption.consumed_at_ms);
+        *last = (*last).max(consumption.consumed_at_ms);
+    }
+    if last_bought.len() <= MAX_ITEMS {
+        return consumptions.to_vec();
+    }
+    let mut by_recency: Vec<(Uuid, i64)> = last_bought.into_iter().collect();
+    by_recency.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let kept: HashSet<Uuid> = by_recency
+        .into_iter()
+        .take(MAX_ITEMS)
+        .map(|(item_id, _)| item_id)
+        .collect();
+    consumptions
+        .iter()
+        .filter(|consumption| kept.contains(&consumption.item_id))
+        .copied()
+        .collect()
+}
+
 pub fn learned_order(consumptions: &[ShopConsumption], decay_rate: f64) -> Vec<Uuid> {
+    let consumptions = considered(consumptions);
+    let consumptions = consumptions.as_slice();
     // Fixed-seed shuffles need a stable input order.
     let nodes: BTreeSet<Uuid> = consumptions.iter().map(|c| c.item_id).collect();
     let nodes: Vec<Uuid> = nodes.into_iter().collect();
@@ -207,6 +247,39 @@ mod tests {
             .map(|trip| trip.items)
             .collect();
         assert_eq!(items, vec![vec![i[0], i[1]], vec![i[2]], vec![i[3], i[4]]]);
+    }
+
+    #[test]
+    fn an_endless_trip_only_counts_its_first_items() {
+        let (user, basket) = (Uuid::new_v4(), Uuid::new_v4());
+        let consumptions: Vec<ShopConsumption> = items(MAX_TRIP_ITEMS + 50)
+            .into_iter()
+            .map(|item| consumption(user, basket, item, 0))
+            .collect();
+
+        let trips = trips(&consumptions);
+
+        assert_eq!(trips.len(), 1);
+        assert_eq!(trips[0].items.len(), MAX_TRIP_ITEMS);
+    }
+
+    #[test]
+    fn only_the_most_recently_bought_items_are_ordered() {
+        let (user, basket) = (Uuid::new_v4(), Uuid::new_v4());
+        let i = items(MAX_ITEMS + 1);
+        let consumptions: Vec<ShopConsumption> = i
+            .iter()
+            .zip(0..)
+            .map(|(&item, trip)| consumption(user, basket, item, trip * 60))
+            .collect();
+
+        let order = learned_order(&consumptions, 1.0);
+
+        assert_eq!(order.len(), MAX_ITEMS);
+        assert!(
+            !order.contains(&i[0]),
+            "the longest unbought item drops out"
+        );
     }
 
     #[test]

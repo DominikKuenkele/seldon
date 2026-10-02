@@ -65,8 +65,12 @@ impl OrderingInsightsRepository for PgOrderingInsightsRepository {
 
     #[tracing::instrument(skip_all, name = "db.debug.shop_consumptions")]
 
-    async fn shop_consumptions(&self, shop_id: Uuid) -> Result<Vec<ShopConsumption>, StorageError> {
-        consumptions::shop_consumptions(&self.pool, shop_id).await
+    async fn shop_consumptions(
+        &self,
+        shop_id: Uuid,
+        limit: i64,
+    ) -> Result<Vec<ShopConsumption>, StorageError> {
+        consumptions::shop_consumptions(&self.pool, shop_id, limit).await
     }
 
     #[tracing::instrument(skip_all, name = "db.debug.display_names")]
