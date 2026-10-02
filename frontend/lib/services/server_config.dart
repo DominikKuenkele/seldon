@@ -14,8 +14,9 @@ class ServerConfig {
 
   static bool get isChoosable => !kIsWeb;
 
-  static String get defaultUrl =>
-      _builtIn.isNotEmpty ? normalize(_builtIn)! : Uri.base.origin;
+  static String get defaultUrl => _builtIn.isNotEmpty
+      ? normalize(_builtIn)!
+      : (kIsWeb ? Uri.base.origin : '');
 
   static String get url => _chosen ?? defaultUrl;
 

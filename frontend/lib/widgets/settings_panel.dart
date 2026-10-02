@@ -125,14 +125,14 @@ class _SettingsPanel extends StatelessWidget {
         MediaQuery.orientationOf(context) == Orientation.landscape;
     return VerticalSwipeDetector(
       onSwipeUp: onClose,
-      child: Container(
-        width: double.infinity,
-        decoration: const BoxDecoration(
-          color: AppStyles.backgroundWhite,
+      child: Material(
+        color: AppStyles.backgroundWhite,
+        shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             bottom: Radius.circular(AppStyles.sheetRadius),
           ),
         ),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
