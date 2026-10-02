@@ -40,9 +40,9 @@ follows this split.
   transaction. A command appends to the log of every member of what it touches, and the
   cursor is assigned at insert, not at commit: without the lock, two transactions could
   commit out of cursor order and a client could skip an entry for good, and two members
-  could both pass the same version check. Pulls and other reads don't take it. This is
-  plenty for few users per instance; if `seldon.command.lock_wait.duration` grows,
-  per-entity locking is the upgrade path.
+  could both pass the same version check. Pulls and other reads don't take it (sharing
+  reads use a read-only unit of work). This is plenty for few users per instance; if
+  `seldon.command.lock_wait.duration` grows, per-entity locking is the upgrade path.
 - Every accepted mutation bumps the entity's version and appends a full snapshot to the
   log of each current member, with that member's own cursor (a sequence, not a time).
   Clients always get full snapshots, never diffs.
@@ -91,7 +91,8 @@ follows this split.
 - Passkeys are bound to `rp_id`, which can never change for a deployment; Android needs
   the real domain and `assetlinks.json`.
 - OIDC: the app is a public client with PKCE, the backend verifies the ID token and issues
-  its own session. A daily refresh ends the sessions of users the provider refused.
+  its own session. A daily refresh ends the sessions of users the provider refused,
+  or whose login can't be checked because there is no usable refresh token.
   Refresh tokens are stored encrypted. Providers are pure configuration (any OIDC
   provider, name included); `listed: false` hides one behind "More sign-in options",
   for a provider only a few people (e.g. the operator's family) have accounts at. That's

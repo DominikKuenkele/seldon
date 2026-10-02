@@ -1,10 +1,13 @@
 mod common;
 
 use common::{
-    add_item, command_handler, consume, create_basket, create_shop, item_handler, item_id_for,
-    setup,
+    add_item, command_handler, consume, create_basket, create_shop, execute, item_handler,
+    item_id_for, setup,
 };
-use seldon::entities::item::DeleteOutcome;
+use seldon::entities::{
+    command::{Command, CommandOutcome},
+    item::DeleteOutcome,
+};
 use uuid::Uuid;
 
 #[tokio::test]
@@ -169,5 +172,39 @@ async fn delete_by_a_user_who_never_used_the_item_is_not_found_and_does_not_affe
     assert!(
         b_still_has_it,
         "a no-op delete by an unrelated user must not affect user B's data"
+    );
+}
+
+#[tokio::test]
+async fn items_of_a_deleted_basket_are_neither_suggested_nor_in_use() {
+    let (pool, user_id) = setup().await;
+    let commands = command_handler(&pool);
+    let items = item_handler(&pool);
+
+    let basket_id = Uuid::new_v4();
+    create_basket(&commands, user_id, basket_id).await;
+    add_item(&commands, user_id, basket_id, Uuid::new_v4(), "Quince", 1).await;
+    let outcome = execute(
+        &commands,
+        user_id,
+        Command::DeleteBasket {
+            basket_id,
+            expected_version: 2,
+        },
+    )
+    .await;
+    assert_eq!(outcome, CommandOutcome::Accepted);
+
+    assert!(
+        items
+            .search(user_id, "quin", None)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let item_id = item_id_for(&pool, "Quince").await;
+    assert_eq!(
+        items.delete(user_id, item_id).await.unwrap(),
+        DeleteOutcome::NotFound
     );
 }

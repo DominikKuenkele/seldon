@@ -35,6 +35,9 @@ impl Handler {
     )]
     pub async fn merge_guest(&self, guest_id: Uuid, into: Uuid) -> Result<(), StorageError> {
         let mut unit = self.repository.begin().await?;
+        if !unit.accounts().is_guest(guest_id).await? {
+            return unit.commit().await;
+        }
         let mut recipients = HashSet::from([into]);
         for entity in unit.accounts().memberships(guest_id).await? {
             unit.members().remove(entity, guest_id).await?;

@@ -108,6 +108,8 @@ impl Handler {
                 continue;
             };
             let Some(refresh_token) = identity.refresh_token.as_deref() else {
+                tracing::info!(user_id = %identity.user_id, "OIDC login can't be checked, ending sessions");
+                self.end_unverified_identity(identity).await?;
                 continue;
             };
             match provider.refresh(refresh_token).await {
@@ -132,17 +134,22 @@ impl Handler {
                 }
                 Err(OidcError::Rejected) => {
                     tracing::info!(user_id = %identity.user_id, "OIDC provider revoked the login, ending sessions");
-                    self.end_other_sessions(identity.user_id, None).await?;
-                    self.repository
-                        .save_identity(&OidcIdentity {
-                            refresh_token: None,
-                            ..identity
-                        })
-                        .await?;
+                    self.end_unverified_identity(identity).await?;
                 }
                 Err(OidcError::Unavailable) => {}
             }
         }
+        Ok(())
+    }
+
+    async fn end_unverified_identity(&self, identity: OidcIdentity) -> Result<(), AuthError> {
+        self.end_other_sessions(identity.user_id, None).await?;
+        self.repository
+            .save_identity(&OidcIdentity {
+                refresh_token: None,
+                ..identity
+            })
+            .await?;
         Ok(())
     }
 

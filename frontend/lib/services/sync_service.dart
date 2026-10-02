@@ -54,6 +54,7 @@ class SyncService {
 
   static const Duration _fallbackPollInterval = Duration(minutes: 5);
   static const int _maxRebaseRetries = 5;
+  static const Duration _outboxRetention = Duration(days: 7);
 
   final String? _baseUrl;
   String get baseUrl => _baseUrl ?? ServerConfig.url;
@@ -90,7 +91,9 @@ class SyncService {
       _authenticationFailureController.stream;
 
   Future<void> initialize() async {
-    await _revertInFlight(await _database.database);
+    final db = await _database.database;
+    await _revertInFlight(db);
+    await _pruneOutbox(db);
     await _connectivity.initialize();
 
     _connectivitySubscription = _connectivity.onlineStatusStream.listen((
@@ -133,6 +136,11 @@ class SyncService {
       final pushed = await _push(sessionToken);
       final succeeded = pushed && await _pull(sessionToken);
       _recordAttemptResult(succeeded);
+      if (succeeded) {
+        final db = await _database.database;
+        if (await _hasUnrebasedConflicts(db)) await _reconcile(sessionToken);
+        await _pruneOutbox(db);
+      }
       return succeeded;
     } finally {
       _isSyncing = false;
@@ -269,8 +277,6 @@ class SyncService {
     }
   }
 
-  /// There's no per-entity refetch, so rebuild the replica from cursor 0. Commands
-  /// queued behind a conflicting one only failed because of it, so they get rebased.
   Future<void> _reconcileRejections(
     String sessionToken,
     List<SyncRejection> rejections,
@@ -278,21 +284,64 @@ class SyncService {
     for (final rejection in rejections) {
       _rejectionController.add(rejection);
     }
+    await _reconcile(sessionToken);
+  }
+
+  /// There's no per-entity refetch, so rebuild the replica from cursor 0. Commands
+  /// queued behind a conflicting one only failed because of it, so they get rebased.
+  /// Without the full log nothing changes, and a later sync tries again.
+  Future<void> _reconcile(String sessionToken) async {
+    if (!await _rebuildReplica(sessionToken)) return;
+    if (await _rebaseVersionConflicts(await _database.database)) {
+      _syncAgainRequested = true;
+    }
+  }
+
+  Future<bool> _hasUnrebasedConflicts(Database db) async {
+    final rows = await db.query(
+      'outbox_commands',
+      columns: ['sequence'],
+      where:
+          "state = 'rejected' AND rejection_code = 'version_conflict' "
+          'AND retry_count < ?',
+      whereArgs: [_maxRebaseRetries],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<bool> _rebuildReplica(String sessionToken) async {
+    final changes = <ChangeEnvelope>[];
+    var cursor = 0;
+    while (true) {
+      final page = await _requestPage(sessionToken, cursor);
+      if (page == null) return false;
+      if (page.changes.isEmpty) break;
+      changes.addAll(page.changes);
+      cursor = page.nextCursor.toInt();
+      if (!page.hasMore) break;
+    }
     final db = await _database.database;
     await db.transaction((transaction) async {
       await transaction.delete('basket_items');
       await transaction.delete('baskets');
       await transaction.delete('shops');
-      await transaction.insert('sync_state', {
-        'key': 'server_cursor',
-        'value': 0,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await _applyChanges(transaction, changes, cursor);
     });
-    await _pull(sessionToken);
-    if (await _rebaseVersionConflicts(db)) {
-      _syncAgainRequested = true;
-    }
+    _dataRefreshController.add(null);
+    return true;
   }
+
+  Future<void> _pruneOutbox(Database db) => db.delete(
+    'outbox_commands',
+    where:
+        "created_at < ? AND (state = 'acknowledged' OR (state = 'rejected' "
+        "AND (rejection_code IS NOT 'version_conflict' OR retry_count >= ?)))",
+    whereArgs: [
+      DateTime.now().subtract(_outboxRetention).millisecondsSinceEpoch,
+      _maxRebaseRetries,
+    ],
+  );
 
   /// Only version_conflict is transient; retrying other rejections would just loop.
   Future<bool> _rebaseVersionConflicts(Database db) async {
@@ -333,6 +382,14 @@ class SyncService {
           await transaction.update(
             'outbox_commands',
             {'state': 'acknowledged'},
+            where: 'sequence = ?',
+            whereArgs: [row['sequence']],
+          );
+        } else {
+          // Its entity is gone, so it's final; otherwise every sync would reconcile again.
+          await transaction.update(
+            'outbox_commands',
+            {'retry_count': _maxRebaseRetries},
             where: 'sequence = ?',
             whereArgs: [row['sequence']],
           );
@@ -610,58 +667,69 @@ class SyncService {
 
   Future<bool> _pull(String sessionToken) async {
     final db = await _database.database;
-    var hasMore = true;
-    while (hasMore) {
-      final cursor = await _serverCursor(db);
-      final request = PullChangesRequest(
-        afterCursor: Int64(cursor),
-        limit: _pullBatchSize,
-      );
-
-      http.Response response;
-      try {
-        response = await _client
-            .post(
-              Uri.parse('$baseUrl/sync/changes'),
-              headers: {
-                'Content-Type': 'application/x-protobuf',
-                'Authorization': 'Bearer $sessionToken',
-                ...languageHeader(),
-              },
-              body: request.writeToBuffer(),
-            )
-            .timeout(_requestTimeout);
-      } catch (_) {
-        return false;
-      }
-
-      if (response.statusCode != 200) {
-        if (response.statusCode == 401) await _handleUnauthorized();
-        return false;
-      }
-
-      final PullChangesResponse pullResponse;
-      try {
-        pullResponse = PullChangesResponse.fromBuffer(response.bodyBytes);
-      } on Exception {
-        return false;
-      }
-      if (pullResponse.changes.isEmpty) return true;
+    while (true) {
+      final page = await _requestPage(sessionToken, await _serverCursor(db));
+      if (page == null) return false;
+      if (page.changes.isEmpty) return true;
 
       await db.transaction((transaction) async {
-        for (final change in pullResponse.changes) {
-          await _applyChange(transaction, change);
-        }
-        await transaction.insert('sync_state', {
-          'key': 'server_cursor',
-          'value': pullResponse.nextCursor.toInt(),
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        await _applyChanges(transaction, page.changes, page.nextCursor.toInt());
       });
 
       _dataRefreshController.add(null);
-      hasMore = pullResponse.hasMore;
+      if (!page.hasMore) return true;
     }
-    return true;
+  }
+
+  Future<PullChangesResponse?> _requestPage(
+    String sessionToken,
+    int afterCursor,
+  ) async {
+    final request = PullChangesRequest(
+      afterCursor: Int64(afterCursor),
+      limit: _pullBatchSize,
+    );
+    final http.Response response;
+    try {
+      response = await _client
+          .post(
+            Uri.parse('$baseUrl/sync/changes'),
+            headers: {
+              'Content-Type': 'application/x-protobuf',
+              'Authorization': 'Bearer $sessionToken',
+              ...languageHeader(),
+            },
+            body: request.writeToBuffer(),
+          )
+          .timeout(_requestTimeout);
+    } catch (_) {
+      return null;
+    }
+
+    if (response.statusCode != 200) {
+      if (response.statusCode == 401) await _handleUnauthorized();
+      return null;
+    }
+
+    try {
+      return PullChangesResponse.fromBuffer(response.bodyBytes);
+    } on Exception {
+      return null;
+    }
+  }
+
+  Future<void> _applyChanges(
+    Transaction transaction,
+    List<ChangeEnvelope> changes,
+    int cursor,
+  ) async {
+    for (final change in changes) {
+      await _applyChange(transaction, change);
+    }
+    await transaction.insert('sync_state', {
+      'key': 'server_cursor',
+      'value': cursor,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<int> _serverCursor(Database db) async {

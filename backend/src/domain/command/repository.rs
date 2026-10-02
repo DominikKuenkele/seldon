@@ -21,6 +21,9 @@ pub trait CommandRepository: Send + Sync {
     /// logs, which must commit in cursor order.
     async fn begin(&self) -> Result<Box<dyn CommandUnitOfWork>, StorageError>;
 
+    /// Without the lock; any write fails.
+    async fn begin_read_only(&self) -> Result<Box<dyn CommandUnitOfWork>, StorageError>;
+
     async fn changes_after(
         &self,
         user_id: Uuid,

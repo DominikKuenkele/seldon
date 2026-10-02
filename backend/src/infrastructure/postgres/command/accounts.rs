@@ -12,8 +12,9 @@ use crate::{
 impl AccountRepository for PgCommandUnitOfWork {
     #[tracing::instrument(skip_all, name = "db.accounts.is_guest")]
     async fn is_guest(&mut self, user_id: Uuid) -> Result<bool, StorageError> {
+        // Locked, so a sign-up can't upgrade a guest that is about to be merged and deleted.
         let kind: Option<UserKindColumn> =
-            sqlx::query_scalar("SELECT kind FROM users WHERE id = $1")
+            sqlx::query_scalar("SELECT kind FROM users WHERE id = $1 FOR UPDATE")
                 .bind(user_id)
                 .fetch_optional(&mut *self.transaction)
                 .await?;

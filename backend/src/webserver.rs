@@ -21,8 +21,6 @@ use crate::{
     domain::{self, telemetry::MAINTENANCE_RUNS},
 };
 
-const MAX_REQUEST_BYTES: usize = 1024 * 1024;
-
 const MAINTENANCE_INTERVAL: Duration = Duration::from_hours(1);
 
 pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn std::error::Error>> {
@@ -274,7 +272,7 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
         .nest("/items", items_router)
         .nest("/debug", debug_router)
         .merge(sharing_router)
-        .layer(DefaultBodyLimit::max(MAX_REQUEST_BYTES))
+        .layer(DefaultBodyLimit::max(api::MAX_REQUEST_BYTES))
         .layer(middleware::from_fn(
             crate::api::middleware::telemetry::trace_request,
         ))

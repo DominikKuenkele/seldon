@@ -32,6 +32,7 @@ impl ItemRepository for PgItemRepository {
             "WITH latest AS ( \
                  SELECT DISTINCT ON (bi.item_id) bi.item_id, bi.display_name \
                  FROM basket_items bi \
+                 JOIN baskets b ON b.id = bi.basket_id AND b.deleted_at IS NULL \
                  JOIN basket_members m ON m.basket_id = bi.basket_id AND m.user_id = $3 \
                  JOIN items i ON i.id = bi.item_id \
                  WHERE i.canonical_name LIKE $1 ESCAPE '\\' \
@@ -70,9 +71,14 @@ impl ItemRepository for PgItemRepository {
             "DELETE FROM basket_items \
              WHERE item_id = $1 \
              AND removed_at IS NOT NULL \
-             AND basket_id IN (SELECT basket_id FROM basket_members WHERE user_id = $2) \
+             AND basket_id IN ( \
+                 SELECT m.basket_id FROM basket_members m \
+                 JOIN baskets b ON b.id = m.basket_id AND b.deleted_at IS NULL \
+                 WHERE m.user_id = $2 \
+             ) \
              AND NOT EXISTS ( \
                  SELECT 1 FROM basket_items bi \
+                 JOIN baskets b ON b.id = bi.basket_id AND b.deleted_at IS NULL \
                  JOIN basket_members m ON m.basket_id = bi.basket_id \
                  WHERE bi.item_id = $1 AND m.user_id = $2 AND bi.removed_at IS NULL \
              )",
@@ -90,6 +96,7 @@ impl ItemRepository for PgItemRepository {
         Ok(sqlx::query_scalar(
             "SELECT EXISTS ( \
                  SELECT 1 FROM basket_items bi \
+                 JOIN baskets b ON b.id = bi.basket_id AND b.deleted_at IS NULL \
                  JOIN basket_members m ON m.basket_id = bi.basket_id \
                  WHERE bi.item_id = $1 AND m.user_id = $2 AND bi.removed_at IS NULL \
              )",

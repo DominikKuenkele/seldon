@@ -49,7 +49,7 @@ impl Handler {
 
     #[tracing::instrument(skip_all, fields(%user_id))]
     pub async fn contacts(&self, user_id: Uuid) -> Result<Vec<Member>, SharingError> {
-        let mut unit = self.repository.begin().await?;
+        let mut unit = self.repository.begin_read_only().await?;
         let contacts = unit.members().contacts(user_id).await?;
         unit.commit().await?;
         Ok(contacts)
@@ -61,7 +61,7 @@ impl Handler {
         user_id: Uuid,
         entity: SharedEntity,
     ) -> Result<Vec<Member>, SharingError> {
-        let mut unit = self.repository.begin().await?;
+        let mut unit = self.repository.begin_read_only().await?;
         version_as_member(unit.as_mut(), entity, user_id).await?;
         let members = unit.members().list(entity).await?;
         unit.commit().await?;

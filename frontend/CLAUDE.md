@@ -50,11 +50,13 @@ which signs out, wipes local data and forgets the old operator's legal links.
   past the list's end, and on a timer (30 s, 5 min while live updates are connected). A
   mutation during a running sync triggers one more pass right after.
 - **Any rejection** rebuilds the local replica from cursor 0: full snapshots make that the
-  simplest correct recovery from drift.
+  simplest correct recovery from drift. The whole log is fetched before the replica is
+  replaced; if that fails, nothing changes and a later successful sync reconciles again.
 - **A `version_conflict`** also fails every later queued command for the same entity,
   since each built on the previous one's assumed version. Those are rebuilt on the
   reconciled replica with a **new command id** (the old one would replay the stored
   rejection) and requeued, capped by a retry count. Other rejections are final.
+- Settled outbox entries (acknowledged, or finally rejected) are pruned after 7 days.
 - Live updates (`SyncEventsService`) only trigger syncs; they run while the screen is
   visible and reconnect with backoff.
 

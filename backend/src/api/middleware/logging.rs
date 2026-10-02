@@ -1,32 +1,31 @@
-use axum::{
-    body::{Body, Bytes},
-    extract::Request,
-    middleware::Next,
-    response::Response,
-};
+use axum::{body::Body, extract::Request, http::StatusCode, middleware::Next, response::Response};
+
+use crate::api::{MAX_REQUEST_BYTES, error::ApiError};
 
 const REDACTED: &str = "***";
 const SECRET_KEYS: &[&str] = &["password", "token", "code", "secret", "otpauth_url"];
 
 /// Only for JSON endpoints; the protobuf routes log their decoded structs instead.
-pub async fn log_body(request: Request, next: Next) -> Response {
+pub async fn log_body(request: Request, next: Next) -> Result<Response, ApiError> {
+    if !tracing::enabled!(tracing::Level::DEBUG) {
+        return Ok(next.run(request).await);
+    }
+
     let (parts, body) = request.into_parts();
-    let bytes = to_bytes(body).await;
+    let bytes = axum::body::to_bytes(body, MAX_REQUEST_BYTES)
+        .await
+        .map_err(|_| ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "request_too_large"))?;
     log_json("request", &bytes);
     let request = Request::from_parts(parts, Body::from(bytes));
 
     let response = next.run(request).await;
 
     let (parts, body) = response.into_parts();
-    let bytes = to_bytes(body).await;
-    log_json("response", &bytes);
-    Response::from_parts(parts, Body::from(bytes))
-}
-
-async fn to_bytes(body: Body) -> Bytes {
-    axum::body::to_bytes(body, usize::MAX)
+    let bytes = axum::body::to_bytes(body, usize::MAX)
         .await
-        .unwrap_or_default()
+        .unwrap_or_default();
+    log_json("response", &bytes);
+    Ok(Response::from_parts(parts, Body::from(bytes)))
 }
 
 fn log_json(direction: &str, bytes: &[u8]) {

@@ -370,6 +370,34 @@ async fn a_guest_logging_into_an_existing_account_brings_their_data_along() {
 }
 
 #[tokio::test]
+async fn a_guest_that_signed_up_meanwhile_is_not_merged_away_by_a_login() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let commands = command_handler(&pool);
+    let user = register(&auth, "existing").await;
+    let guest = auth.start_guest("phone").await.unwrap();
+    let basket = Uuid::new_v4();
+    create_basket(&commands, guest.user_id, basket).await;
+    let guest_session = auth.verify_session(&guest.token).await.unwrap();
+    let challenge = auth
+        .login(&user.email, PASSWORD, "phone", guest_session)
+        .await
+        .unwrap();
+
+    let setup = start_sign_up(&auth, &new_email("guest"), guest_session).await;
+    auth.confirm_registration(setup.id, &totp_code(&setup.secret, 0))
+        .await
+        .unwrap();
+    auth.complete_login(challenge, &user.recovery_codes[0])
+        .await
+        .unwrap();
+
+    assert!(user_exists(&pool, guest.user_id).await);
+    assert_eq!(visible_baskets(&pool, guest.user_id).await, vec![basket]);
+    assert!(visible_baskets(&pool, user.user_id).await.is_empty());
+}
+
+#[tokio::test]
 async fn guests_cannot_share() {
     let (pool, friend) = setup().await;
     let auth = auth_handler(&pool);
@@ -560,6 +588,34 @@ async fn a_user_removed_from_the_identity_provider_is_signed_out_by_the_daily_ch
     make_due().await;
     auth.run_maintenance().await.unwrap();
     assert!(auth.verify_session(&session.token).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn an_sso_login_that_cannot_be_checked_is_signed_out_by_the_daily_check() {
+    let (pool, _) = setup().await;
+    let provider = FakeProvider::new(&format!("{}@example.test", Uuid::new_v4()));
+    let auth = oidc_handler(&pool, provider);
+    let session = auth.oidc_login(oidc_login("phone"), None).await.unwrap();
+    sqlx::query(
+        "UPDATE oidc_identities SET refresh_token = NULL, \
+         checked_at = NOW() - INTERVAL '25 hours' WHERE user_id = $1",
+    )
+    .bind(session.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    auth.run_maintenance().await.unwrap();
+
+    assert!(auth.verify_session(&session.token).await.unwrap().is_none());
+    let recently_checked: bool = sqlx::query_scalar(
+        "SELECT checked_at > NOW() - INTERVAL '1 hour' FROM oidc_identities WHERE user_id = $1",
+    )
+    .bind(session.user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(recently_checked, "it isn't picked up again every hour");
 }
 
 #[tokio::test]

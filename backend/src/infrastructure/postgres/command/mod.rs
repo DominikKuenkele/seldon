@@ -65,6 +65,14 @@ impl CommandRepository for PgCommandRepository {
         Ok(Box::new(PgCommandUnitOfWork { transaction }))
     }
 
+    async fn begin_read_only(&self) -> Result<Box<dyn CommandUnitOfWork>, StorageError> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query("SET TRANSACTION READ ONLY")
+            .execute(&mut *transaction)
+            .await?;
+        Ok(Box::new(PgCommandUnitOfWork { transaction }))
+    }
+
     #[tracing::instrument(skip_all, name = "db.commands.changes_after")]
     async fn changes_after(
         &self,

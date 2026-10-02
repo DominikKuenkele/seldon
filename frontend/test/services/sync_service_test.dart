@@ -5,6 +5,7 @@ import 'package:http/testing.dart';
 import 'package:protobuf/protobuf.dart';
 import 'package:seldon/generated/seldon_sync.pb.dart';
 import 'package:seldon/services/auth_service.dart';
+import 'package:seldon/services/database.dart';
 import 'package:seldon/services/local_command_repository.dart';
 import 'package:seldon/services/sync_service.dart';
 
@@ -70,6 +71,90 @@ class AlwaysOutdatedServer {
       http.Response.bytes(message.writeToBuffer(), 200);
 }
 
+class ConflictOnceServer {
+  ConflictOnceServer(this.basketId);
+
+  final String basketId;
+  bool pullsFail = false;
+  final List<String> addCommandIds = [];
+
+  Future<http.Response> handle(http.Request request) async {
+    if (request.url.path == '/sync') {
+      final push = PushCommandsRequest.fromBuffer(request.bodyBytes);
+      return _protobuf(
+        PushCommandsResponse(
+          results: [for (final command in push.commands) _result(command)],
+        ),
+      );
+    }
+    if (pullsFail) return http.Response('', 503);
+    final pull = PullChangesRequest.fromBuffer(request.bodyBytes);
+    return _protobuf(
+      PullChangesResponse(
+        changes: [
+          if (pull.afterCursor == 0)
+            ChangeEnvelope(
+              cursor: Int64(1),
+              basket: BasketChange(
+                operation: ChangeOperation.CHANGE_OPERATION_UPSERT,
+                basketId: basketId,
+                version: Int64(1),
+                snapshot: BasketSnapshot(
+                  id: basketId,
+                  name: 'Weekly',
+                  version: Int64(1),
+                  memberCount: 1,
+                ),
+              ),
+            ),
+        ],
+        nextCursor: Int64(1),
+      ),
+    );
+  }
+
+  CommandResult _result(CommandEnvelope command) {
+    final conflicts = command.hasAddBasketItem() && addCommandIds.isEmpty;
+    if (command.hasAddBasketItem()) addCommandIds.add(command.commandId);
+    return CommandResult(
+      commandId: command.commandId,
+      status: conflicts
+          ? CommandStatus.COMMAND_STATUS_REJECTED
+          : CommandStatus.COMMAND_STATUS_ACCEPTED,
+      rejectionCode: conflicts ? 'version_conflict' : '',
+    );
+  }
+}
+
+http.Response _protobuf(GeneratedMessage message) =>
+    http.Response.bytes(message.writeToBuffer(), 200);
+
+SyncService _syncService(
+  DatabaseService database,
+  Future<http.Response> Function(http.Request) handler,
+) {
+  final storage = InMemoryKeyValueStore();
+  storage.write('session_token', 'session');
+  return SyncService.withDependencies(
+    database: database,
+    auth: AuthService(
+      baseUrl: 'http://server',
+      storage: storage,
+      database: database,
+    ),
+    connectivity: FakeOnlineStatus(),
+    baseUrl: 'http://server',
+    client: MockClient(handler),
+  );
+}
+
+Future<void> _syncUntilIdle(SyncService sync) async {
+  await sync.sync(force: true);
+  while ((await sync.getSyncStatus()).isSyncing) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
 void main() {
   test('a command that keeps conflicting is rebased a bounded number of times, '
       'each time under a new id', () async {
@@ -115,4 +200,84 @@ void main() {
     expect(states.map((row) => row['state']), ['acknowledged', 'rejected']);
     sync.dispose();
   });
+
+  test('a rejection whose rebuild cannot be pulled keeps the local lists, '
+      'and a later sync still rebases the command', () async {
+    final database = newInMemoryDatabase();
+    final commands = LocalCommandRepository(database: database);
+    final basket = await commands.createBasket('Weekly', deviceId: device);
+    await commands.addBasketItem(
+      basketId: basket,
+      name: 'Milk',
+      deviceId: device,
+    );
+    final server = ConflictOnceServer(basket)..pullsFail = true;
+    final sync = _syncService(database, server.handle);
+    final db = await database.database;
+    Future<List<Object?>> items() async => (await db.query(
+      'basket_items',
+      columns: ['name'],
+    )).map((row) => row['name']).toList();
+
+    await _syncUntilIdle(sync);
+
+    expect(await items(), ['Milk']);
+    expect(await db.query('baskets'), hasLength(1));
+
+    server.pullsFail = false;
+    await _syncUntilIdle(sync);
+
+    expect(server.addCommandIds, hasLength(2));
+    expect(server.addCommandIds.toSet(), hasLength(2));
+    expect(await items(), ['Milk']);
+    final states = await db.query('outbox_commands', columns: ['state']);
+    expect(states.map((row) => row['state']), everyElement('acknowledged'));
+    sync.dispose();
+  });
+
+  test(
+    'old settled outbox entries are pruned, open and recent ones kept',
+    () async {
+      final database = newInMemoryDatabase();
+      final db = await database.database;
+      final old = DateTime.now()
+          .subtract(const Duration(days: 8))
+          .millisecondsSinceEpoch;
+      final recent = DateTime.now().millisecondsSinceEpoch;
+      Future<void> outbox(
+        String id,
+        String state,
+        int createdAt, {
+        String? code,
+        int retries = 0,
+      }) => db.insert('outbox_commands', {
+        'command_id': id,
+        'command': CommandEnvelope(commandId: id).writeToBuffer(),
+        'state': state,
+        'rejection_code': code,
+        'retry_count': retries,
+        'created_at': createdAt,
+      });
+      await outbox('old-acknowledged', 'acknowledged', old);
+      await outbox('old-final', 'rejected', old, code: 'invalid_name');
+      await outbox(
+        'old-exhausted',
+        'rejected',
+        old,
+        code: 'version_conflict',
+        retries: 5,
+      );
+      await outbox('recent-acknowledged', 'acknowledged', recent);
+      final sync = _syncService(
+        database,
+        (request) async => _protobuf(PullChangesResponse(nextCursor: Int64(0))),
+      );
+
+      await _syncUntilIdle(sync);
+
+      final left = await db.query('outbox_commands', columns: ['command_id']);
+      expect(left.map((row) => row['command_id']), ['recent-acknowledged']);
+      sync.dispose();
+    },
+  );
 }
