@@ -30,7 +30,7 @@ for density in mdpi:1 hdpi:1.5 xhdpi:2 xxhdpi:3 xxxhdpi:4; do
   mkdir -p "$dir"
   render "$source_svg" "$(awk "BEGIN{print 48*$factor}")" "$dir/ic_launcher.png"
   render "$workdir/foreground.svg" "$(awk "BEGIN{print 108*$factor}")" "$dir/ic_launcher_foreground.png"
-  magick "$dir/ic_launcher_foreground.png" -fill white -colorize 100 "$dir/ic_launcher_monochrome.png"
+  magick "$dir/ic_launcher_foreground.png" -fill white -colorize 100 -define png:exclude-chunks=date,time "$dir/ic_launcher_monochrome.png"
 done
 
 mkdir -p "$res/mipmap-anydpi-v26" "$res/values"
@@ -56,3 +56,4 @@ render "$source_svg" 512 "$web/icons/Icon-512.png"
 render "$workdir/maskable.svg" 192 "$web/icons/Icon-maskable-192.png"
 render "$workdir/maskable.svg" 512 "$web/icons/Icon-maskable-512.png"
 sed -i -E "s/(\"(background|theme)_color\": )\"#[0-9a-fA-F]{6}\"/\1\"$background\"/" "$web/manifest.json"
+sed -i -E "s/(<body style=\"margin: 0; background: )#[0-9a-fA-F]{6}/\1$background/" "$web/index.html"
