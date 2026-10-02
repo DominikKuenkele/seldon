@@ -21,6 +21,8 @@ class BottomActionBar extends StatelessWidget {
   final Key? fabKey;
 
   static const _height = 86.0;
+  // The add button sits over the pills' inner ends; their text stops before it.
+  static const _pillInnerPadding = _height / 2 - AppStyles.spacingSmall / 2;
 
   static double _bottomGap(bool compact) => compact ? 4 : 24;
 
@@ -73,6 +75,7 @@ class BottomActionBar extends StatelessWidget {
                     label: basketLabel,
                     icon: Icons.shopping_basket,
                     onTap: onBasketTap,
+                    innerPadding: _pillInnerPadding,
                   ),
                   const SizedBox(width: AppStyles.spacingSmall),
                   ContextButton(
@@ -81,6 +84,7 @@ class BottomActionBar extends StatelessWidget {
                     icon: Icons.store,
                     onTap: onShopTap,
                     iconOnLeft: false,
+                    innerPadding: _pillInnerPadding,
                   ),
                 ],
               ),

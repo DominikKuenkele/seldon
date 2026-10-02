@@ -2,8 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import 'empty_state.dart';
-import 'pill_input.dart';
+import 'entry_field.dart';
 import 'sheet_handle.dart';
+import '../constants/app_styles.dart';
 
 class SelectionSheet<T> extends StatefulWidget {
   final String title;
@@ -188,10 +189,12 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
                                   background: Container(
                                     alignment: Alignment.centerLeft,
                                     padding: const EdgeInsets.only(left: 20),
-                                    color: Colors.red.withValues(alpha: 0.2),
+                                    color: AppStyles.danger.withValues(
+                                      alpha: 0.2,
+                                    ),
                                     child: const Icon(
                                       Icons.delete,
-                                      color: Colors.red,
+                                      color: AppStyles.danger,
                                       size: 28,
                                     ),
                                   ),
@@ -212,35 +215,10 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
                       width: double.infinity,
                       child: _creating
                           ? _buildNameField()
-                          : OutlinedButton(
+                          : OutlinedButton.icon(
                               onPressed: () => setState(() => _creating = true),
-                              style: OutlinedButton.styleFrom(
-                                side: const BorderSide(
-                                  color: Colors.black,
-                                  width: 2,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 16,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(24),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(Icons.add, color: Colors.black),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    widget.createLabel,
-                                    style: const TextStyle(
-                                      color: Colors.black,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              icon: const Icon(Icons.add),
+                              label: Text(widget.createLabel),
                             ),
                     ),
                   ),
@@ -259,21 +237,14 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
   }
 
   Widget _buildNameField() {
-    return Container(
-      height: 56,
-      decoration: BoxDecoration(
-        border: Border.all(color: Colors.black, width: 2),
-        borderRadius: BorderRadius.circular(28),
-      ),
-      child: PillInput(
-        controller: _nameController,
-        hint: widget.createHint,
-        confirmLabel: widget.createLabel,
-        onSubmit: _submitName,
-        onTapOutside: (_) => _cancelCreating(),
-        autofocus: true,
-        textCapitalization: TextCapitalization.sentences,
-      ),
+    return EntryField(
+      controller: _nameController,
+      label: widget.createHint,
+      confirmLabel: widget.createLabel,
+      onSubmit: _submitName,
+      onTapOutside: (_) => _cancelCreating(),
+      autofocus: true,
+      textCapitalization: TextCapitalization.sentences,
     );
   }
 }

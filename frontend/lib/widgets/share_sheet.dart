@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../constants/app_styles.dart';
+
 import '../l10n/l10n.dart';
 import '../models/member.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/sync_service.dart';
+import 'entry_field.dart';
 import 'sheet_handle.dart';
 
 class ShareSheet extends StatefulWidget {
@@ -117,14 +120,14 @@ class _ShareSheetState extends State<ShareSheet> {
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(
               l10n.cancel,
-              style: const TextStyle(color: Colors.grey),
+              style: const TextStyle(color: AppStyles.textGray),
             ),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(
               isSelf ? l10n.leave : l10n.remove,
-              style: const TextStyle(color: Colors.red),
+              style: const TextStyle(color: AppStyles.danger),
             ),
           ),
         ],
@@ -200,7 +203,7 @@ class _ShareSheetState extends State<ShareSheet> {
               const SizedBox(height: 4),
               Text(
                 l10n.shareExplanation,
-                style: const TextStyle(color: Colors.grey),
+                style: const TextStyle(color: AppStyles.textGray),
               ),
               const SizedBox(height: 16),
               if (members == null && _busy)
@@ -237,7 +240,7 @@ class _ShareSheetState extends State<ShareSheet> {
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
                     _error!,
-                    style: TextStyle(color: Colors.red[700]),
+                    style: TextStyle(color: AppStyles.danger),
                   ),
                 ),
               if (_suggestions.isNotEmpty) ...[
@@ -256,27 +259,14 @@ class _ShareSheetState extends State<ShareSheet> {
                 ),
               ],
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: InputDecoration(
-                        hintText: l10n.addByEmailHint,
-                        border: const OutlineInputBorder(),
-                      ),
-                      onSubmitted: (_) => _add(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    icon: const Icon(Icons.person_add_alt_1),
-                    tooltip: l10n.add,
-                    style: IconButton.styleFrom(backgroundColor: Colors.black),
-                    onPressed: _busy ? null : _add,
-                  ),
-                ],
+              EntryField(
+                controller: _emailController,
+                label: l10n.addByEmailHint,
+                confirmLabel: l10n.add,
+                keyboardType: TextInputType.emailAddress,
+                onSubmit: () {
+                  if (!_busy) _add();
+                },
               ),
             ],
           ),

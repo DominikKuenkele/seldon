@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../constants/app_styles.dart';
+
 import '../l10n/l10n.dart';
 import 'pen_doodle.dart';
 
@@ -185,7 +187,7 @@ class _CoachMarksState extends State<CoachMarks>
                           l10n.tutorialSkip,
                           style: TextStyle(
                             fontSize: 15,
-                            color: Colors.grey[700],
+                            color: AppStyles.textGray,
                           ),
                         ),
                       ),
@@ -249,7 +251,7 @@ class _CoachMarksState extends State<CoachMarks>
             const SizedBox(height: 8),
             Text(
               isLast ? l10n.tutorialDone : l10n.tutorialTapHint,
-              style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+              style: TextStyle(fontSize: 13, color: AppStyles.textGray),
             ),
           ],
         ),

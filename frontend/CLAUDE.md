@@ -66,6 +66,15 @@ which signs out, wipes local data and forgets the old operator's legal links.
   state.
 - Sheets and dialogs are separate routes whose `builder` runs once: anything they show
   from the screen comes through a `ListenableBuilder`, never a captured value.
+- Styles come from the theme (`AppStyles`), so widgets don't style themselves: inputs
+  are plain `InputDecoration(labelText: …)` (rounded 12 px outline), a single entry with a
+  confirm button is `EntryField`, buttons are `FilledButton` (primary) and
+  `OutlinedButton` (secondary), both 12 px and 56 px tall. The only pill shapes are the
+  bottom bar's: the basket and shop pills and the add button that turns into the item
+  input (`PillInput`).
+- Colours: `textGray` for secondary text and buttons, `lineGray` for borders, dividers
+  and decoration, `danger` for anything destructive, `lightGray` only as the pills' fill,
+  plus the logo colours.
 - Toasts go through `showToast`. Screens with a lot of content (sign-in, account) are
   pages, not sheets, so their toasts and safe areas work like everywhere else.
 - Landscape only has to stay usable: sheets and dialogs scroll, and with little height

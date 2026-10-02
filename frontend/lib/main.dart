@@ -11,8 +11,8 @@ import 'screens/auth_screen.dart';
 import 'screens/shopping_list_screen.dart';
 import 'services/auth_service.dart';
 import 'services/legal_service.dart';
-import 'services/server_config.dart';
 import 'services/locale_service.dart';
+import 'services/server_config.dart';
 import 'services/sync_service.dart';
 import 'widgets/onboarding.dart';
 
@@ -57,11 +57,13 @@ class MainApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: Colors.black,
+          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
           primary: Colors.black,
           secondary: Colors.black87,
+          surface: Colors.white,
         ),
         useMaterial3: true,
-        fontFamily: 'Prata',
+        fontFamily: AppStyles.fontFamily,
         textTheme: const TextTheme(
           bodyLarge: TextStyle(fontSize: 18, color: Colors.black),
           bodyMedium: TextStyle(fontSize: 16, color: Colors.black),
@@ -76,6 +78,10 @@ class MainApp extends StatelessWidget {
           titleMedium: TextStyle(fontSize: 18, color: Colors.black),
         ),
         scaffoldBackgroundColor: Colors.white,
+        inputDecorationTheme: AppStyles.inputDecorationTheme,
+        dialogTheme: const DialogThemeData(backgroundColor: Colors.white),
+        filledButtonTheme: AppStyles.filledButtonTheme,
+        outlinedButtonTheme: AppStyles.outlinedButtonTheme,
         appBarTheme: const AppBarTheme(
           backgroundColor: Colors.white,
           foregroundColor: Colors.black,

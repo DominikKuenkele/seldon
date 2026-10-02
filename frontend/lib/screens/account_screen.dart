@@ -224,7 +224,7 @@ class _AccountScreenState extends State<AccountScreen> {
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(
               l10n.accountDelete,
-              style: const TextStyle(color: Colors.red),
+              style: const TextStyle(color: AppStyles.danger),
             ),
           ),
         ],
@@ -346,22 +346,25 @@ class _AccountScreenState extends State<AccountScreen> {
                         onPressed: _busy ? null : () => _signOut(session),
                         child: Text(
                           l10n.accountSignOutDevice,
-                          style: const TextStyle(color: Colors.red),
+                          style: const TextStyle(color: AppStyles.danger),
                         ),
                       ),
               ),
           const SizedBox(height: 8),
           ListTile(
-            leading: const Icon(Icons.delete_forever, color: Colors.red),
+            leading: const Icon(Icons.delete_forever, color: AppStyles.danger),
             title: Text(
               l10n.accountDelete,
-              style: const TextStyle(color: Colors.red),
+              style: const TextStyle(color: AppStyles.danger),
             ),
             onTap: _busy ? null : _deleteAccount,
           ),
           ListTile(
-            leading: const Icon(Icons.logout, color: Colors.red),
-            title: Text(l10n.logout, style: const TextStyle(color: Colors.red)),
+            leading: const Icon(Icons.logout, color: AppStyles.danger),
+            title: Text(
+              l10n.logout,
+              style: const TextStyle(color: AppStyles.danger),
+            ),
             onTap: _busy ? null : _logout,
           ),
         ],

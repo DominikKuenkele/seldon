@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/basket.dart';
+import '../constants/app_styles.dart';
 
 class ShoppingItemCard extends StatelessWidget {
   final BasketItem item;
@@ -49,8 +50,8 @@ class ShoppingItemCard extends StatelessWidget {
       background: Container(
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.only(left: 20),
-        color: Colors.red.withValues(alpha: 0.2),
-        child: const Icon(Icons.delete, color: Colors.red, size: 32),
+        color: AppStyles.danger.withValues(alpha: 0.2),
+        child: const Icon(Icons.delete, color: AppStyles.danger, size: 32),
       ),
       secondaryBackground: Container(
         alignment: Alignment.centerRight,
@@ -69,7 +70,7 @@ class ShoppingItemCard extends StatelessWidget {
           child: Container(
             decoration: const BoxDecoration(
               border: Border(
-                bottom: BorderSide(color: Color(0xFFEEEEEE), width: 1),
+                bottom: BorderSide(color: AppStyles.lineGray, width: 1),
               ),
             ),
             child: Padding(
@@ -98,7 +99,7 @@ class ShoppingItemCard extends StatelessWidget {
                             style: TextStyle(
                               fontFamily: 'monospace',
                               fontSize: 11,
-                              color: Colors.grey[600],
+                              color: AppStyles.textGray,
                             ),
                           ),
                       ],
@@ -141,7 +142,7 @@ class ShoppingItemCard extends StatelessWidget {
         alignment: Alignment.center,
         child: Text(
           '×',
-          style: TextStyle(fontSize: 24, color: Colors.grey[600]),
+          style: TextStyle(fontSize: 24, color: AppStyles.textGray),
         ),
       ),
     );

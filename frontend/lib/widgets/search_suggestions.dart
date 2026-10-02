@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/item.dart';
 import 'morphing_fab.dart';
+import '../constants/app_styles.dart';
 
 class SearchSuggestions extends StatelessWidget {
   final List<Item> items;
@@ -50,10 +51,10 @@ class SearchSuggestions extends StatelessWidget {
                         background: Container(
                           alignment: Alignment.centerLeft,
                           padding: const EdgeInsets.only(left: 20),
-                          color: Colors.red.withValues(alpha: 0.2),
+                          color: AppStyles.danger.withValues(alpha: 0.2),
                           child: const Icon(
                             Icons.delete,
-                            color: Colors.red,
+                            color: AppStyles.danger,
                             size: 24,
                           ),
                         ),
@@ -71,7 +72,7 @@ class SearchSuggestions extends StatelessWidget {
                                     const Icon(
                                       Icons.search,
                                       size: 20,
-                                      color: Colors.grey,
+                                      color: AppStyles.textGray,
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
@@ -90,7 +91,7 @@ class SearchSuggestions extends StatelessWidget {
                                 const Divider(
                                   height: 1,
                                   thickness: 1,
-                                  color: Color(0xFFEEEEEE),
+                                  color: AppStyles.lineGray,
                                 ),
                             ],
                           ),

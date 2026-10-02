@@ -412,14 +412,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
               onPressed: () => Navigator.of(context).pop(false),
               child: Text(
                 context.l10n.cancel,
-                style: const TextStyle(color: Colors.grey),
+                style: const TextStyle(color: AppStyles.textGray),
               ),
             ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(true),
               child: Text(
                 context.l10n.delete,
-                style: const TextStyle(color: Colors.red),
+                style: const TextStyle(color: AppStyles.danger),
               ),
             ),
           ],
@@ -741,7 +741,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
                 Icon(
                   Icons.keyboard_arrow_down,
                   size: 24,
-                  color: Colors.grey[600],
+                  color: AppStyles.textGray,
                 ),
               ],
             ),
@@ -749,7 +749,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 20),
             height: 1,
-            color: AppStyles.borderGray,
+            color: AppStyles.lineGray,
           ),
         ],
       ),
@@ -779,7 +779,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     if (_lists.currentBasket == null) {
       return _scrollableFill(
         EmptyState.graphic(
-          graphic: SeldonMark(size: 96, color: Colors.grey[300]),
+          graphic: SeldonMark(size: 96, color: AppStyles.lineGray),
           text: context.l10n.emptyNoBasket,
         ),
       );
@@ -794,7 +794,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             padding: const EdgeInsets.all(AppStyles.spacingLarge),
             child: Text(
               context.l10n.errorLoadFailed,
-              style: TextStyle(color: Colors.red[700]),
+              style: TextStyle(color: AppStyles.danger),
               textAlign: TextAlign.center,
             ),
           ),
@@ -808,7 +808,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     if (items.isEmpty) {
       return _scrollableFill(
         EmptyState.graphic(
-          graphic: SeldonMark(size: 96, color: Colors.grey[300]),
+          graphic: SeldonMark(size: 96, color: AppStyles.lineGray),
           text: context.l10n.emptyNothingToBuy,
         ),
       );

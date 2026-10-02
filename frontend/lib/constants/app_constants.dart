@@ -6,6 +6,7 @@ class AppConstants {
 
   /// The backend rejects longer basket, shop and item names.
   static const int maxNameLength = 200;
+  static const int maxEmailLength = 254;
 
   static const double maxContentWidth = 900.0;
   static const int maxSearchSuggestions = 5;

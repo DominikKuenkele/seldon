@@ -6,6 +6,7 @@ class ContextButton extends StatelessWidget {
   final VoidCallback onTap;
   final bool iconOnLeft;
   final BorderRadiusGeometry? borderRadius;
+  final double innerPadding;
 
   const ContextButton({
     required this.label,
@@ -13,6 +14,7 @@ class ContextButton extends StatelessWidget {
     required this.onTap,
     this.iconOnLeft = true,
     this.borderRadius,
+    this.innerPadding = 12,
     super.key,
   });
 
@@ -22,7 +24,12 @@ class ContextButton extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          padding: EdgeInsets.only(
+            left: iconOnLeft ? 12 : innerPadding,
+            right: iconOnLeft ? innerPadding : 12,
+            top: 12,
+            bottom: 12,
+          ),
           decoration: BoxDecoration(
             color: const Color(0xFFF9F9F9),
             borderRadius: BorderRadius.circular(34),
@@ -44,7 +51,7 @@ class ContextButton extends StatelessWidget {
                       fontWeight: FontWeight.w500,
                       color: Colors.black,
                     ),
-                    overflow: TextOverflow.ellipsis,
+                    overflow: TextOverflow.fade,
                     maxLines: 2,
                   ),
                 ),
@@ -58,7 +65,7 @@ class ContextButton extends StatelessWidget {
                       color: Colors.black,
                     ),
                     textAlign: TextAlign.end,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: TextOverflow.fade,
                     maxLines: 2,
                   ),
                 ),

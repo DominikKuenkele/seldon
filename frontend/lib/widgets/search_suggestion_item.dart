@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/item.dart';
+import '../constants/app_styles.dart';
 
 class SearchSuggestionItem extends StatelessWidget {
   final Item item;
@@ -20,7 +21,7 @@ class SearchSuggestionItem extends StatelessWidget {
       key: Key('suggestion_${item.id}'),
       direction: DismissDirection.startToEnd,
       background: Container(
-        color: Colors.red,
+        color: AppStyles.danger,
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.only(left: 20),
         child: const Icon(Icons.delete, color: Colors.white, size: 24),

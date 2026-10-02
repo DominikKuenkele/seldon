@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../constants/app_styles.dart';
+
 class SheetHandle extends StatelessWidget {
   const SheetHandle({super.key});
 
@@ -10,7 +12,7 @@ class SheetHandle extends StatelessWidget {
       width: 40,
       height: 4,
       decoration: BoxDecoration(
-        color: Colors.grey[300],
+        color: AppStyles.lineGray,
         borderRadius: BorderRadius.circular(2),
       ),
     );

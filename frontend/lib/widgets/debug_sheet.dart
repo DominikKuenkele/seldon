@@ -6,6 +6,7 @@ import '../services/api_service.dart';
 import '../services/debug_service.dart';
 import '../services/sync_events_service.dart';
 import 'sheet_handle.dart';
+import '../constants/app_styles.dart';
 
 const _mono = TextStyle(fontFamily: 'monospace', fontSize: 12);
 
@@ -141,7 +142,7 @@ class _DebugSheetState extends State<DebugSheet> {
                     Text(
                       '← ${describe(graph.edges.where((e) => e.afterItemId == node.itemId), (e) => e.beforeItemId)}\n'
                       '→ ${describe(graph.edges.where((e) => e.beforeItemId == node.itemId), (e) => e.afterItemId)}',
-                      style: _mono.copyWith(color: Colors.grey[700]),
+                      style: _mono.copyWith(color: AppStyles.textGray),
                     ),
                   ],
                 ),
@@ -178,7 +179,7 @@ class _DebugSheetState extends State<DebugSheet> {
     if (snapshot.hasError) {
       return Text(
         'Failed to load: ${snapshot.error}',
-        style: TextStyle(color: Colors.red[700]),
+        style: TextStyle(color: AppStyles.danger),
       );
     }
     if (!snapshot.hasData) {

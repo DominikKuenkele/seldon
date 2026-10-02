@@ -46,6 +46,8 @@ class PillInput extends StatelessWidget {
                 style: const TextStyle(color: Colors.black),
                 decoration: InputDecoration(
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
                   hintText: hint,
                   hintStyle: const TextStyle(color: Colors.black54),
                   isDense: true,

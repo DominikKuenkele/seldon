@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../constants/app_styles.dart';
+
 import '../constants/app_constants.dart';
 import '../l10n/l10n.dart';
 import '../models/auth.dart';
@@ -324,19 +326,19 @@ class _AuthScreenState extends State<AuthScreen> {
       CodeField(
         controller: _codeController,
         autofocus: true,
-        decoration: _inputDecoration(l10n.authEmailCode),
+        decoration: InputDecoration(labelText: l10n.authEmailCode),
       ),
       const SizedBox(height: 16),
       CodeField(
         controller: _secondFactorController,
-        decoration: _inputDecoration(l10n.authSecondFactorCode),
+        decoration: InputDecoration(labelText: l10n.authSecondFactorCode),
         acceptsRecoveryCode: true,
       ),
       const SizedBox(height: 16),
       TextField(
         controller: _newPasswordController,
         obscureText: true,
-        decoration: _inputDecoration(l10n.accountNewPasswordOptional),
+        decoration: InputDecoration(labelText: l10n.accountNewPasswordOptional),
         autofillHints: const [AutofillHints.newPassword],
         onSubmitted: (_) => _submitPasswordReset(),
       ),
@@ -391,7 +393,7 @@ class _AuthScreenState extends State<AuthScreen> {
           children: [
             TextFormField(
               controller: _emailController,
-              decoration: _inputDecoration(l10n.authEmail),
+              decoration: InputDecoration(labelText: l10n.authEmail),
               style: TextStyle(fontSize: 16),
               keyboardType: TextInputType.emailAddress,
               autofillHints: const [AutofillHints.email],
@@ -405,8 +407,10 @@ class _AuthScreenState extends State<AuthScreen> {
             const SizedBox(height: 16),
             TextFormField(
               controller: _passwordController,
-              decoration: _inputDecoration(
-                _isLogin ? l10n.authPassword : l10n.authPasswordOptional,
+              decoration: InputDecoration(
+                labelText: _isLogin
+                    ? l10n.authPassword
+                    : l10n.authPasswordOptional,
               ),
               style: TextStyle(fontSize: 16),
               obscureText: true,
@@ -448,7 +452,7 @@ class _AuthScreenState extends State<AuthScreen> {
           onPressed: _isLoading ? null : _discardAndContinueAsGuest,
           child: Text(
             l10n.authDiscardAndContinueAsGuest,
-            style: TextStyle(color: Colors.red[700], fontSize: 14),
+            style: TextStyle(color: AppStyles.danger, fontSize: 14),
           ),
         )
       else
@@ -562,7 +566,7 @@ class _AuthScreenState extends State<AuthScreen> {
     CodeField(
       controller: _codeController,
       autofocus: true,
-      decoration: _inputDecoration(context.l10n.authCode),
+      decoration: InputDecoration(labelText: context.l10n.authCode),
       style: TextStyle(fontSize: 20, letterSpacing: 4),
       textAlign: TextAlign.center,
       acceptsRecoveryCode: acceptsRecoveryCode,
@@ -580,65 +584,23 @@ class _AuthScreenState extends State<AuthScreen> {
   );
 
   TextStyle get _secondaryStyle =>
-      TextStyle(color: Colors.grey[700], fontSize: 14);
+      TextStyle(color: AppStyles.textGray, fontSize: 14);
 
   Widget _primaryButton(String label, Future<void> Function() onPressed) =>
-      SizedBox(
-        height: 56,
-        child: ElevatedButton(
-          onPressed: _isLoading ? null : onPressed,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.black,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            elevation: 0,
-          ),
-          child: _isLoading
-              ? const SizedBox(
-                  height: 20,
-                  width: 20,
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                    strokeWidth: 2,
-                  ),
-                )
-              : Text(
-                  label,
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      FilledButton(
+        onPressed: _isLoading ? null : onPressed,
+        child: _isLoading
+            ? const SizedBox(
+                height: 20,
+                width: 20,
+                child: CircularProgressIndicator(
+                  color: Colors.white,
+                  strokeWidth: 2,
                 ),
-        ),
+              )
+            : Text(label),
       );
 
-  Widget _secondaryButton(String label, VoidCallback? onPressed) => SizedBox(
-    height: 56,
-    child: OutlinedButton(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: Colors.black,
-        side: const BorderSide(color: Colors.black, width: 2),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      child: Text(label, style: TextStyle(fontSize: 16)),
-    ),
-  );
-
-  InputDecoration _inputDecoration(String label) => InputDecoration(
-    labelText: label,
-    labelStyle: TextStyle(color: Colors.grey[700]),
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: Colors.black, width: 2),
-    ),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(color: Colors.grey[300]!, width: 2),
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: Colors.black, width: 2),
-    ),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-  );
+  Widget _secondaryButton(String label, VoidCallback? onPressed) =>
+      OutlinedButton(onPressed: onPressed, child: Text(label));
 }
