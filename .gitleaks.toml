@@ -4,3 +4,8 @@ useDefault = true
 [[allowlists]]
 description = "Dev-only values; production brings its own config"
 paths = ['''backend/config/dev\.yaml''']
+
+[[allowlists]]
+description = "Public signing certificate fingerprint in the F-Droid recipe"
+regexTarget = "match"
+regexes = ['''^AllowedAPKSigningKeys: [0-9a-f]{64}$''']
