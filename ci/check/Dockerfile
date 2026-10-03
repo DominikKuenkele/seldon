@@ -10,7 +10,7 @@ ARG CARGO_DENY_VERSION=0.20.2
 ARG TASK_VERSION=3.54.0
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends gcc libc6-dev pkg-config protobuf-compiler \
+    && apt-get install -y --no-install-recommends gcc libc6-dev libssl-dev pkg-config protobuf-compiler \
     && rm -rf /var/lib/apt/lists/*
 
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
