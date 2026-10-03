@@ -31,12 +31,16 @@ tasks:
   analyze:
     desc: Analyze the Flutter project
     cmds:
+      # l10n.yaml writes the untranslated keys into build/, missing in a fresh checkout.
+      - mkdir -p build
       - flutter gen-l10n
       - flutter analyze
 
   lint:
     desc: Check formatting and analyzer lints
     cmds:
+      # l10n.yaml writes the untranslated keys into build/, missing in a fresh checkout.
+      - mkdir -p build
       - flutter gen-l10n
       - dart format --output=none --set-exit-if-changed lib test
       - flutter analyze --fatal-infos
