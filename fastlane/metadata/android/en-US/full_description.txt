@@ -1,0 +1,10 @@
+Seldon is a shopping list for families that sorts itself. It learns the order in which you pick up items in each shop and sorts the list accordingly, so you walk through the shop once instead of searching the list.
+
+<ul>
+<li>Works offline: your lists live on the device and sync in the background.</li>
+<li>One order per shop, learned from what everyone in the family buys there.</li>
+<li>Share lists and shops with your family.</li>
+<li>Start right away as a guest; an account is optional.</li>
+<li>Sign in with a password and authenticator app, a passkey or single sign-on.</li>
+<li>No Google services, no ads, no tracking. You can run your own server.</li>
+</ul>

@@ -176,11 +176,49 @@ pub struct Config {
 }
 
 impl Config {
+    /// `SELDON__SECTION__KEY` overrides a value from the file, so secrets can stay out of it.
     pub fn load(config_file: &str) -> Result<Self, config::ConfigError> {
-        let config = config::Config::builder()
-            .add_source(config::File::with_name(config_file))
-            .build()?;
+        Self::load_with_overrides(config_file, None)
+    }
 
-        config.try_deserialize()
+    fn load_with_overrides(
+        config_file: &str,
+        environment: Option<config::Map<String, String>>,
+    ) -> Result<Self, config::ConfigError> {
+        config::Config::builder()
+            .add_source(config::File::with_name(config_file))
+            .add_source(
+                config::Environment::with_prefix("SELDON")
+                    .separator("__")
+                    .source(environment),
+            )
+            .build()?
+            .try_deserialize()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn environment_overrides_the_file() {
+        let environment = config::Map::from([
+            (
+                "SELDON__POSTGRES__DATABASE_URL".to_owned(),
+                "postgres://from-env".to_owned(),
+            ),
+            ("SELDON__SMTP__PORT".to_owned(), "2525".to_owned()),
+        ]);
+
+        let config = Config::load_with_overrides(
+            concat!(env!("CARGO_MANIFEST_DIR"), "/config/prod.yaml"),
+            Some(environment),
+        )
+        .unwrap();
+
+        assert_eq!(config.postgres.database_url, "postgres://from-env");
+        assert_eq!(config.smtp.port, 2525);
+        assert_eq!(config.postgres.max_connections, 20);
     }
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the Flutter integration tests (frontend/test/integration) against a real
 # backend and a disposable Postgres, on spare ports; never touches dev servers.
+# With E2E_DATABASE_URL and E2E_MAIL_HOST set (CI), it uses those instead of containers.
 set -euo pipefail
 
 repo_root=$(cd -- "$(dirname -- "$0")/.." && pwd)
@@ -25,19 +26,29 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker rm -f "$container" "$mail_container" >/dev/null 2>&1 || true
-docker run --rm -d --name "$mail_container" \
-  -p "$mail_smtp_port:1025" -p "$mail_api_port:8025" axllent/mailpit >/dev/null
-docker run --rm -d --name "$container" \
-  -e POSTGRES_DB=seldon -e POSTGRES_USER=seldon -e POSTGRES_PASSWORD=seldon \
-  -p "$db_port:5432" postgres:16-alpine >/dev/null
-until docker exec "$container" pg_isready -h 127.0.0.1 -U seldon -d seldon >/dev/null 2>&1; do
-  sleep 0.3
-done
+if [ -n "${E2E_DATABASE_URL:-}" ]; then
+  database_url=$E2E_DATABASE_URL
+  mail_host=${E2E_MAIL_HOST:?E2E_MAIL_HOST is required with E2E_DATABASE_URL}
+  mail_smtp_port=1025
+  mail_api_port=8025
+else
+  database_url="postgres://seldon:seldon@localhost:$db_port/seldon"
+  mail_host=localhost
+  docker rm -f "$container" "$mail_container" >/dev/null 2>&1 || true
+  docker run --rm -d --name "$mail_container" \
+    -p "$mail_smtp_port:1025" -p "$mail_api_port:8025" axllent/mailpit >/dev/null
+  docker run --rm -d --name "$container" \
+    -e POSTGRES_DB=seldon -e POSTGRES_USER=seldon -e POSTGRES_PASSWORD=seldon \
+    -p "$db_port:5432" postgres:16-alpine >/dev/null
+  until docker exec "$container" pg_isready -h 127.0.0.1 -U seldon -d seldon >/dev/null 2>&1; do
+    sleep 0.3
+  done
+fi
 
 (cd "$repo_root/backend" && cargo build -q)
 sed -e "s/port: 3000/port: $api_port/" \
-    -e "s/localhost:5433/localhost:$db_port/" \
+    -e "s#database_url: .*#database_url: \"$database_url\"#" \
+    -e "s/^  host: localhost$/  host: $mail_host/" \
     -e 's/level: "debug"/level: "info"/' \
     -e "s/port: 1025/port: $mail_smtp_port/" \
     -e "s/requests_per_minute: .*/requests_per_minute: 10000/" \
@@ -52,5 +63,5 @@ for _ in $(seq 100); do
 done
 
 cd "$repo_root/frontend"
-BACKEND_URL="http://localhost:$api_port" MAIL_URL="http://localhost:$mail_api_port" \
+BACKEND_URL="http://localhost:$api_port" MAIL_URL="http://$mail_host:$mail_api_port" \
   flutter test test/integration "$@"

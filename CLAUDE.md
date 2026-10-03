@@ -12,12 +12,32 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
 - `task be:up`: backend on :3000. `task fe:up` (Android) / `task fe:web:up` (web on :8080);
   the backend address comes from `API_URL` in the git-ignored root `.env`.
 - `task check` (alias `pc`): lint, all tests, then security. Run it before committing; CI
-  only builds the backend image on tags.
+  only builds releases (see below).
 - `task lint`: rustfmt, pedantic clippy, cargo-deny, dart format, the Dart analyzer. Keep
   it clean.
 - `task security`: dependency advisories, secrets (gitleaks), no Google Play Services in
   the Android build, nothing loaded from Google by the web build. `/review-security` runs
   it and reviews by hand.
+
+## Releasing
+
+- Backend and app release separately, since they already ship separately: Watchtower
+  updates the server nightly, Android users lag days behind. `task release:backend -- X.Y.Z`
+  tags `backend-X.Y.Z` (image, Grafana dashboards); `task release:app -- X.Y.Z` tags
+  `app-X.Y.Z` (web image, APK for F-Droid, AAB for Play). Pushing the tag runs the CI,
+  which runs `task check` first and builds nothing if it fails.
+- So the server must always accept older apps: protocol changes ship in a
+  backward-compatible backend release first, then the app.
+- The app version is `frontend/pubspec.yaml`'s, because F-Droid reads it from source.
+- F-Droid builds the app itself and only publishes it if it matches our signed APK byte
+  for byte, so both stores ship our one signing key (uploaded to Play App Signing) and
+  users can switch stores. CI builds the APK at F-Droid's build path with the same
+  Flutter version (`FLUTTER_VERSION` in `.gitlab-ci.yml`, image from
+  `ci/flutter-android/`). Images are built with rootless BuildKit (`ci/build-image.sh`),
+  cached in the registry. `fdroid/` holds our copy of the F-Droid recipe; the live one
+  is in fdroiddata, and F-Droid adds new tags to it on its own.
+- Deployment lives in the separate server repo (`seldon/` module); store texts in
+  `fastlane/metadata/android/`.
 
 ## Architecture
 

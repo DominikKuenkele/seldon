@@ -46,8 +46,21 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            vcsInfo.include = false
         }
     }
+
+    // F-Droid rejects this blob: it is encrypted with a Google key, so nobody else can read it.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+}
+
+// The compiled baseline profile isn't byte-for-byte reproducible, which F-Droid's
+// verification of our signed APK needs.
+tasks.configureEach {
+    if (name.contains("ArtProfile")) enabled = false
 }
 
 kotlin {

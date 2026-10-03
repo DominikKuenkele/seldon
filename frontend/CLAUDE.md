@@ -27,6 +27,11 @@ which signs out, wipes local data and forgets the old operator's legal links.
 - The app ID `de.dominikkuenkele.seldon` can never change once released: store listings,
   passkey bindings and the OIDC redirect scheme hang off it.
 - Release signing comes from the git-ignored `android/key.properties`.
+- Release builds must stay reproducible, or F-Droid stops publishing updates: no
+  dependency info blob, no VCS info, no baseline profiles (`app/build.gradle.kts`). The
+  Dart AOT library and native plugin libraries embed the build, pub cache and Flutter
+  paths, so CI builds at F-Droid's paths (`build_android` in `.gitlab-ci.yml`, the
+  recipe in `fdroid/`). Check with two clean builds at the same path.
 
 ## Generated files
 

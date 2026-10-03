@@ -7,11 +7,14 @@ tasks:
       - cargo run -- --config-file config/dev.yaml
 
   test:
-    desc: Run backend integration tests in a disposable Postgres container
+    desc: >
+      Run backend integration tests in a disposable Postgres container, or against
+      TEST_DATABASE_URL if set (CI)
     cmds:
       - cargo build --tests
       - |
         set -e
+        if [ -n "${TEST_DATABASE_URL:-}" ]; then exec cargo test; fi
         CONTAINER=seldon-test-postgres
         docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
         docker run --rm -d --name "$CONTAINER" \

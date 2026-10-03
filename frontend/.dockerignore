@@ -1,0 +1,12 @@
+**
+!pubspec.yaml
+!pubspec.lock
+!analysis_options.yaml
+!l10n.yaml
+!lib/
+!assets/
+!web/
+!nginx.conf
+lib/l10n/app_localizations*.dart
+web/sqlite3.wasm
+web/sqflite_sw.js

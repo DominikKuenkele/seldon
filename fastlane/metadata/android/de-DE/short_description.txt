@@ -1,0 +1,1 @@
+Einkaufsliste, die die Reihenfolge im Laden lernt und sich danach sortiert

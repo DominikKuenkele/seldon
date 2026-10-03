@@ -1,16 +1,170 @@
 stages:
+  - prepare
+  - check
   - build
+  - publish
+
+variables:
+  # Must match the F-Droid recipe's flutter srclib, or F-Droid's build won't reproduce ours.
+  FLUTTER_VERSION: "3.47.5"
+  RUST_VERSION: "1.98.1"
+  FLUTTER_IMAGE: $CI_REGISTRY_IMAGE/ci/flutter-android:$FLUTTER_VERSION
+  CHECK_IMAGE: $CI_REGISTRY_IMAGE/ci/check:flutter-$FLUTTER_VERSION-rust-$RUST_VERSION
+  ANDROID_PACKAGE: de.dominikkuenkele.seldon
+
+.release:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^(backend|app)-\d+\.\d+\.\d+$/
+
+.backend_release:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^backend-\d+\.\d+\.\d+$/
+  before_script:
+    - export VERSION="${CI_COMMIT_TAG#backend-}"
+    - grep -qx "version = \"$VERSION\"" backend/Cargo.toml || { echo "backend/Cargo.toml is not at $VERSION" >&2; exit 1; }
+
+.app_release:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^app-\d+\.\d+\.\d+$/
+  before_script:
+    - export VERSION="${CI_COMMIT_TAG#app-}"
+    - grep -Eq "^version: $VERSION\+[0-9]+$" frontend/pubspec.yaml || { echo "frontend/pubspec.yaml is not at $VERSION" >&2; exit 1; }
+
+# Needs the runner's privileged mode for its user namespace and mounts.
+.buildkit:
+  image: moby/buildkit:v0.33.1-rootless
+
+# Built on every release, but unchanged layers come from the registry cache, so this is
+# quick unless its Dockerfile or FLUTTER_VERSION changed.
+build_flutter_image:
+  extends: [.release, .buildkit]
+  stage: prepare
+  script:
+    - ci/build-image.sh ci/flutter-android ci/flutter-android flutter-android "$FLUTTER_IMAGE" FLUTTER_VERSION="$FLUTTER_VERSION"
+
+build_check_image:
+  extends: [.release, .buildkit]
+  stage: prepare
+  needs: [build_flutter_image]
+  script:
+    - ci/build-image.sh ci/check ci/check check "$CHECK_IMAGE" FLUTTER_IMAGE="$FLUTTER_IMAGE" RUST_VERSION="$RUST_VERSION"
+
+check:
+  extends: .release
+  stage: check
+  image: $CHECK_IMAGE
+  services:
+    - name: postgres:16-alpine
+      alias: postgres-test
+    - name: postgres:16-alpine
+      alias: postgres-e2e
+    - name: axllent/mailpit
+      alias: mailpit
+  variables:
+    # gitleaks scans the whole history.
+    GIT_DEPTH: 0
+    POSTGRES_DB: seldon
+    POSTGRES_USER: seldon
+    POSTGRES_PASSWORD: seldon
+    TEST_DATABASE_URL: postgres://seldon:seldon@postgres-test:5432/seldon
+    E2E_DATABASE_URL: postgres://seldon:seldon@postgres-e2e:5432/seldon
+    E2E_MAIL_HOST: mailpit
+  script:
+    - task check
 
 build_backend:
+  extends: [.backend_release, .buildkit]
   stage: build
-  image: quay.io/buildah/stable
-  variables:
-    STORAGE_DRIVER: vfs
-  before_script:
-    - echo "$CI_REGISTRY_PASSWORD" | buildah login -u "$CI_REGISTRY_USER" --password-stdin $CI_REGISTRY
   script:
-    - buildah build --build-arg STAGE=prod --layers -t "${CI_REGISTRY_IMAGE}/backend:${CI_COMMIT_TAG}" -t "${CI_REGISTRY_IMAGE}/backend:latest" -f "${CI_PROJECT_DIR}/backend/Dockerfile" "${CI_PROJECT_DIR}"
-    - buildah push "${CI_REGISTRY_IMAGE}/backend:${CI_COMMIT_TAG}"
-    - buildah push "${CI_REGISTRY_IMAGE}/backend:latest"
+    - ci/build-image.sh . backend backend "$CI_REGISTRY_IMAGE/backend:$VERSION,$CI_REGISTRY_IMAGE/backend:latest" RUST_VERSION="$RUST_VERSION"
+
+publish_dashboards:
+  extends: .backend_release
+  stage: publish
+  environment: grafana
+  image: alpine:3.24
   rules:
-    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_TAG =~ /^backend-\d+\.\d+\.\d+$/ && $GRAFANA_URL
+  script:
+    - apk add --no-cache curl jq
+    - |
+      status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$GRAFANA_URL/api/folders" \
+        -H "Authorization: Bearer $GRAFANA_TOKEN" -H 'Content-Type: application/json' \
+        -d '{"uid": "seldon", "title": "Seldon"}')
+      case "$status" in 200|409|412) ;; *) echo "Creating the Grafana folder failed: $status" >&2; exit 1 ;; esac
+    - |
+      for dashboard in backend/observability/grafana/dashboards/*.json; do
+        jq --arg tag "$CI_COMMIT_TAG" '{dashboard: (.id = null), folderUid: "seldon", overwrite: true, message: $tag}' "$dashboard" \
+          | curl -sf -X POST "$GRAFANA_URL/api/dashboards/db" \
+              -H "Authorization: Bearer $GRAFANA_TOKEN" -H 'Content-Type: application/json' -d @- \
+          || { echo "Pushing $dashboard failed" >&2; exit 1; }
+      done
+
+build_frontend:
+  extends: [.app_release, .buildkit]
+  stage: build
+  script:
+    - ci/build-image.sh frontend frontend frontend "$CI_REGISTRY_IMAGE/frontend:$VERSION,$CI_REGISTRY_IMAGE/frontend:latest"
+      FLUTTER_IMAGE="$FLUTTER_IMAGE" API_URL="$SELDON_API_URL"
+
+build_android:
+  extends: .app_release
+  stage: build
+  # Only this job gets the signing key: its variables are scoped to this environment.
+  environment:
+    name: android-release
+    action: prepare
+  image: $FLUTTER_IMAGE
+  variables:
+    # F-Droid's build path and pub cache (see fdroid/): the Dart AOT library and the
+    # native plugin libraries embed them, so building anywhere else makes our APK differ
+    # from F-Droid's and their verification fails.
+    BUILD_DIR: /home/vagrant/build/$ANDROID_PACKAGE
+    PUB_CACHE: /home/vagrant/build/$ANDROID_PACKAGE/frontend/.pub-cache
+  script:
+    - mkdir -p "$(dirname "$BUILD_DIR")"
+    - cp -a "$CI_PROJECT_DIR" "$BUILD_DIR"
+    # GitLab variables hold text only, so the keystore is stored base64-encoded.
+    - base64 -d "$ANDROID_KEYSTORE" > "$BUILD_DIR/frontend/android/release.jks"
+    - cp "$ANDROID_KEY_PROPERTIES" "$BUILD_DIR/frontend/android/key.properties"
+    - cd "$BUILD_DIR/frontend"
+    - flutter pub get --enforce-lockfile
+    - flutter build apk --release --dart-define=API_URL="$SELDON_API_URL"
+    - flutter build appbundle --release --dart-define=API_URL="$SELDON_API_URL"
+    - mkdir -p "$CI_PROJECT_DIR/dist"
+    - cp build/app/outputs/flutter-apk/app-release.apk "$CI_PROJECT_DIR/dist/seldon-$VERSION.apk"
+    - cp build/app/outputs/bundle/release/app-release.aab "$CI_PROJECT_DIR/dist/seldon-$VERSION.aab"
+  artifacts:
+    paths: [dist/]
+    expire_in: 1 week
+
+publish_apk:
+  extends: .app_release
+  stage: publish
+  image: alpine:3.24
+  needs: [build_android]
+  script:
+    - apk add --no-cache curl jq
+    - export PACKAGE_URL="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/seldon/$VERSION/seldon-$VERSION.apk"
+    - curl -sf -H "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "dist/seldon-$VERSION.apk" "$PACKAGE_URL"
+    - |
+      jq -n --arg tag "$CI_COMMIT_TAG" --arg name "Seldon $VERSION" --arg url "$PACKAGE_URL" \
+        '{tag_name: $tag, name: $name, assets: {links: [{name: "seldon-\($tag | ltrimstr("app-")).apk", url: $url, link_type: "package"}]}}' \
+        | curl -sf -X POST -H "JOB-TOKEN: $CI_JOB_TOKEN" -H 'Content-Type: application/json' \
+            "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases" -d @-
+
+publish_play:
+  extends: .app_release
+  stage: publish
+  environment: play
+  image: ruby:3.4-slim-trixie
+  needs: [build_android]
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^app-\d+\.\d+\.\d+$/ && $PLAY_SERVICE_ACCOUNT_JSON
+  script:
+    - gem install fastlane --version 2.240.1 --no-document
+    # The listing is shared by all tracks, so an internal release must not overwrite it.
+    - fastlane supply --package_name "$ANDROID_PACKAGE" --json_key "$PLAY_SERVICE_ACCOUNT_JSON"
+      --aab "dist/seldon-$VERSION.aab" --track internal --release_status "${PLAY_RELEASE_STATUS:-completed}"
+      --metadata_path fastlane/metadata/android
+      --skip_upload_metadata --skip_upload_images --skip_upload_screenshots --skip_upload_apk

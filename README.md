@@ -22,9 +22,10 @@ task security  # advisories, secrets, no Google code or requests (needs osv-scan
 ```
 
 For your own deployment, start from `backend/config/prod.yaml` and fill in every
-`CHANGE_ME`. `backend/Dockerfile` builds the server image
-(`docker build -f backend/Dockerfile .` from the repository root), and `task fe:web:build`
-builds the web app without loading anything from Google's CDNs.
+`CHANGE_ME`; `SELDON__SECTION__KEY` environment variables override single values, e.g.
+secrets. `backend/Dockerfile` builds the server image
+(`docker build -f backend/Dockerfile .` from the repository root), and `frontend/Dockerfile`
+the web app, served by nginx without loading anything from Google's CDNs.
 
 Running a public instance in Germany (or the EU) needs an Impressum and a privacy policy.
 Fill in `legal.operator` in your config and the backend serves both, generated from your

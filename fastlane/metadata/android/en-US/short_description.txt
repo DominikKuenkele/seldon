@@ -1,0 +1,1 @@
+Shopping list that learns the order you shop in and sorts itself for each shop

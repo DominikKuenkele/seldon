@@ -1,0 +1,10 @@
+Seldon ist eine Einkaufsliste für Familien, die sich selbst sortiert. Sie lernt, in welcher Reihenfolge du in jedem Laden einkaufst, und sortiert die Liste danach, sodass du einmal durch den Laden gehst, statt die Liste abzusuchen.
+
+<ul>
+<li>Funktioniert offline: Deine Listen liegen auf dem Gerät und synchronisieren im Hintergrund.</li>
+<li>Eine Reihenfolge pro Laden, gelernt aus dem, was die ganze Familie dort kauft.</li>
+<li>Teile Listen und Läden mit deiner Familie.</li>
+<li>Leg sofort als Gast los, ein Konto ist optional.</li>
+<li>Anmelden mit Passwort und Authenticator-App, Passkey oder Single Sign-on.</li>
+<li>Keine Google-Dienste, keine Werbung, kein Tracking. Du kannst deinen eigenen Server betreiben.</li>
+</ul>

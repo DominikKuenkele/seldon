@@ -1,0 +1,42 @@
+Categories:
+  - Shopping
+License: Apache-2.0 OR MIT
+SourceCode: https://gitlab.dominik-kuenkele.de/Dominik/seldon
+IssueTracker: https://gitlab.dominik-kuenkele.de/Dominik/seldon/-/issues
+
+AutoName: Seldon
+
+RepoType: git
+Repo: https://gitlab.dominik-kuenkele.de/Dominik/seldon.git
+Binaries: https://gitlab.dominik-kuenkele.de/api/v4/projects/Dominik%2Fseldon/packages/generic/seldon/%v/seldon-%v.apk
+
+Builds:
+  - versionName: CHANGE_ME
+    versionCode: CHANGE_ME
+    commit: CHANGE_ME
+    subdir: frontend
+    output: build/app/outputs/flutter-apk/app-release.apk
+    srclibs:
+      - flutter@stable
+    prebuild:
+      - flutterVersion=$(sed -n -E 's/^  FLUTTER_VERSION:\ "(.*)"/\1/p' ../.gitlab-ci.yml)
+      - '[[ $flutterVersion ]]'
+      - git -C $$flutter$$ checkout -f $flutterVersion
+      - sed -i -e '/signingConfig = /d' android/app/build.gradle.kts
+      - export PUB_CACHE=$(pwd)/.pub-cache
+      - $$flutter$$/bin/flutter config --no-analytics
+      - $$flutter$$/bin/flutter pub get --enforce-lockfile
+    scandelete:
+      - frontend/.pub-cache
+    build:
+      - export PUB_CACHE=$(pwd)/.pub-cache
+      - $$flutter$$/bin/flutter build apk --release --dart-define=API_URL=https://seldon.dominik-kuenkele.de:5050
+    ndk: 28.2.13676358
+
+AllowedAPKSigningKeys: 596604532ed35a62aeef5a7c45604d174ebad017245265622742666717ae3a8b
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^app-
+UpdateCheckData: frontend/pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
+CurrentVersion: CHANGE_ME
+CurrentVersionCode: CHANGE_ME

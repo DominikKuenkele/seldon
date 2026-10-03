@@ -195,8 +195,13 @@ Traces, logs and metrics go over OTLP to `tracing.otlp_endpoint`; unset exports 
 ## Deployment
 
 `backend/Dockerfile` builds with the repository root as context, since `build.rs` needs
-`contracts/`. Production config starts from `config/prod.yaml`.
+`contracts/`. Production config starts from `config/prod.yaml`; `SELDON__SECTION__KEY`
+environment variables override it, so secrets can stay out of the file.
 
 ## Known gaps
 
 - Basket and shop names aren't unique, e.g. after being added to someone else's.
+- Restoring an older database dump is unsafe: the change log cursors go back with it, so
+  clients that already saw higher cursors silently skip the new entries, and whatever was
+  created after the dump only survives on the devices. Fixing it needs a log epoch that
+  makes clients resync.

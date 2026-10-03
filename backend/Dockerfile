@@ -1,4 +1,6 @@
-FROM rust:latest AS builder
+ARG RUST_VERSION=1.98.1
+
+FROM rust:${RUST_VERSION}-trixie AS builder
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends protobuf-compiler \
@@ -12,13 +14,21 @@ COPY backend/src ./src
 COPY backend/migrations ./migrations
 COPY backend/config ./config
 
-RUN cargo build --release
+RUN cargo build --release --locked
 
-FROM debian:latest
+FROM debian:trixie-slim
+
+# TLS to SMTP, the OIDC provider and the OTLP collector is verified against the system's
+# trust store.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --no-create-home seldon
 
 WORKDIR /app
 COPY --from=builder /app/backend/target/release/seldon /app/seldon
 
+USER seldon
 ENV RUST_LOG=info
 
 EXPOSE 3000
