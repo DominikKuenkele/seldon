@@ -31,9 +31,11 @@ variables:
     - |
       grep -Eq "^version: $VERSION\+[0-9]+$" frontend/pubspec.yaml || { echo "frontend/pubspec.yaml is not at $VERSION" >&2; exit 1; }
 
-# Needs the runner's privileged mode for its user namespace and mounts.
+# Rootful BuildKit in the runner's privileged containers. Docker on the server is rootless,
+# so its root is already an unprivileged user, and a container has too few user ids for
+# BuildKit's own rootless mode.
 .buildkit:
-  image: moby/buildkit:v0.33.1-rootless
+  image: moby/buildkit:v0.33.1
 
 # Built on every release, but unchanged layers come from the registry cache, so this is
 # quick unless its Dockerfile or FLUTTER_VERSION changed.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds and pushes an image with rootless BuildKit, reusing layers cached in the registry.
+# Builds and pushes an image with BuildKit, reusing layers cached in the registry.
 # Usage: ci/build-image.sh <context> <dockerfile dir> <cache name> <image[,image...]> [ARG=value...]
 set -eu
 

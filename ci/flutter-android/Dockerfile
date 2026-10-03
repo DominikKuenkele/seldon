@@ -25,7 +25,7 @@ RUN curl -fsSL -o /tmp/tools.zip "https://dl.google.com/android/repository/comma
     && yes | sdkmanager --licenses > /dev/null \
     && sdkmanager "platform-tools" "platforms;android-$ANDROID_PLATFORM" "ndk;$ANDROID_NDK" > /dev/null
 
-# Flutter's downloads carry owner ids beyond the 65536 that rootless containers map.
+# Flutter's downloads carry owner ids beyond the 65536 that rootless Docker maps.
 ENV TAR_OPTIONS=--no-same-owner
 
 RUN git clone --depth 1 --branch "${FLUTTER_VERSION:?build arg FLUTTER_VERSION is required}" https://github.com/flutter/flutter.git "$FLUTTER_ROOT" \
