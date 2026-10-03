@@ -28,7 +28,8 @@ variables:
     - if: $CI_COMMIT_TAG =~ /^app-\d+\.\d+\.\d+$/
   before_script:
     - export VERSION="${CI_COMMIT_TAG#app-}"
-    - grep -Eq "^version: $VERSION\+[0-9]+$" frontend/pubspec.yaml || { echo "frontend/pubspec.yaml is not at $VERSION" >&2; exit 1; }
+    - |
+      grep -Eq "^version: $VERSION\+[0-9]+$" frontend/pubspec.yaml || { echo "frontend/pubspec.yaml is not at $VERSION" >&2; exit 1; }
 
 # Needs the runner's privileged mode for its user namespace and mounts.
 .buildkit:
@@ -146,7 +147,8 @@ publish_apk:
   script:
     - apk add --no-cache curl jq
     - export PACKAGE_URL="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/seldon/$VERSION/seldon-$VERSION.apk"
-    - curl -sf -H "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "dist/seldon-$VERSION.apk" "$PACKAGE_URL"
+    - |
+      curl -sf -H "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "dist/seldon-$VERSION.apk" "$PACKAGE_URL"
     - |
       jq -n --arg tag "$CI_COMMIT_TAG" --arg name "Seldon $VERSION" --arg url "$PACKAGE_URL" \
         '{tag_name: $tag, name: $name, assets: {links: [{name: "seldon-\($tag | ltrimstr("app-")).apk", url: $url, link_type: "package"}]}}' \
