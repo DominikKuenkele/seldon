@@ -35,7 +35,10 @@ variables:
 # so its root is already an unprivileged user, and a container has too few user ids for
 # BuildKit's own rootless mode.
 .buildkit:
-  image: moby/buildkit:v0.33.1
+  image:
+    name: moby/buildkit:v0.33.1
+    # Its entrypoint is buildkitd itself; the job script starts it via buildctl-daemonless.sh.
+    entrypoint: [""]
 
 # Built on every release, but unchanged layers come from the registry cache, so this is
 # quick unless its Dockerfile or FLUTTER_VERSION changed.
