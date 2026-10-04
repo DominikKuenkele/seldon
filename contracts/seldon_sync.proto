@@ -88,9 +88,6 @@ message PullChangesResponse {
   repeated ChangeEnvelope changes = 1;
   int64 next_cursor = 2;
   bool has_more = 3;
-  // Only on the last page: the user's baskets and shops as the server's tables hold
-  // them at next_cursor. A replica without pending commands that differs has drifted
-  // and reloads from SyncStateResponse. Unset from servers that predate it.
   LiveEntities live_entities = 4;
 }
 
@@ -111,8 +108,6 @@ enum EntityType {
   ENTITY_TYPE_SHOP = 2;
 }
 
-// GET /sync/state. Built from the server's tables, not the change log; cursor is
-// where pulling resumes.
 message SyncStateResponse {
   repeated BasketSnapshot baskets = 1;
   repeated ShopSnapshot shops = 2;
