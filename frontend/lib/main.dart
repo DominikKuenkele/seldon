@@ -13,6 +13,7 @@ import 'services/auth_service.dart';
 import 'services/legal_service.dart';
 import 'services/locale_service.dart';
 import 'services/server_config.dart';
+import 'services/sync_events_service.dart';
 import 'services/sync_service.dart';
 import 'widgets/onboarding.dart';
 
@@ -29,6 +30,7 @@ void main() async {
   await Onboarding.tutorialSeen.load();
   unawaited(LegalService().refresh());
   await SyncService().initialize();
+  SyncEventsService().initialize();
 
   runApp(const MainApp());
 }

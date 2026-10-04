@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -71,6 +72,11 @@ class AuthService {
   static const String _languageKey = 'language';
   static const String _followDevice = '';
   static const String debugModeKey = 'debug_mode_enabled';
+
+  static final StreamController<void> _sessionChanges =
+      StreamController<void>.broadcast();
+
+  static Stream<void> get sessionChanges => _sessionChanges.stream;
 
   AuthService({
     this._baseUrl,
@@ -439,6 +445,7 @@ class AuthService {
   Future<void> invalidateSession() async {
     if ((await cachedProfile()).isGuest) return _clearAccountState();
     await _storage.delete(_tokenKey);
+    _sessionChanges.add(null);
   }
 
   Future<bool> needsSignInAgain() async =>
@@ -570,6 +577,7 @@ class AuthService {
     await _storage.write(_tokenKey, body['token'] as String);
     await _storage.write(_userIdKey, userId);
     await _storage.delete(_profileKey);
+    _sessionChanges.add(null);
     await fetchProfile();
   }
 
@@ -583,6 +591,7 @@ class AuthService {
     ]) {
       await _storage.delete(key);
     }
+    _sessionChanges.add(null);
     await _database.clearAll();
   }
 }

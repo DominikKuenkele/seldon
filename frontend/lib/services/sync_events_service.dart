@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/widgets.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'auth_service.dart';
@@ -26,6 +27,8 @@ class SyncEventsService {
   final SyncService _syncService = SyncService();
 
   bool _started = false;
+  int _connectAttempt = 0;
+  AppLifecycleListener? _lifecycleListener;
   bool _connected = false;
   int _failedAttempts = 0;
   WebSocketChannel? _channel;
@@ -38,6 +41,22 @@ class SyncEventsService {
 
   bool get isConnected => _connected;
   Stream<bool> get connectionStream => _connectionController.stream;
+
+  /// Runs while the app is visible, whichever screen shows.
+  void initialize() {
+    if (_lifecycleListener != null) return;
+    _lifecycleListener = AppLifecycleListener(onShow: start, onHide: stop);
+    AuthService.sessionChanges.listen((_) => _reconnect());
+    start();
+  }
+
+  void _reconnect() {
+    if (!_started) return;
+    _reconnectTimer?.cancel();
+    _failedAttempts = 0;
+    _closeChannel();
+    _connect();
+  }
 
   void start() {
     if (_started) return;
@@ -67,10 +86,16 @@ class SyncEventsService {
   Future<void> _connect() async {
     if (!_started || _channel != null || !_connectivity.isOnline) return;
     _reconnectTimer?.cancel();
+    final attempt = ++_connectAttempt;
 
     final token = await _authService.sessionToken();
-    // stop() or another connect may have run meanwhile.
-    if (token == null || !_started || _channel != null) return;
+    // stop() or another connect may have run meanwhile, possibly with a newer token.
+    if (token == null ||
+        !_started ||
+        _channel != null ||
+        attempt != _connectAttempt) {
+      return;
+    }
 
     final channel = WebSocketChannel.connect(_eventsUri());
     _channel = channel;

@@ -17,7 +17,6 @@ import '../services/debug_service.dart';
 import '../services/locale_service.dart';
 import '../services/profile_service.dart';
 import '../services/shopping_lists.dart';
-import '../services/sync_events_service.dart';
 import '../services/sync_service.dart';
 import '../widgets/app_sheet.dart';
 import 'account_screen.dart';
@@ -50,7 +49,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   final AuthService _authService = AuthService();
   final SyncService _syncService = SyncService();
   final DebugService _debugService = DebugService();
-  final SyncEventsService _syncEvents = SyncEventsService();
   late final AppLifecycleListener _lifecycleListener;
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
@@ -83,15 +81,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _setupSyncListener();
     _debugService.addListener(_onDebugChanged);
     refreshProfile();
-    _syncEvents.start();
-    // Only while visible: the OS suspends backgrounded apps anyway.
     _lifecycleListener = AppLifecycleListener(
       onShow: () {
         _syncService.sync(force: true);
-        _syncEvents.start();
         refreshProfile();
       },
-      onHide: _syncEvents.stop,
     );
   }
 
@@ -144,7 +138,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _authenticationFailureSubscription?.cancel();
     _debugService.removeListener(_onDebugChanged);
     _lifecycleListener.dispose();
-    _syncEvents.stop();
     _textController.removeListener(_onSearchChanged);
     _focusNode.removeListener(_onFocusChanged);
     _textController.dispose();
