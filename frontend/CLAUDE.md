@@ -25,7 +25,9 @@ which signs out, wipes local data and forgets the old operator's legal links.
 - No Google Play Services, so the app can go to F-Droid: passkeys use
   `androidx.credentials` alone. Check `./gradlew app:dependencies` when adding a plugin.
 - The app ID `de.dominikkuenkele.seldon` can never change once released: store listings,
-  passkey bindings and the OIDC redirect scheme hang off it.
+  passkey bindings and the OIDC redirect scheme hang off it. Debug builds are
+  `de.dominikkuenkele.seldon.dev` ("Seldon Dev", redirect scheme likewise), so they
+  install beside the store app; passkeys don't work there (not in `assetlinks.json`).
 - Release signing comes from the git-ignored `android/key.properties`.
 - Release builds must stay reproducible, or F-Droid stops publishing updates: no
   dependency info blob, no VCS info, no baseline profiles (`app/build.gradle.kts`). The

@@ -44,8 +44,8 @@ auth:
   oidc_providers:
     - id: authentik
       display_name: Authentik
-      issuer: "http://localhost:9000/application/o/seldon/"
-      client_id: "seldon-local-dev"
+      issuer: "https://authentik.dominik-kuenkele.de/application/o/seldon/"
+      client_id: "Yx4WTAGHLFcXNbgLasktMmNxC6Fs6nCyDEkgkhd8"
       trust_email: true
       listed: false
 
