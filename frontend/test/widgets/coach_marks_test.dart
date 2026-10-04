@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:seldon/l10n/l10n.dart';
 import 'package:seldon/widgets/coach_marks.dart';
+import 'package:seldon/widgets/pen_doodle.dart';
 
 const _color = Color(0xFFFF7E65);
 
@@ -9,6 +10,7 @@ class Tour {
   final top = GlobalKey();
   final bottom = GlobalKey();
   final unmounted = GlobalKey();
+  final bottomInset = ValueNotifier<double>(0);
   int done = 0;
 
   CoachStep step(GlobalKey target, String title, {bool circle = false}) =>
@@ -27,12 +29,18 @@ class Tour {
           color: const Color(0xFFFFFFFF),
           child: Stack(
             children: [
-              Column(
-                children: [
-                  SizedBox(key: top, height: 80, width: double.infinity),
-                  const Spacer(),
-                  SizedBox(key: bottom, height: 64, width: 120),
-                ],
+              ValueListenableBuilder(
+                valueListenable: bottomInset,
+                builder: (context, inset, _) => Padding(
+                  padding: EdgeInsets.only(bottom: inset),
+                  child: Column(
+                    children: [
+                      SizedBox(key: top, height: 80, width: double.infinity),
+                      const Spacer(),
+                      SizedBox(key: bottom, height: 64, width: 120),
+                    ],
+                  ),
+                ),
               ),
               Positioned.fill(
                 child: CoachMarks(steps: steps, onDone: () => done++),
@@ -91,6 +99,28 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(tour.done, 1);
+  });
+
+  testWidgets('follows a target that moves while shown', (tester) async {
+    final tour = Tour();
+    await tour.pump(tester, [tour.step(tour.bottom, 'one')]);
+    Rect drawnAround() =>
+        (tester
+                    .widget<CustomPaint>(
+                      find.byWidgetPredicate(
+                        (widget) =>
+                            widget is CustomPaint &&
+                            widget.painter is PenDoodle,
+                      ),
+                    )
+                    .painter!
+                as PenDoodle)
+            .target;
+
+    tour.bottomInset.value = 48;
+    await tester.pumpAndSettle();
+
+    expect(drawnAround(), tester.getRect(find.byKey(tour.bottom)));
   });
 
   testWidgets('steps without a laid-out target are left out', (tester) async {

@@ -50,9 +50,17 @@ class _CoachMarksState extends State<CoachMarks>
   bool _done = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _follow());
+  }
+
+  /// The targets can move after the first frame (late insets, pills resizing as
+  /// names load), so they're measured again after every frame while shown.
+  void _follow() {
+    if (!mounted || _done) return;
+    _measure();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _follow());
   }
 
   @override
@@ -131,7 +139,6 @@ class _CoachMarksState extends State<CoachMarks>
 
   @override
   Widget build(BuildContext context) {
-    MediaQuery.sizeOf(context);
     final target = _target;
     final step = widget.steps[_index];
     final l10n = context.l10n;
@@ -283,7 +290,7 @@ class _TextLayout {
     final left = (area.width - width) / 2;
     final arrowLength = (area.height * 0.12).clamp(48.0, 100.0);
     final textAbove = target.center.dy > area.height / 2;
-    final arrowX = left + 28;
+    final arrowX = (target.center.dx - 64).clamp(left + 28, left + width - 68);
     if (textAbove) {
       final textBottom = target.top - arrowLength;
       return _TextLayout(

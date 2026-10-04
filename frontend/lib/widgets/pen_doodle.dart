@@ -23,7 +23,7 @@ class PenDoodle extends CustomPainter {
     final t = Curves.easeInOut.transform(progress.value);
     _pen(canvas, _oval(size), (t / 0.6).clamp(0.0, 1.0));
     final arrowT = ((t - 0.45) / 0.55).clamp(0.0, 1.0);
-    final (shaft, tip, direction) = _arrow();
+    final (shaft, tip, direction) = _arrow(size);
     _pen(canvas, shaft, arrowT);
     if (arrowT >= 1) _pen(canvas, _head(tip, direction), 1);
   }
@@ -65,7 +65,9 @@ class PenDoodle extends CustomPainter {
   static const _taperLength = 14.0;
   static const _endOutward = 0.05;
 
-  Path _oval(Size area) {
+  double get _exponent => circle ? 2.0 : 3.0;
+
+  (double, double) _radii(Size area) {
     const edge = 4.0;
     const margin = 12.0;
     final center = target.center;
@@ -83,7 +85,13 @@ class PenDoodle extends CustomPainter {
             (math.min(center.dy, area.height - center.dy) - edge) /
                 (1 + _endOutward),
           );
-    final exponent = circle ? 2.0 : 3.0;
+    return (a, b);
+  }
+
+  Path _oval(Size area) {
+    final center = target.center;
+    final (a, b) = _radii(area);
+    final exponent = _exponent;
     final path = Path();
     const points = 104;
     const turns = 1.08;
@@ -107,16 +115,35 @@ class PenDoodle extends CustomPainter {
     return path;
   }
 
-  (Path, Offset, Offset) _arrow() {
-    final down = target.center.dy > arrowFrom.dy;
-    final gap = circle ? 16.0 : 20.0;
+  // Aims where the oval still runs near its top or bottom, and stops just short
+  // of the drawn line there; towards the ends it curves away from the arrow.
+  (Path, Offset, Offset) _arrow(Size area) {
+    const gap = 9.0;
+    const reach = 0.6;
+    final center = target.center;
+    final (a, b) = _radii(area);
+    final down = center.dy > arrowFrom.dy;
     final tipX = circle
-        ? target.center.dx
-        : (arrowFrom.dx + 40).clamp(target.left + 28, target.right - 28);
-    final tip = Offset(tipX, down ? target.top - gap : target.bottom + gap);
+        ? center.dx
+        : (arrowFrom.dx + 40).clamp(
+            center.dx - a * reach,
+            center.dx + a * reach,
+          );
+    final across = ((tipX - center.dx) / a).abs();
+    final halfHeight =
+        b * math.pow(1 - math.pow(across, _exponent), 1 / _exponent);
+    final tip = Offset(
+      tipX,
+      down ? center.dy - halfHeight - gap : center.dy + halfHeight + gap,
+    );
+    // Bows towards the corner above the tip: sideways first, then down into
+    // the oval, so the head points at it rather than past it.
     final chord = tip - arrowFrom;
-    final normal = Offset(-chord.dy, chord.dx) / chord.distance;
-    final control = arrowFrom + chord / 2 + normal * chord.distance * 0.18;
+    final middle = arrowFrom + chord / 2;
+    var normal = Offset(-chord.dy, chord.dx) / chord.distance;
+    final corner = Offset(tip.dx, arrowFrom.dy) - middle;
+    if (normal.dx * corner.dx + normal.dy * corner.dy < 0) normal = -normal;
+    final control = middle + normal * chord.distance * 0.18;
     final shaft = Path()
       ..moveTo(arrowFrom.dx, arrowFrom.dy)
       ..quadraticBezierTo(control.dx, control.dy, tip.dx, tip.dy);
