@@ -2,8 +2,6 @@ syntax = "proto3";
 
 package seldon.sync.v1;
 
-// Commands are immutable and retry-safe. command_id is unique per user and
-// identifies the same operation across retries and application restarts.
 message CommandEnvelope {
   string command_id = 1;
   string device_id = 2;
@@ -40,8 +38,6 @@ message DeleteShop {
   int64 expected_version = 2;
 }
 
-// basket_item_id is generated before the local transaction. It is independent
-// from the server's canonical catalog item identity.
 message AddBasketItem {
   string basket_id = 1;
   string basket_item_id = 2;
