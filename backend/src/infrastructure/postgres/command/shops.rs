@@ -6,7 +6,7 @@ use sqlx::types::Json;
 
 use crate::{
     domain::{command::ShopRepository, error::StorageError},
-    entities::shop::ShopSnapshot,
+    entities::{shop::ShopSnapshot, sync::ChangedEntity},
 };
 
 #[async_trait]
@@ -81,16 +81,23 @@ impl ShopRepository for PgCommandUnitOfWork {
             .await?)
     }
 
-    #[tracing::instrument(skip_all, name = "db.shops.snapshot")]
-    async fn snapshot(&mut self, shop_id: Uuid) -> Result<ShopSnapshot, StorageError> {
-        let (name, version, member_count): (String, i64, i32) = sqlx::query_as(
-            "SELECT name, version, \
+    #[tracing::instrument(skip_all, name = "db.shops.current_state")]
+    async fn current_state(&mut self, shop_id: Uuid) -> Result<ChangedEntity, StorageError> {
+        let (name, version, deleted, member_count): (String, i64, bool, i32) = sqlx::query_as(
+            "SELECT name, version, deleted_at IS NOT NULL, \
              (SELECT COUNT(*)::INT FROM shop_members m WHERE m.shop_id = s.id) \
              FROM shops s WHERE id = $1",
         )
         .bind(shop_id)
         .fetch_one(&mut *self.transaction)
         .await?;
+        if deleted {
+            return Ok(ChangedEntity::Shop {
+                id: shop_id,
+                version,
+                snapshot: None,
+            });
+        }
         let order: Option<Json<Option<Vec<Uuid>>>> = sqlx::query_scalar(
             "SELECT snapshot -> 'ordered_canonical_item_ids' FROM sync_changes \
              WHERE entity_id = $1 AND entity_type = 'shop' AND operation = 'upsert' \
@@ -99,12 +106,16 @@ impl ShopRepository for PgCommandUnitOfWork {
         .bind(shop_id)
         .fetch_optional(&mut *self.transaction)
         .await?;
-        Ok(ShopSnapshot {
+        Ok(ChangedEntity::Shop {
             id: shop_id,
-            name,
             version,
-            ordered_item_ids: order.and_then(|Json(order)| order).unwrap_or_default(),
-            member_count,
+            snapshot: Some(ShopSnapshot {
+                id: shop_id,
+                name,
+                version,
+                ordered_item_ids: order.and_then(|Json(order)| order).unwrap_or_default(),
+                member_count,
+            }),
         })
     }
 }

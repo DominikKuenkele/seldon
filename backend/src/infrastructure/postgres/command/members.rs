@@ -4,7 +4,11 @@ use uuid::Uuid;
 use super::PgCommandUnitOfWork;
 use crate::{
     domain::{command::MemberRepository, error::StorageError},
-    entities::membership::{Member, SharedEntity},
+    entities::{
+        membership::{Member, SharedEntity},
+        sync::LiveEntity,
+    },
+    infrastructure::postgres::enums::EntityType,
 };
 
 fn membership(entity: SharedEntity) -> (&'static str, &'static str, Uuid) {
@@ -16,6 +20,35 @@ fn membership(entity: SharedEntity) -> (&'static str, &'static str, Uuid) {
 
 #[async_trait]
 impl MemberRepository for PgCommandUnitOfWork {
+    #[tracing::instrument(skip_all, name = "db.members.live_entities")]
+    async fn live_entities(&mut self, user_id: Uuid) -> Result<Vec<LiveEntity>, StorageError> {
+        let rows: Vec<(EntityType, Uuid, i64, i32)> = sqlx::query_as(
+            "SELECT 'basket'::entity_type, b.id, b.version, \
+             (SELECT COUNT(*)::INT FROM basket_members x WHERE x.basket_id = b.id) \
+             FROM basket_members m JOIN baskets b ON b.id = m.basket_id AND b.deleted_at IS NULL \
+             WHERE m.user_id = $1 \
+             UNION ALL \
+             SELECT 'shop'::entity_type, s.id, s.version, \
+             (SELECT COUNT(*)::INT FROM shop_members x WHERE x.shop_id = s.id) \
+             FROM shop_members m JOIN shops s ON s.id = m.shop_id AND s.deleted_at IS NULL \
+             WHERE m.user_id = $1",
+        )
+        .bind(user_id)
+        .fetch_all(&mut *self.transaction)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(entity_type, id, version, member_count)| LiveEntity {
+                entity: match entity_type {
+                    EntityType::Basket => SharedEntity::Basket(id),
+                    EntityType::Shop => SharedEntity::Shop(id),
+                },
+                version,
+                member_count,
+            })
+            .collect())
+    }
+
     #[tracing::instrument(skip_all, name = "db.members.ids")]
     async fn ids(&mut self, entity: SharedEntity) -> Result<Vec<Uuid>, StorageError> {
         let (table, column, id) = membership(entity);

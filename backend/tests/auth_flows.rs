@@ -13,7 +13,9 @@ use seldon::{
     domain::auth::{AuthError, OidcError, OidcLogin, OidcProvider, PasswordResetCompletion},
     entities::{
         auth::{OidcTokens, RefreshedTokens},
+        command::{Command, CommandOutcome},
         membership::SharedEntity,
+        sync::ChangedEntity,
         user::{OidcClaims, OidcProviderInfo, UserKind},
     },
     infrastructure::notification::InProcessChangeNotifier,
@@ -366,6 +368,45 @@ async fn a_guest_logging_into_an_existing_account_brings_their_data_along() {
             seldon::entities::sync::ChangedEntity::Basket { id, .. } if id == guest_basket
         )),
         "the account's other devices learn about the guest's basket"
+    );
+}
+
+#[tokio::test]
+async fn a_guest_logging_in_does_not_revive_their_deleted_baskets() {
+    let (pool, _) = setup().await;
+    let auth = auth_handler(&pool);
+    let commands = command_handler(&pool);
+    let user = register(&auth, "revive").await;
+    let guest = auth.start_guest("phone").await.unwrap();
+    let deleted_basket = Uuid::new_v4();
+    create_basket(&commands, guest.user_id, deleted_basket).await;
+    let deleted = common::execute(
+        &commands,
+        guest.user_id,
+        Command::DeleteBasket {
+            basket_id: deleted_basket,
+            expected_version: 1,
+        },
+    )
+    .await;
+    assert_eq!(deleted, CommandOutcome::Accepted);
+    let guest_session = auth.verify_session(&guest.token).await.unwrap();
+
+    let challenge = auth
+        .login(&user.email, PASSWORD, "phone", guest_session)
+        .await
+        .unwrap();
+    auth.complete_login(challenge, &user.recovery_codes[0])
+        .await
+        .unwrap();
+
+    let pulled = commands.pull_changes(user.user_id, 0, 100).await.unwrap();
+    assert!(
+        !pulled.changes.iter().any(|change| matches!(
+            change.entity,
+            ChangedEntity::Basket { id, snapshot: Some(_), .. } if id == deleted_basket
+        )),
+        "the account must not receive the deleted basket"
     );
 }
 

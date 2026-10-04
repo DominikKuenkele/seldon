@@ -30,6 +30,21 @@ final $typed_data.Uint8List commandStatusDescriptor = $convert.base64Decode(
     'Cg1Db21tYW5kU3RhdHVzEh4KGkNPTU1BTkRfU1RBVFVTX1VOU1BFQ0lGSUVEEAASGwoXQ09NTU'
     'FORF9TVEFUVVNfQUNDRVBURUQQARIbChdDT01NQU5EX1NUQVRVU19SRUpFQ1RFRBAC');
 
+@$core.Deprecated('Use entityTypeDescriptor instead')
+const EntityType$json = {
+  '1': 'EntityType',
+  '2': [
+    {'1': 'ENTITY_TYPE_UNSPECIFIED', '2': 0},
+    {'1': 'ENTITY_TYPE_BASKET', '2': 1},
+    {'1': 'ENTITY_TYPE_SHOP', '2': 2},
+  ],
+};
+
+/// Descriptor for `EntityType`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List entityTypeDescriptor = $convert.base64Decode(
+    'CgpFbnRpdHlUeXBlEhsKF0VOVElUWV9UWVBFX1VOU1BFQ0lGSUVEEAASFgoSRU5USVRZX1RZUE'
+    'VfQkFTS0VUEAESFAoQRU5USVRZX1RZUEVfU0hPUBAC');
+
 @$core.Deprecated('Use changeOperationDescriptor instead')
 const ChangeOperation$json = {
   '1': 'ChangeOperation',
@@ -367,6 +382,14 @@ const PullChangesResponse$json = {
     },
     {'1': 'next_cursor', '3': 2, '4': 1, '5': 3, '10': 'nextCursor'},
     {'1': 'has_more', '3': 3, '4': 1, '5': 8, '10': 'hasMore'},
+    {
+      '1': 'live_entities',
+      '3': 4,
+      '4': 1,
+      '5': 11,
+      '6': '.seldon.sync.v1.LiveEntities',
+      '10': 'liveEntities'
+    },
   ],
 };
 
@@ -374,7 +397,82 @@ const PullChangesResponse$json = {
 final $typed_data.Uint8List pullChangesResponseDescriptor = $convert.base64Decode(
     'ChNQdWxsQ2hhbmdlc1Jlc3BvbnNlEjgKB2NoYW5nZXMYASADKAsyHi5zZWxkb24uc3luYy52MS'
     '5DaGFuZ2VFbnZlbG9wZVIHY2hhbmdlcxIfCgtuZXh0X2N1cnNvchgCIAEoA1IKbmV4dEN1cnNv'
-    'chIZCghoYXNfbW9yZRgDIAEoCFIHaGFzTW9yZQ==');
+    'chIZCghoYXNfbW9yZRgDIAEoCFIHaGFzTW9yZRJBCg1saXZlX2VudGl0aWVzGAQgASgLMhwuc2'
+    'VsZG9uLnN5bmMudjEuTGl2ZUVudGl0aWVzUgxsaXZlRW50aXRpZXM=');
+
+@$core.Deprecated('Use liveEntitiesDescriptor instead')
+const LiveEntities$json = {
+  '1': 'LiveEntities',
+  '2': [
+    {
+      '1': 'entities',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.seldon.sync.v1.LiveEntity',
+      '10': 'entities'
+    },
+  ],
+};
+
+/// Descriptor for `LiveEntities`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List liveEntitiesDescriptor = $convert.base64Decode(
+    'CgxMaXZlRW50aXRpZXMSNgoIZW50aXRpZXMYASADKAsyGi5zZWxkb24uc3luYy52MS5MaXZlRW'
+    '50aXR5UghlbnRpdGllcw==');
+
+@$core.Deprecated('Use liveEntityDescriptor instead')
+const LiveEntity$json = {
+  '1': 'LiveEntity',
+  '2': [
+    {
+      '1': 'entity_type',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.seldon.sync.v1.EntityType',
+      '10': 'entityType'
+    },
+    {'1': 'id', '3': 2, '4': 1, '5': 9, '10': 'id'},
+    {'1': 'version', '3': 3, '4': 1, '5': 3, '10': 'version'},
+    {'1': 'member_count', '3': 4, '4': 1, '5': 5, '10': 'memberCount'},
+  ],
+};
+
+/// Descriptor for `LiveEntity`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List liveEntityDescriptor = $convert.base64Decode(
+    'CgpMaXZlRW50aXR5EjsKC2VudGl0eV90eXBlGAEgASgOMhouc2VsZG9uLnN5bmMudjEuRW50aX'
+    'R5VHlwZVIKZW50aXR5VHlwZRIOCgJpZBgCIAEoCVICaWQSGAoHdmVyc2lvbhgDIAEoA1IHdmVy'
+    'c2lvbhIhCgxtZW1iZXJfY291bnQYBCABKAVSC21lbWJlckNvdW50');
+
+@$core.Deprecated('Use syncStateResponseDescriptor instead')
+const SyncStateResponse$json = {
+  '1': 'SyncStateResponse',
+  '2': [
+    {
+      '1': 'baskets',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.seldon.sync.v1.BasketSnapshot',
+      '10': 'baskets'
+    },
+    {
+      '1': 'shops',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.seldon.sync.v1.ShopSnapshot',
+      '10': 'shops'
+    },
+    {'1': 'cursor', '3': 3, '4': 1, '5': 3, '10': 'cursor'},
+  ],
+};
+
+/// Descriptor for `SyncStateResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List syncStateResponseDescriptor = $convert.base64Decode(
+    'ChFTeW5jU3RhdGVSZXNwb25zZRI4CgdiYXNrZXRzGAEgAygLMh4uc2VsZG9uLnN5bmMudjEuQm'
+    'Fza2V0U25hcHNob3RSB2Jhc2tldHMSMgoFc2hvcHMYAiADKAsyHC5zZWxkb24uc3luYy52MS5T'
+    'aG9wU25hcHNob3RSBXNob3BzEhYKBmN1cnNvchgDIAEoA1IGY3Vyc29y');
 
 @$core.Deprecated('Use changeEnvelopeDescriptor instead')
 const ChangeEnvelope$json = {

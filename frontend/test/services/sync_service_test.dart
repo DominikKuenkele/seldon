@@ -28,6 +28,14 @@ class AlwaysOutdatedServer {
         ),
       );
     }
+    if (request.url.path == '/sync/state') {
+      return _protobuf(
+        SyncStateResponse(
+          baskets: [_basketChange().basket.snapshot],
+          cursor: Int64(1),
+        ),
+      );
+    }
     final pull = PullChangesRequest.fromBuffer(request.bodyBytes);
     return _protobuf(
       PullChangesResponse(
@@ -88,6 +96,21 @@ class ConflictOnceServer {
       );
     }
     if (pullsFail) return http.Response('', 503);
+    if (request.url.path == '/sync/state') {
+      return _protobuf(
+        SyncStateResponse(
+          baskets: [
+            BasketSnapshot(
+              id: basketId,
+              name: 'Weekly',
+              version: Int64(1),
+              memberCount: 1,
+            ),
+          ],
+          cursor: Int64(1),
+        ),
+      );
+    }
     final pull = PullChangesRequest.fromBuffer(request.bodyBytes);
     return _protobuf(
       PullChangesResponse(
@@ -122,6 +145,46 @@ class ConflictOnceServer {
           ? CommandStatus.COMMAND_STATUS_REJECTED
           : CommandStatus.COMMAND_STATUS_ACCEPTED,
       rejectionCode: conflicts ? 'version_conflict' : '',
+    );
+  }
+}
+
+/// Its log still shows a basket that its tables say is gone.
+class DriftedLogServer {
+  DriftedLogServer(this.basketId);
+
+  final String basketId;
+  int stateRequests = 0;
+
+  Future<http.Response> handle(http.Request request) async {
+    if (request.url.path == '/sync/state') {
+      stateRequests++;
+      return _protobuf(SyncStateResponse(cursor: Int64(2)));
+    }
+    final pull = PullChangesRequest.fromBuffer(request.bodyBytes);
+    final fresh = pull.afterCursor == 0;
+    return _protobuf(
+      PullChangesResponse(
+        changes: [
+          if (fresh)
+            ChangeEnvelope(
+              cursor: Int64(1),
+              basket: BasketChange(
+                operation: ChangeOperation.CHANGE_OPERATION_UPSERT,
+                basketId: basketId,
+                version: Int64(1),
+                snapshot: BasketSnapshot(
+                  id: basketId,
+                  name: 'Weekly',
+                  version: Int64(1),
+                  memberCount: 1,
+                ),
+              ),
+            ),
+        ],
+        nextCursor: fresh ? Int64(1) : pull.afterCursor,
+        liveEntities: LiveEntities(),
+      ),
     );
   }
 }
@@ -232,6 +295,21 @@ void main() {
     expect(await items(), ['Milk']);
     final states = await db.query('outbox_commands', columns: ['state']);
     expect(states.map((row) => row['state']), everyElement('acknowledged'));
+    sync.dispose();
+  });
+
+  test('a replica that differs from the server\'s tables is reloaded from '
+      'them, once', () async {
+    final database = newInMemoryDatabase();
+    final server = DriftedLogServer('drifted-basket');
+    final sync = _syncService(database, server.handle);
+    final db = await database.database;
+
+    await _syncUntilIdle(sync);
+    await _syncUntilIdle(sync);
+
+    expect(await db.query('baskets'), isEmpty);
+    expect(server.stateRequests, 1);
     sync.dispose();
   });
 

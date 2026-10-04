@@ -1,7 +1,11 @@
 mod common;
 
 use common::{add_item, command_handler, create_basket, create_shop, execute, setup};
-use seldon::entities::command::{Command, CommandOutcome, RejectionCode};
+use seldon::entities::{
+    command::{Command, CommandOutcome, RejectionCode},
+    membership::SharedEntity,
+    sync::LiveEntity,
+};
 use uuid::Uuid;
 
 fn rejection_code(outcome: &CommandOutcome) -> Option<RejectionCode> {
@@ -117,6 +121,92 @@ async fn pull_changes_returns_ordered_changes_and_advances_cursor() {
         .unwrap();
     assert!(empty_page.changes.is_empty());
     assert!(!empty_page.has_more);
+}
+
+#[tokio::test]
+async fn only_the_last_page_lists_what_the_user_has_now() {
+    let (pool, user_id) = setup().await;
+    let handler = command_handler(&pool);
+    let kept = Uuid::new_v4();
+    let deleted = Uuid::new_v4();
+    let shop = Uuid::new_v4();
+    create_basket(&handler, user_id, kept).await;
+    add_item(&handler, user_id, kept, Uuid::new_v4(), "Milk", 1).await;
+    create_basket(&handler, user_id, deleted).await;
+    execute(
+        &handler,
+        user_id,
+        Command::DeleteBasket {
+            basket_id: deleted,
+            expected_version: 1,
+        },
+    )
+    .await;
+    create_shop(&handler, user_id, shop).await;
+
+    let first_page = handler.pull_changes(user_id, 0, 1).await.unwrap();
+    let last_page = handler
+        .pull_changes(user_id, first_page.next_cursor, 100)
+        .await
+        .unwrap();
+
+    assert_eq!(first_page.live_entities, None);
+    let mut live = last_page.live_entities.unwrap();
+    live.sort_by_key(|live| live.version);
+    assert_eq!(
+        live,
+        vec![
+            LiveEntity {
+                entity: SharedEntity::Shop(shop),
+                version: 1,
+                member_count: 1,
+            },
+            LiveEntity {
+                entity: SharedEntity::Basket(kept),
+                version: 2,
+                member_count: 1,
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn sync_state_holds_the_live_entities_and_where_pulling_resumes() {
+    let (pool, user_id) = setup().await;
+    let handler = command_handler(&pool);
+    let kept = Uuid::new_v4();
+    let deleted = Uuid::new_v4();
+    let shop = Uuid::new_v4();
+    create_basket(&handler, user_id, kept).await;
+    add_item(&handler, user_id, kept, Uuid::new_v4(), "Milk", 1).await;
+    create_basket(&handler, user_id, deleted).await;
+    execute(
+        &handler,
+        user_id,
+        Command::DeleteBasket {
+            basket_id: deleted,
+            expected_version: 1,
+        },
+    )
+    .await;
+    create_shop(&handler, user_id, shop).await;
+
+    let state = handler.sync_state(user_id).await.unwrap();
+
+    assert_eq!(state.baskets.len(), 1);
+    assert_eq!(state.baskets[0].id, kept);
+    assert_eq!(state.baskets[0].version, 2);
+    assert_eq!(state.baskets[0].items[0].name, "Milk");
+    assert_eq!(state.shops.len(), 1);
+    assert_eq!(state.shops[0].id, shop);
+    let rest = handler
+        .pull_changes(user_id, state.cursor, 100)
+        .await
+        .unwrap();
+    assert!(
+        rest.changes.is_empty(),
+        "the state already covers the whole log"
+    );
 }
 
 #[tokio::test]

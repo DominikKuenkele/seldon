@@ -187,6 +187,7 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
     let sync_router = Router::new()
         .route("/", post(api::command_sync::push))
         .route("/changes", post(api::command_sync::pull))
+        .route("/state", get(api::command_sync::state))
         .route_layer(middleware::from_fn_with_state(
             di_container.auth_handler.clone(),
             crate::api::middleware::auth::auth_middleware,

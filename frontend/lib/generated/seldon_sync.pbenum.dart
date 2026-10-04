@@ -36,6 +36,28 @@ class CommandStatus extends $pb.ProtobufEnum {
   const CommandStatus._(super.value, super.name);
 }
 
+class EntityType extends $pb.ProtobufEnum {
+  static const EntityType ENTITY_TYPE_UNSPECIFIED =
+      EntityType._(0, _omitEnumNames ? '' : 'ENTITY_TYPE_UNSPECIFIED');
+  static const EntityType ENTITY_TYPE_BASKET =
+      EntityType._(1, _omitEnumNames ? '' : 'ENTITY_TYPE_BASKET');
+  static const EntityType ENTITY_TYPE_SHOP =
+      EntityType._(2, _omitEnumNames ? '' : 'ENTITY_TYPE_SHOP');
+
+  static const $core.List<EntityType> values = <EntityType>[
+    ENTITY_TYPE_UNSPECIFIED,
+    ENTITY_TYPE_BASKET,
+    ENTITY_TYPE_SHOP,
+  ];
+
+  static final $core.List<EntityType?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static EntityType? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const EntityType._(super.value, super.name);
+}
+
 class ChangeOperation extends $pb.ProtobufEnum {
   static const ChangeOperation CHANGE_OPERATION_UNSPECIFIED = ChangeOperation._(
       0, _omitEnumNames ? '' : 'CHANGE_OPERATION_UNSPECIFIED');

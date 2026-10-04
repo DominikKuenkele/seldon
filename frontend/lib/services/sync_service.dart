@@ -310,27 +310,64 @@ class SyncService {
     return rows.isNotEmpty;
   }
 
+  /// Loads the server's tables rather than replaying its log, so a log that
+  /// contradicts them can't keep the replica wrong.
   Future<bool> _rebuildReplica(String sessionToken) async {
-    final changes = <ChangeEnvelope>[];
-    var cursor = 0;
-    while (true) {
-      final page = await _requestPage(sessionToken, cursor);
-      if (page == null) return false;
-      if (page.changes.isEmpty) break;
-      changes.addAll(page.changes);
-      cursor = page.nextCursor.toInt();
-      if (!page.hasMore) break;
-    }
+    final state = await _requestState(sessionToken);
+    if (state == null) return false;
     final db = await _database.database;
     await db.transaction((transaction) async {
       await transaction.delete('basket_items');
       await transaction.delete('baskets');
       await transaction.delete('shops');
-      await _applyChanges(transaction, changes, cursor);
+      for (final basket in state.baskets) {
+        await _upsertBasket(transaction, basket);
+      }
+      for (final shop in state.shops) {
+        await _upsertShop(transaction, shop);
+      }
+      await _saveServerCursor(transaction, state.cursor.toInt());
     });
     _dataRefreshController.add(null);
     return true;
   }
+
+  /// Only meaningful without unsent commands, whose optimistic changes the server
+  /// hasn't seen yet.
+  Future<bool> _replicaDrifted(
+    Database db,
+    LiveEntities server,
+  ) => db.transaction((transaction) async {
+    final unsent = await transaction.query(
+      'outbox_commands',
+      columns: ['sequence'],
+      where: "state IN ('pending', 'in_flight')",
+      limit: 1,
+    );
+    if (unsent.isNotEmpty) return false;
+    final local = <String>{};
+    for (final table in ['baskets', 'shops']) {
+      final rows = await transaction.query(
+        table,
+        columns: ['id', 'version', 'member_count'],
+        where: 'deleted_at IS NULL',
+      );
+      final type = table == 'baskets'
+          ? EntityType.ENTITY_TYPE_BASKET
+          : EntityType.ENTITY_TYPE_SHOP;
+      for (final row in rows) {
+        local.add(
+          '${type.value}:${row['id']}:${row['version']}:${row['member_count']}',
+        );
+      }
+    }
+    final expected = {
+      for (final entity in server.entities)
+        '${entity.entityType.value}:${entity.id}:${entity.version}:'
+            '${_memberCount(entity.memberCount)}',
+    };
+    return !setEquals(local, expected);
+  });
 
   Future<void> _pruneOutbox(Database db) => db.delete(
     'outbox_commands',
@@ -670,14 +707,22 @@ class SyncService {
     while (true) {
       final page = await _requestPage(sessionToken, await _serverCursor(db));
       if (page == null) return false;
-      if (page.changes.isEmpty) return true;
-
-      await db.transaction((transaction) async {
-        await _applyChanges(transaction, page.changes, page.nextCursor.toInt());
-      });
-
-      _dataRefreshController.add(null);
-      if (!page.hasMore) return true;
+      if (page.changes.isNotEmpty) {
+        await db.transaction((transaction) async {
+          await _applyChanges(
+            transaction,
+            page.changes,
+            page.nextCursor.toInt(),
+          );
+        });
+        _dataRefreshController.add(null);
+      }
+      if (page.hasMore) continue;
+      if (page.hasLiveEntities() &&
+          await _replicaDrifted(db, page.liveEntities)) {
+        return _rebuildReplica(sessionToken);
+      }
+      return true;
     }
   }
 
@@ -689,33 +734,54 @@ class SyncService {
       afterCursor: Int64(afterCursor),
       limit: _pullBatchSize,
     );
-    final http.Response response;
-    try {
-      response = await _client
-          .post(
-            Uri.parse('$baseUrl/sync/changes'),
-            headers: {
-              'Content-Type': 'application/x-protobuf',
-              'Authorization': 'Bearer $sessionToken',
-              ...languageHeader(),
-            },
-            body: request.writeToBuffer(),
-          )
-          .timeout(_requestTimeout);
-    } catch (_) {
-      return null;
-    }
-
-    if (response.statusCode != 200) {
-      if (response.statusCode == 401) await _handleUnauthorized();
-      return null;
-    }
-
+    final response = await _send(
+      _client.post(
+        Uri.parse('$baseUrl/sync/changes'),
+        headers: _headers(sessionToken),
+        body: request.writeToBuffer(),
+      ),
+    );
+    if (response == null) return null;
     try {
       return PullChangesResponse.fromBuffer(response.bodyBytes);
     } on Exception {
       return null;
     }
+  }
+
+  Future<SyncStateResponse?> _requestState(String sessionToken) async {
+    final response = await _send(
+      _client.get(
+        Uri.parse('$baseUrl/sync/state'),
+        headers: _headers(sessionToken),
+      ),
+    );
+    if (response == null) return null;
+    try {
+      return SyncStateResponse.fromBuffer(response.bodyBytes);
+    } on Exception {
+      return null;
+    }
+  }
+
+  Map<String, String> _headers(String sessionToken) => {
+    'Content-Type': 'application/x-protobuf',
+    'Authorization': 'Bearer $sessionToken',
+    ...languageHeader(),
+  };
+
+  Future<http.Response?> _send(Future<http.Response> request) async {
+    final http.Response response;
+    try {
+      response = await request.timeout(_requestTimeout);
+    } catch (_) {
+      return null;
+    }
+    if (response.statusCode != 200) {
+      if (response.statusCode == 401) await _handleUnauthorized();
+      return null;
+    }
+    return response;
   }
 
   Future<void> _applyChanges(
@@ -726,11 +792,14 @@ class SyncService {
     for (final change in changes) {
       await _applyChange(transaction, change);
     }
-    await transaction.insert('sync_state', {
-      'key': 'server_cursor',
-      'value': cursor,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await _saveServerCursor(transaction, cursor);
   }
+
+  Future<void> _saveServerCursor(Transaction transaction, int cursor) =>
+      transaction.insert('sync_state', {
+        'key': 'server_cursor',
+        'value': cursor,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
 
   Future<int> _serverCursor(Database db) async {
     final rows = await db.query('sync_state', where: "key = 'server_cursor'");
@@ -765,15 +834,20 @@ class SyncService {
       );
       return;
     }
+    await _upsertBasket(transaction, change.snapshot);
+  }
 
-    final snapshot = change.snapshot;
+  Future<void> _upsertBasket(
+    Transaction transaction,
+    BasketSnapshot snapshot,
+  ) async {
     await transaction.insert('baskets', {
       'id': snapshot.id,
       'name': snapshot.name,
       'version': snapshot.version.toInt(),
       'updated_at': DateTime.now().millisecondsSinceEpoch,
       'deleted_at': null,
-      'last_synced_cursor': change.version.toInt(),
+      'last_synced_cursor': snapshot.version.toInt(),
       'member_count': _memberCount(snapshot.memberCount),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
 
@@ -807,8 +881,13 @@ class SyncService {
       );
       return;
     }
+    await _upsertShop(transaction, change.snapshot);
+  }
 
-    final snapshot = change.snapshot;
+  Future<void> _upsertShop(
+    Transaction transaction,
+    ShopSnapshot snapshot,
+  ) async {
     await transaction.insert('shops', {
       'id': snapshot.id,
       'name': snapshot.name,
@@ -816,7 +895,7 @@ class SyncService {
       'updated_at': DateTime.now().millisecondsSinceEpoch,
       'deleted_at': null,
       'ordered_item_ids': jsonEncode(snapshot.orderedCanonicalItemIds),
-      'last_synced_cursor': change.version.toInt(),
+      'last_synced_cursor': snapshot.version.toInt(),
       'member_count': _memberCount(snapshot.memberCount),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }

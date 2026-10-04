@@ -1068,11 +1068,13 @@ class PullChangesResponse extends $pb.GeneratedMessage {
     $core.Iterable<ChangeEnvelope>? changes,
     $fixnum.Int64? nextCursor,
     $core.bool? hasMore,
+    LiveEntities? liveEntities,
   }) {
     final result = PullChangesResponse._();
     if (changes != null) result.changes.addAll(changes);
     if (nextCursor != null) result.nextCursor = nextCursor;
     if (hasMore != null) result.hasMore = hasMore;
+    if (liveEntities != null) result.liveEntities = liveEntities;
     return result;
   }
 
@@ -1093,6 +1095,8 @@ class PullChangesResponse extends $pb.GeneratedMessage {
         subBuilder: ChangeEnvelope.$_createMessage)
     ..aInt64(2, _omitFieldNames ? '' : 'nextCursor')
     ..aOB(3, _omitFieldNames ? '' : 'hasMore')
+    ..aOM<LiveEntities>(4, _omitFieldNames ? '' : 'liveEntities',
+        subBuilder: LiveEntities.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1138,6 +1142,237 @@ class PullChangesResponse extends $pb.GeneratedMessage {
   $core.bool hasHasMore() => $_has(2);
   @$pb.TagNumber(3)
   void clearHasMore() => $_clearField(3);
+
+  /// Only on the last page: the user's baskets and shops as the server's tables hold
+  /// them at next_cursor. A replica without pending commands that differs has drifted
+  /// and reloads from SyncStateResponse. Unset from servers that predate it.
+  @$pb.TagNumber(4)
+  LiveEntities get liveEntities => $_getN(3);
+  @$pb.TagNumber(4)
+  set liveEntities(LiveEntities value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasLiveEntities() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearLiveEntities() => $_clearField(4);
+  @$pb.TagNumber(4)
+  LiveEntities ensureLiveEntities() => $_ensure(3);
+}
+
+class LiveEntities extends $pb.GeneratedMessage {
+  factory LiveEntities({
+    $core.Iterable<LiveEntity>? entities,
+  }) {
+    final result = LiveEntities._();
+    if (entities != null) result.entities.addAll(entities);
+    return result;
+  }
+
+  LiveEntities._();
+
+  factory LiveEntities.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LiveEntities()..mergeFromBuffer(data, registry);
+  factory LiveEntities.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LiveEntities()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LiveEntities',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'seldon.sync.v1'),
+      createEmptyInstance: LiveEntities.$_createMessage)
+    ..pPM<LiveEntity>(1, _omitFieldNames ? '' : 'entities',
+        subBuilder: LiveEntity.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LiveEntities clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LiveEntities copyWith(void Function(LiveEntities) updates) =>
+      super.copyWith((message) => updates(message as LiveEntities))
+          as LiveEntities;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use LiveEntities() / LiveEntities.new instead')
+  static LiveEntities create() => LiveEntities._();
+  static $pb.GeneratedMessage $_createMessage() => LiveEntities._();
+  @$core.override
+  LiveEntities createEmptyInstance() => LiveEntities._();
+  @$core.pragma('dart2js:noInline')
+  static LiveEntities getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<LiveEntities>(
+          LiveEntities.$_createMessage);
+  static LiveEntities? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<LiveEntity> get entities => $_getList(0);
+}
+
+class LiveEntity extends $pb.GeneratedMessage {
+  factory LiveEntity({
+    EntityType? entityType,
+    $core.String? id,
+    $fixnum.Int64? version,
+    $core.int? memberCount,
+  }) {
+    final result = LiveEntity._();
+    if (entityType != null) result.entityType = entityType;
+    if (id != null) result.id = id;
+    if (version != null) result.version = version;
+    if (memberCount != null) result.memberCount = memberCount;
+    return result;
+  }
+
+  LiveEntity._();
+
+  factory LiveEntity.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LiveEntity()..mergeFromBuffer(data, registry);
+  factory LiveEntity.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LiveEntity()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LiveEntity',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'seldon.sync.v1'),
+      createEmptyInstance: LiveEntity.$_createMessage)
+    ..aE<EntityType>(1, _omitFieldNames ? '' : 'entityType',
+        enumValues: EntityType.values)
+    ..aOS(2, _omitFieldNames ? '' : 'id')
+    ..aInt64(3, _omitFieldNames ? '' : 'version')
+    ..aI(4, _omitFieldNames ? '' : 'memberCount')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LiveEntity clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LiveEntity copyWith(void Function(LiveEntity) updates) =>
+      super.copyWith((message) => updates(message as LiveEntity)) as LiveEntity;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use LiveEntity() / LiveEntity.new instead')
+  static LiveEntity create() => LiveEntity._();
+  static $pb.GeneratedMessage $_createMessage() => LiveEntity._();
+  @$core.override
+  LiveEntity createEmptyInstance() => LiveEntity._();
+  @$core.pragma('dart2js:noInline')
+  static LiveEntity getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<LiveEntity>(LiveEntity.$_createMessage);
+  static LiveEntity? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  EntityType get entityType => $_getN(0);
+  @$pb.TagNumber(1)
+  set entityType(EntityType value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEntityType() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEntityType() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get id => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set id($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get version => $_getI64(2);
+  @$pb.TagNumber(3)
+  set version($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasVersion() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearVersion() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get memberCount => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set memberCount($core.int value) => $_setSignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasMemberCount() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearMemberCount() => $_clearField(4);
+}
+
+/// GET /sync/state. Built from the server's tables, not the change log; cursor is
+/// where pulling resumes.
+class SyncStateResponse extends $pb.GeneratedMessage {
+  factory SyncStateResponse({
+    $core.Iterable<BasketSnapshot>? baskets,
+    $core.Iterable<ShopSnapshot>? shops,
+    $fixnum.Int64? cursor,
+  }) {
+    final result = SyncStateResponse._();
+    if (baskets != null) result.baskets.addAll(baskets);
+    if (shops != null) result.shops.addAll(shops);
+    if (cursor != null) result.cursor = cursor;
+    return result;
+  }
+
+  SyncStateResponse._();
+
+  factory SyncStateResponse.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SyncStateResponse()..mergeFromBuffer(data, registry);
+  factory SyncStateResponse.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SyncStateResponse()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SyncStateResponse',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'seldon.sync.v1'),
+      createEmptyInstance: SyncStateResponse.$_createMessage)
+    ..pPM<BasketSnapshot>(1, _omitFieldNames ? '' : 'baskets',
+        subBuilder: BasketSnapshot.$_createMessage)
+    ..pPM<ShopSnapshot>(2, _omitFieldNames ? '' : 'shops',
+        subBuilder: ShopSnapshot.$_createMessage)
+    ..aInt64(3, _omitFieldNames ? '' : 'cursor')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SyncStateResponse clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SyncStateResponse copyWith(void Function(SyncStateResponse) updates) =>
+      super.copyWith((message) => updates(message as SyncStateResponse))
+          as SyncStateResponse;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SyncStateResponse() / SyncStateResponse.new instead')
+  static SyncStateResponse create() => SyncStateResponse._();
+  static $pb.GeneratedMessage $_createMessage() => SyncStateResponse._();
+  @$core.override
+  SyncStateResponse createEmptyInstance() => SyncStateResponse._();
+  @$core.pragma('dart2js:noInline')
+  static SyncStateResponse getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SyncStateResponse>(
+          SyncStateResponse.$_createMessage);
+  static SyncStateResponse? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<BasketSnapshot> get baskets => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<ShopSnapshot> get shops => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get cursor => $_getI64(2);
+  @$pb.TagNumber(3)
+  set cursor($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasCursor() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearCursor() => $_clearField(3);
 }
 
 enum ChangeEnvelope_Change { basket, shop, notSet }

@@ -1,10 +1,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use sqlx::{PgPool, Postgres, Transaction, types::Json};
+use sqlx::{PgPool, Postgres, Transaction};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 use tracing::Instrument;
-use uuid::Uuid;
 
 use crate::{
     domain::telemetry::LOCK_WAIT,
@@ -16,11 +15,7 @@ use crate::{
         },
         error::StorageError,
     },
-    entities::sync::{Change, ChangedEntity},
-    infrastructure::postgres::enums::{ChangeOperation, EntityType},
 };
-
-use change_log::SnapshotJson;
 
 mod accounts;
 mod basket_items;
@@ -33,16 +28,6 @@ mod processed_commands;
 mod shops;
 
 const COMMAND_LOCK_KEY: i64 = 0x5348_4f50;
-
-type SyncChangeRow = (
-    i64,
-    Uuid,
-    EntityType,
-    Uuid,
-    ChangeOperation,
-    i64,
-    Option<Json<serde_json::Value>>,
-);
 
 pub struct PgCommandRepository {
     pool: PgPool,
@@ -85,60 +70,13 @@ impl CommandRepository for PgCommandRepository {
 
     async fn begin_read_only(&self) -> Result<Box<dyn CommandUnitOfWork>, StorageError> {
         let mut transaction = self.pool.begin().await?;
-        sqlx::query("SET TRANSACTION READ ONLY")
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             .execute(&mut *transaction)
             .await?;
         Ok(Box::new(PgCommandUnitOfWork {
             transaction,
             _queued: None,
         }))
-    }
-
-    #[tracing::instrument(skip_all, name = "db.commands.changes_after")]
-    async fn changes_after(
-        &self,
-        user_id: Uuid,
-        after_cursor: i64,
-        limit: i64,
-    ) -> Result<Vec<Change>, StorageError> {
-        let rows: Vec<SyncChangeRow> = sqlx::query_as(
-            "SELECT cursor, command_id, entity_type, entity_id, operation, version, snapshot \
-             FROM sync_changes WHERE user_id = $1 AND cursor > $2 \
-             ORDER BY cursor LIMIT $3",
-        )
-        .bind(user_id)
-        .bind(after_cursor)
-        .bind(limit)
-        .fetch_all(&self.pool)
-        .await?;
-
-        let mut changes = Vec::with_capacity(rows.len());
-        for (cursor, command_id, entity_type, entity_id, operation, version, snapshot) in rows {
-            let snapshot: Option<SnapshotJson> = match snapshot {
-                Some(Json(value)) if operation == ChangeOperation::Upsert => {
-                    Some(serde_json::from_value(value)?)
-                }
-                _ => None,
-            };
-            let entity = match entity_type {
-                EntityType::Basket => ChangedEntity::Basket {
-                    id: entity_id,
-                    version,
-                    snapshot: snapshot.map(|s| s.into_basket(entity_id)),
-                },
-                EntityType::Shop => ChangedEntity::Shop {
-                    id: entity_id,
-                    version,
-                    snapshot: snapshot.map(|s| s.into_shop(entity_id)),
-                },
-            };
-            changes.push(Change {
-                cursor,
-                command_id,
-                entity,
-            });
-        }
-        Ok(changes)
     }
 }
 

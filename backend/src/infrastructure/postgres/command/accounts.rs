@@ -23,16 +23,22 @@ impl AccountRepository for PgCommandUnitOfWork {
 
     #[tracing::instrument(skip_all, name = "db.accounts.memberships")]
     async fn memberships(&mut self, user_id: Uuid) -> Result<Vec<SharedEntity>, StorageError> {
-        let baskets: Vec<Uuid> =
-            sqlx::query_scalar("SELECT basket_id FROM basket_members WHERE user_id = $1")
-                .bind(user_id)
-                .fetch_all(&mut *self.transaction)
-                .await?;
-        let shops: Vec<Uuid> =
-            sqlx::query_scalar("SELECT shop_id FROM shop_members WHERE user_id = $1")
-                .bind(user_id)
-                .fetch_all(&mut *self.transaction)
-                .await?;
+        let baskets: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT m.basket_id FROM basket_members m \
+                 JOIN baskets b ON b.id = m.basket_id AND b.deleted_at IS NULL \
+                 WHERE m.user_id = $1",
+        )
+        .bind(user_id)
+        .fetch_all(&mut *self.transaction)
+        .await?;
+        let shops: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT m.shop_id FROM shop_members m \
+                 JOIN shops s ON s.id = m.shop_id AND s.deleted_at IS NULL \
+                 WHERE m.user_id = $1",
+        )
+        .bind(user_id)
+        .fetch_all(&mut *self.transaction)
+        .await?;
         Ok(baskets
             .into_iter()
             .map(SharedEntity::Basket)

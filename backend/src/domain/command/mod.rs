@@ -13,15 +13,16 @@ use crate::{
     entities::notification::UserEvent,
     entities::{
         command::{Command, CommandOutcome},
-        sync::ChangesPage,
+        membership::SharedEntity,
+        sync::{ChangedEntity, ChangesPage, SyncState},
     },
 };
 
 mod apply;
 mod repository;
 
+pub(crate) use apply::append_for_members;
 use apply::apply;
-pub(crate) use apply::{append_for_members, basket_upsert, shop_upsert};
 
 const MAX_PULL_LIMIT: u32 = 500;
 pub const MAX_NAME_LENGTH: usize = 200;
@@ -149,8 +150,9 @@ impl Handler {
         limit: u32,
     ) -> Result<ChangesPage, StorageError> {
         let limit = limit.clamp(1, MAX_PULL_LIMIT);
-        let mut changes = self
-            .repository
+        let mut unit = self.repository.begin_read_only().await?;
+        let mut changes = unit
+            .change_log()
             .changes_after(user_id, after_cursor, i64::from(limit) + 1)
             .await?;
         let limit = limit as usize;
@@ -158,10 +160,54 @@ impl Handler {
         let has_more = changes.len() > limit;
         changes.truncate(limit);
         let next_cursor = changes.last().map_or(after_cursor, |change| change.cursor);
+        let live_entities = if has_more {
+            None
+        } else {
+            Some(unit.members().live_entities(user_id).await?)
+        };
+        unit.commit().await?;
         Ok(ChangesPage {
             changes,
             next_cursor,
             has_more,
+            live_entities,
+        })
+    }
+
+    /// The tables' current state, for a client whose replica drifted from them.
+    #[tracing::instrument(skip_all, fields(%user_id))]
+    pub async fn sync_state(&self, user_id: Uuid) -> Result<SyncState, StorageError> {
+        let mut unit = self.repository.begin_read_only().await?;
+        let mut baskets = Vec::new();
+        let mut shops = Vec::new();
+        for live in unit.members().live_entities(user_id).await? {
+            match live.entity {
+                SharedEntity::Basket(id) => {
+                    if let ChangedEntity::Basket {
+                        snapshot: Some(snapshot),
+                        ..
+                    } = unit.baskets().current_state(id).await?
+                    {
+                        baskets.push(snapshot);
+                    }
+                }
+                SharedEntity::Shop(id) => {
+                    if let ChangedEntity::Shop {
+                        snapshot: Some(snapshot),
+                        ..
+                    } = unit.shops().current_state(id).await?
+                    {
+                        shops.push(snapshot);
+                    }
+                }
+            }
+        }
+        let cursor = unit.change_log().latest_cursor(user_id).await?;
+        unit.commit().await?;
+        Ok(SyncState {
+            baskets,
+            shops,
+            cursor,
         })
     }
 }

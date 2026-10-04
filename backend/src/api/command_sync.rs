@@ -20,17 +20,19 @@ use crate::{
         protocol::sync::{
             BasketChange, BasketItemSnapshot as WireBasketItemSnapshot,
             BasketSnapshot as WireBasketSnapshot, ChangeEnvelope, ChangeOperation, CommandEnvelope,
-            CommandResult, CommandStatus, PullChangesRequest, PullChangesResponse,
-            PushCommandsRequest, PushCommandsResponse, ShopChange,
-            ShopSnapshot as WireShopSnapshot, change_envelope, command_envelope,
+            CommandResult, CommandStatus, EntityType, LiveEntities, LiveEntity as WireLiveEntity,
+            PullChangesRequest, PullChangesResponse, PushCommandsRequest, PushCommandsResponse,
+            ShopChange, ShopSnapshot as WireShopSnapshot, SyncStateResponse, change_envelope,
+            command_envelope,
         },
     },
     domain::command::Handler,
     entities::{
         basket::BasketSnapshot,
         command::{Command, CommandOutcome, RejectionCode},
+        membership::SharedEntity,
         shop::ShopSnapshot,
-        sync::{Change, ChangedEntity, ChangesPage},
+        sync::{Change, ChangedEntity, ChangesPage, LiveEntity},
     },
 };
 
@@ -91,6 +93,18 @@ pub async fn pull(
     let response = to_wire_page(page);
     tracing::debug!(?response, "pull response");
     Ok(protobuf(&response))
+}
+
+pub async fn state(
+    State(handler): State<Arc<Handler>>,
+    Extension(auth): Extension<AuthState>,
+) -> ApiResult<impl IntoResponse> {
+    let state = handler.sync_state(auth.user_id).await?;
+    Ok(protobuf(&SyncStateResponse {
+        baskets: state.baskets.into_iter().map(to_wire_basket).collect(),
+        shops: state.shops.into_iter().map(to_wire_shop).collect(),
+        cursor: state.cursor,
+    }))
 }
 
 fn invalid_request() -> ApiError {
@@ -185,6 +199,22 @@ fn to_wire_page(page: ChangesPage) -> PullChangesResponse {
         changes: page.changes.into_iter().map(to_wire_change).collect(),
         next_cursor: page.next_cursor,
         has_more: page.has_more,
+        live_entities: page.live_entities.map(|entities| LiveEntities {
+            entities: entities.into_iter().map(to_wire_live_entity).collect(),
+        }),
+    }
+}
+
+fn to_wire_live_entity(live: LiveEntity) -> WireLiveEntity {
+    let (entity_type, id) = match live.entity {
+        SharedEntity::Basket(id) => (EntityType::Basket, id),
+        SharedEntity::Shop(id) => (EntityType::Shop, id),
+    };
+    WireLiveEntity {
+        entity_type: entity_type as i32,
+        id: id.to_string(),
+        version: live.version,
+        member_count: live.member_count,
     }
 }
 

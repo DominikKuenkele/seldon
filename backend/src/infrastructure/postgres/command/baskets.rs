@@ -4,7 +4,10 @@ use uuid::Uuid;
 use super::PgCommandUnitOfWork;
 use crate::{
     domain::{command::BasketRepository, error::StorageError},
-    entities::basket::{BasketItemSnapshot, BasketSnapshot},
+    entities::{
+        basket::{BasketItemSnapshot, BasketSnapshot},
+        sync::ChangedEntity,
+    },
 };
 
 #[async_trait]
@@ -75,16 +78,23 @@ impl BasketRepository for PgCommandUnitOfWork {
         .await?)
     }
 
-    #[tracing::instrument(skip_all, name = "db.baskets.snapshot")]
-    async fn snapshot(&mut self, basket_id: Uuid) -> Result<BasketSnapshot, StorageError> {
-        let (name, version, member_count): (String, i64, i32) = sqlx::query_as(
-            "SELECT name, version, \
+    #[tracing::instrument(skip_all, name = "db.baskets.current_state")]
+    async fn current_state(&mut self, basket_id: Uuid) -> Result<ChangedEntity, StorageError> {
+        let (name, version, deleted, member_count): (String, i64, bool, i32) = sqlx::query_as(
+            "SELECT name, version, deleted_at IS NOT NULL, \
              (SELECT COUNT(*)::INT FROM basket_members m WHERE m.basket_id = b.id) \
              FROM baskets b WHERE id = $1",
         )
         .bind(basket_id)
         .fetch_one(&mut *self.transaction)
         .await?;
+        if deleted {
+            return Ok(ChangedEntity::Basket {
+                id: basket_id,
+                version,
+                snapshot: None,
+            });
+        }
         let items: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
             "SELECT id, item_id, display_name FROM basket_items \
              WHERE basket_id = $1 AND removed_at IS NULL ORDER BY added_at, id",
@@ -92,19 +102,23 @@ impl BasketRepository for PgCommandUnitOfWork {
         .bind(basket_id)
         .fetch_all(&mut *self.transaction)
         .await?;
-        Ok(BasketSnapshot {
+        Ok(ChangedEntity::Basket {
             id: basket_id,
-            name,
             version,
-            items: items
-                .into_iter()
-                .map(|(id, canonical_item_id, name)| BasketItemSnapshot {
-                    id,
-                    canonical_item_id,
-                    name,
-                })
-                .collect(),
-            member_count,
+            snapshot: Some(BasketSnapshot {
+                id: basket_id,
+                name,
+                version,
+                items: items
+                    .into_iter()
+                    .map(|(id, canonical_item_id, name)| BasketItemSnapshot {
+                        id,
+                        canonical_item_id,
+                        name,
+                    })
+                    .collect(),
+                member_count,
+            }),
         })
     }
 }

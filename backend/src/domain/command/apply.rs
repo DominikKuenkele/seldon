@@ -390,8 +390,8 @@ async fn append_basket_upsert(
     recipients: &mut HashSet<Uuid>,
 ) -> Result<(), StorageError> {
     unit.baskets().increment_version(basket_id, user_id).await?;
-    let snapshot = unit.baskets().snapshot(basket_id).await?;
-    append_for_members(unit, command_id, &basket_upsert(snapshot), recipients).await
+    let current = unit.baskets().current_state(basket_id).await?;
+    append_for_members(unit, command_id, &current, recipients).await
 }
 
 pub(crate) async fn append_for_members(
@@ -440,7 +440,7 @@ fn consumed_at_or_now(consumed_at_ms: i64) -> i64 {
     }
 }
 
-pub(crate) fn basket_upsert(snapshot: BasketSnapshot) -> ChangedEntity {
+fn basket_upsert(snapshot: BasketSnapshot) -> ChangedEntity {
     ChangedEntity::Basket {
         id: snapshot.id,
         version: snapshot.version,
@@ -448,7 +448,7 @@ pub(crate) fn basket_upsert(snapshot: BasketSnapshot) -> ChangedEntity {
     }
 }
 
-pub(crate) fn shop_upsert(snapshot: ShopSnapshot) -> ChangedEntity {
+fn shop_upsert(snapshot: ShopSnapshot) -> ChangedEntity {
     ChangedEntity::Shop {
         id: snapshot.id,
         version: snapshot.version,

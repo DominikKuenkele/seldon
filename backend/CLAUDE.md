@@ -47,7 +47,14 @@ follows this split.
   upgrade path.
 - Every accepted mutation bumps the entity's version and appends a full snapshot to the
   log of each current member, with that member's own cursor (a sequence, not a time).
-  Clients always get full snapshots, never diffs.
+  Clients always get full snapshots, never diffs. A snapshot comes from
+  `current_state()`, which yields a delete for a deleted entity, so no path can log a
+  deleted entity back to life.
+- **The tables are the truth, the log only the way there.** A pull's last page lists
+  the user's live entities (id, version, member count), read from the tables in the
+  same `REPEATABLE READ` snapshot as the page. Clients compare their replica with it,
+  and on any difference reload it from `GET /sync/state`, built from the tables. So a
+  wrong log can't keep a client diverged.
 - Basket, shop and basket item ids are client-generated UUIDs, so they can be created
   offline. An id that exists anywhere is rejected as `id_conflict`, checked under the lock.
 - Limits keep anonymous guests from bloating the shared catalog: names 1–200 characters,
@@ -202,6 +209,6 @@ environment variables override it, so secrets can stay out of the file.
 
 - Basket and shop names aren't unique, e.g. after being added to someone else's.
 - Restoring an older database dump is unsafe: the change log cursors go back with it, so
-  clients that already saw higher cursors silently skip the new entries, and whatever was
-  created after the dump only survives on the devices. Fixing it needs a log epoch that
-  makes clients resync.
+  clients that already saw higher cursors would skip the new entries. The live entity
+  check makes them reload once their replica differs, but whatever they had synced after
+  the dump is gone. A log epoch would make the resync immediate.

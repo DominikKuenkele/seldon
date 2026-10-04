@@ -3,12 +3,22 @@ use sqlx::types::Json;
 use uuid::Uuid;
 
 use super::PgCommandUnitOfWork;
+
+type SyncChangeRow = (
+    i64,
+    Uuid,
+    EntityType,
+    Uuid,
+    ChangeOperation,
+    i64,
+    Option<Json<serde_json::Value>>,
+);
 use crate::{
     domain::{command::ChangeLog, error::StorageError},
     entities::{
         basket::{BasketItemSnapshot, BasketSnapshot},
         shop::ShopSnapshot,
-        sync::ChangedEntity,
+        sync::{Change, ChangedEntity},
     },
     infrastructure::postgres::enums::{ChangeOperation, EntityType},
 };
@@ -73,6 +83,62 @@ impl ChangeLog for PgCommandUnitOfWork {
         .execute(&mut *self.transaction)
         .await?;
         Ok(())
+    }
+    #[tracing::instrument(skip_all, name = "db.change_log.changes_after")]
+    async fn changes_after(
+        &mut self,
+        user_id: Uuid,
+        after_cursor: i64,
+        limit: i64,
+    ) -> Result<Vec<Change>, StorageError> {
+        let rows: Vec<SyncChangeRow> = sqlx::query_as(
+            "SELECT cursor, command_id, entity_type, entity_id, operation, version, snapshot \
+             FROM sync_changes WHERE user_id = $1 AND cursor > $2 \
+             ORDER BY cursor LIMIT $3",
+        )
+        .bind(user_id)
+        .bind(after_cursor)
+        .bind(limit)
+        .fetch_all(&mut *self.transaction)
+        .await?;
+
+        let mut changes = Vec::with_capacity(rows.len());
+        for (cursor, command_id, entity_type, entity_id, operation, version, snapshot) in rows {
+            let snapshot: Option<SnapshotJson> = match snapshot {
+                Some(Json(value)) if operation == ChangeOperation::Upsert => {
+                    Some(serde_json::from_value(value)?)
+                }
+                _ => None,
+            };
+            let entity = match entity_type {
+                EntityType::Basket => ChangedEntity::Basket {
+                    id: entity_id,
+                    version,
+                    snapshot: snapshot.map(|s| s.into_basket(entity_id)),
+                },
+                EntityType::Shop => ChangedEntity::Shop {
+                    id: entity_id,
+                    version,
+                    snapshot: snapshot.map(|s| s.into_shop(entity_id)),
+                },
+            };
+            changes.push(Change {
+                cursor,
+                command_id,
+                entity,
+            });
+        }
+        Ok(changes)
+    }
+
+    #[tracing::instrument(skip_all, name = "db.change_log.latest_cursor")]
+    async fn latest_cursor(&mut self, user_id: Uuid) -> Result<i64, StorageError> {
+        Ok(sqlx::query_scalar(
+            "SELECT COALESCE(MAX(cursor), 0) FROM sync_changes WHERE user_id = $1",
+        )
+        .bind(user_id)
+        .fetch_one(&mut *self.transaction)
+        .await?)
     }
 }
 

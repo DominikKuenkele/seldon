@@ -4,9 +4,7 @@ use uuid::Uuid;
 
 use crate::{
     domain::{
-        command::{
-            CommandRepository, CommandUnitOfWork, append_for_members, basket_upsert, shop_upsert,
-        },
+        command::{CommandRepository, CommandUnitOfWork, append_for_members},
         error::StorageError,
         notification::{ChangeNotifier, publish_to},
     },
@@ -166,8 +164,8 @@ pub(crate) async fn append_current_state(
     recipients: &mut HashSet<Uuid>,
 ) -> Result<(), StorageError> {
     let current = match entity {
-        SharedEntity::Basket(id) => basket_upsert(unit.baskets().snapshot(id).await?),
-        SharedEntity::Shop(id) => shop_upsert(unit.shops().snapshot(id).await?),
+        SharedEntity::Basket(id) => unit.baskets().current_state(id).await?,
+        SharedEntity::Shop(id) => unit.shops().current_state(id).await?,
     };
     append_for_members(unit, Uuid::new_v4(), &current, recipients).await
 }

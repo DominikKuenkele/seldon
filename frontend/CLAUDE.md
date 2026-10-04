@@ -54,9 +54,13 @@ which signs out, wipes local data and forgets the old operator's legal links.
   reconnect, when the app returns to the foreground, on a live-update poke, on pull-up
   past the list's end, and on a timer (30 s, 5 min while live updates are connected). A
   mutation during a running sync triggers one more pass right after.
-- **Any rejection** rebuilds the local replica from cursor 0: full snapshots make that the
-  simplest correct recovery from drift. The whole log is fetched before the replica is
-  replaced; if that fails, nothing changes and a later successful sync reconciles again.
+- **Any rejection** rebuilds the local replica from the server's tables
+  (`GET /sync/state`), which also resets the cursor. If that fails, nothing changes and
+  a later successful sync reconciles again.
+- **Drift is never tolerated:** after the last pull page, with no unsent commands, the
+  replica's live baskets and shops (id, version, member count) must equal the server's
+  list on that page, or the replica is rebuilt the same way. Unsent local changes get
+  lost that way, which beats a replica that disagrees with the server.
 - **A `version_conflict`** also fails every later queued command for the same entity,
   since each built on the previous one's assumed version. Those are rebuilt on the
   reconciled replica with a **new command id** (the old one would replay the stored

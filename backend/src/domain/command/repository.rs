@@ -6,12 +6,10 @@ use uuid::Uuid;
 use crate::{
     domain::error::StorageError,
     entities::{
-        basket::BasketSnapshot,
         command::CommandOutcome,
         membership::{Member, SharedEntity},
         ordering::ShopConsumption,
-        shop::ShopSnapshot,
-        sync::{Change, ChangedEntity},
+        sync::{Change, ChangedEntity, LiveEntity},
     },
 };
 
@@ -21,15 +19,8 @@ pub trait CommandRepository: Send + Sync {
     /// logs, which must commit in cursor order.
     async fn begin(&self) -> Result<Box<dyn CommandUnitOfWork>, StorageError>;
 
-    /// Without the lock; any write fails.
+    /// Without the lock; any write fails. Every read sees the same snapshot.
     async fn begin_read_only(&self) -> Result<Box<dyn CommandUnitOfWork>, StorageError>;
-
-    async fn changes_after(
-        &self,
-        user_id: Uuid,
-        after_cursor: i64,
-        limit: i64,
-    ) -> Result<Vec<Change>, StorageError>;
 }
 
 #[async_trait]
@@ -78,7 +69,8 @@ pub trait BasketRepository: Send {
         basket_id: Uuid,
         user_id: Uuid,
     ) -> Result<i64, StorageError>;
-    async fn snapshot(&mut self, basket_id: Uuid) -> Result<BasketSnapshot, StorageError>;
+    /// A delete once the basket is deleted, so callers can't log an upsert for it.
+    async fn current_state(&mut self, basket_id: Uuid) -> Result<ChangedEntity, StorageError>;
 }
 
 #[async_trait]
@@ -126,8 +118,9 @@ pub trait ShopRepository: Send {
         user_id: Uuid,
     ) -> Result<i64, StorageError>;
     async fn name(&mut self, shop_id: Uuid) -> Result<String, StorageError>;
-    /// The order comes from the shop's latest change-log snapshot; there's no order table.
-    async fn snapshot(&mut self, shop_id: Uuid) -> Result<ShopSnapshot, StorageError>;
+    /// A delete once the shop is deleted. The order comes from the shop's latest
+    /// change-log snapshot; there's no order table.
+    async fn current_state(&mut self, shop_id: Uuid) -> Result<ChangedEntity, StorageError>;
 }
 
 #[async_trait]
@@ -166,6 +159,13 @@ pub trait ChangeLog: Send {
         command_id: Uuid,
         entity: &ChangedEntity,
     ) -> Result<(), StorageError>;
+    async fn changes_after(
+        &mut self,
+        user_id: Uuid,
+        after_cursor: i64,
+        limit: i64,
+    ) -> Result<Vec<Change>, StorageError>;
+    async fn latest_cursor(&mut self, user_id: Uuid) -> Result<i64, StorageError>;
 }
 
 #[async_trait]
@@ -179,6 +179,7 @@ pub trait AccountRepository: Send {
 #[async_trait]
 pub trait MemberRepository: Send {
     async fn ids(&mut self, entity: SharedEntity) -> Result<Vec<Uuid>, StorageError>;
+    async fn live_entities(&mut self, user_id: Uuid) -> Result<Vec<LiveEntity>, StorageError>;
     async fn list(&mut self, entity: SharedEntity) -> Result<Vec<Member>, StorageError>;
     /// Everyone sharing any live basket or shop with `user_id` who can be shared with.
     async fn contacts(&mut self, user_id: Uuid) -> Result<Vec<Member>, StorageError>;
