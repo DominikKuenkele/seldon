@@ -53,6 +53,7 @@ class ReplicaRepository {
           (row) => BasketItem(
             itemId: row['id'] as String,
             name: row['name'] as String,
+            amount: row['amount'] as String? ?? '',
             canonicalItemId: row['canonical_item_id'] as String? ?? '',
           ),
         )

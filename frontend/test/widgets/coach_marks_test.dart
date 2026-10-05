@@ -80,6 +80,27 @@ void main() {
     expect(tour.done, 1);
   });
 
+  testWidgets('each step is announced once when it appears', (tester) async {
+    final tour = Tour();
+    final shown = <String>[];
+    CoachStep announced(GlobalKey target, String title) => CoachStep(
+      target,
+      title,
+      '$title text',
+      _color,
+      onShow: () => shown.add(title),
+    );
+    await tour.pump(tester, [
+      announced(tour.bottom, 'one'),
+      announced(tour.top, 'two'),
+    ]);
+    expect(shown, ['one']);
+
+    await tester.tapAt(const Offset(5, 300));
+    await tester.pumpAndSettle();
+    expect(shown, ['one', 'two']);
+  });
+
   testWidgets('skipping finishes once', (tester) async {
     final tour = Tour();
     await tour.pump(tester, [

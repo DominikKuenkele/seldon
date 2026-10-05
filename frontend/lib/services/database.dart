@@ -32,6 +32,7 @@ class DatabaseService {
         options: OpenDatabaseOptions(
           version: _schemaVersion,
           onCreate: _createSchema,
+          onUpgrade: _upgradeSchema,
           singleInstance: false,
         ),
       );
@@ -51,11 +52,24 @@ class DatabaseService {
       path,
       version: _schemaVersion,
       onCreate: _createSchema,
+      onUpgrade: _upgradeSchema,
       onDowngrade: onDatabaseDowngradeDelete,
     );
   }
 
-  static const _schemaVersion = 1;
+  static const _schemaVersion = 2;
+
+  static Future<void> _upgradeSchema(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      await db.execute(
+        "ALTER TABLE basket_items ADD COLUMN amount TEXT NOT NULL DEFAULT ''",
+      );
+    }
+  }
 
   static Future<void> _createSchema(Database db, int version) async {
     await db.execute('''
@@ -89,6 +103,7 @@ class DatabaseService {
         id TEXT PRIMARY KEY,
         canonical_item_id TEXT NOT NULL,
         name TEXT NOT NULL,
+        amount TEXT NOT NULL DEFAULT '',
         display_order INTEGER NOT NULL,
         FOREIGN KEY (basket_id) REFERENCES baskets(id) ON DELETE CASCADE
       )

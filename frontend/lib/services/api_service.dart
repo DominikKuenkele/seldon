@@ -220,11 +220,31 @@ class ApiService {
     unawaited(_syncService.sync());
   }
 
-  Future<void> addItemToBasket(String basketId, String itemName) async {
+  Future<void> addItemToBasket(
+    String basketId,
+    String itemName, {
+    String amount = '',
+  }) async {
     final deviceId = await _deviceId.getDeviceId();
     await _commands.addBasketItem(
       basketId: basketId,
       name: itemName,
+      amount: amount,
+      deviceId: deviceId,
+    );
+    unawaited(_syncService.sync());
+  }
+
+  Future<void> setItemAmount(
+    String basketId,
+    String itemId,
+    String amount,
+  ) async {
+    final deviceId = await _deviceId.getDeviceId();
+    await _commands.setBasketItemAmount(
+      basketId: basketId,
+      basketItemId: itemId,
+      amount: amount,
       deviceId: deviceId,
     );
     unawaited(_syncService.sync());

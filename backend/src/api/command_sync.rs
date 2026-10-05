@@ -160,6 +160,13 @@ pub fn to_domain(envelope: &CommandEnvelope) -> Result<(Uuid, Command), CommandO
             basket_id: parse_id(&command.basket_id)?,
             basket_item_id: parse_id(&command.basket_item_id)?,
             item_name: command.item_name.clone(),
+            amount: command.amount.clone(),
+            expected_basket_version: command.expected_basket_version,
+        },
+        command_envelope::Command::SetBasketItemAmount(command) => Command::SetBasketItemAmount {
+            basket_id: parse_id(&command.basket_id)?,
+            basket_item_id: parse_id(&command.basket_item_id)?,
+            amount: command.amount.clone(),
             expected_basket_version: command.expected_basket_version,
         },
         command_envelope::Command::RemoveBasketItem(command) => Command::RemoveBasketItem {
@@ -277,6 +284,7 @@ fn to_wire_basket(snapshot: BasketSnapshot) -> WireBasketSnapshot {
                 id: item.id.to_string(),
                 canonical_item_id: item.canonical_item_id.to_string(),
                 name: item.name,
+                amount: item.amount,
             })
             .collect(),
         member_count: snapshot.member_count,
@@ -344,6 +352,7 @@ mod tests {
             basket_id: Uuid::new_v4().to_string(),
             basket_item_id: "nope".to_string(),
             item_name: "Milk".to_string(),
+            amount: String::new(),
             expected_basket_version: 1,
         });
         assert_eq!(

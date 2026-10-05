@@ -11,6 +11,7 @@ class FakeApi implements ApiService {
   final Map<String, String> baskets = {};
   final Map<String, String> shops = {};
   final Map<String, List<String>> items = {};
+  final Map<String, String> amounts = {};
   final List<String?> contentsReadForShops = [];
   bool failContents = false;
   bool holdReads = false;
@@ -52,7 +53,12 @@ class FakeApi implements ApiService {
             name: name,
             items: [
               for (final item in items[id] ?? <String>[])
-                BasketItem(itemId: item, name: item, canonicalItemId: item),
+                BasketItem(
+                  itemId: item,
+                  name: item,
+                  amount: amounts[item] ?? '',
+                  canonicalItemId: item,
+                ),
             ],
           );
     await _read();
@@ -83,8 +89,21 @@ class FakeApi implements ApiService {
   Future<void> deleteShop(String shopId) async => shops.remove(shopId);
 
   @override
-  Future<void> addItemToBasket(String basketId, String itemName) async =>
-      (items[basketId] ??= []).add(itemName);
+  Future<void> addItemToBasket(
+    String basketId,
+    String itemName, {
+    String amount = '',
+  }) async {
+    (items[basketId] ??= []).add(itemName);
+    amounts[itemName] = amount;
+  }
+
+  @override
+  Future<void> setItemAmount(
+    String basketId,
+    String itemId,
+    String amount,
+  ) async => amounts[itemId] = amount;
 
   @override
   Future<void> removeItemFromBasket(String basketId, String itemId) async =>
@@ -278,4 +297,23 @@ void main() {
 
     lists = ShoppingLists(api: api);
   });
+
+  test(
+    'an amount for an item already in the basket replaces its amount',
+    () async {
+      await lists.reload();
+
+      final replaced = await lists.addItem(' MILK ', amount: '2');
+      final added = await lists.addItem('Eggs', amount: '6');
+
+      expect(replaced?.name, 'Milk');
+      expect(replaced?.amount, '');
+      expect(added, isNull);
+      expect(lists.contents!.items.map((item) => (item.name, item.amount)), [
+        ('Milk', '2'),
+        ('Bread', ''),
+        ('Eggs', '6'),
+      ]);
+    },
+  );
 }

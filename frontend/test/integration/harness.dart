@@ -232,8 +232,32 @@ class Device {
   Future<String> createShop(String name) =>
       commands.createShop(name, deviceId: deviceId);
 
-  Future<String> addItem(String basketId, String name) => commands
-      .addBasketItem(basketId: basketId, name: name, deviceId: deviceId);
+  Future<String> addItem(String basketId, String name, {String amount = ''}) =>
+      commands.addBasketItem(
+        basketId: basketId,
+        name: name,
+        amount: amount,
+        deviceId: deviceId,
+      );
+
+  Future<void> setAmount(
+    String basketId,
+    String itemName,
+    String amount,
+  ) async {
+    await commands.setBasketItemAmount(
+      basketId: basketId,
+      basketItemId: await _itemId(basketId, itemName),
+      amount: amount,
+      deviceId: deviceId,
+    );
+  }
+
+  Future<void> renameBasket(String basketId, String name) =>
+      commands.renameBasket(basketId: basketId, name: name, deviceId: deviceId);
+
+  Future<void> renameShop(String shopId, String name) =>
+      commands.renameShop(shopId: shopId, name: name, deviceId: deviceId);
 
   Future<void> removeItem(String basketId, String itemName) async {
     await commands.removeBasketItem(
@@ -268,6 +292,22 @@ class Device {
     final basket = await replica.getBasket(basketId);
     return basket!.items.map((item) => item.name).toList();
   }
+
+  Future<Map<String, String>> amountsOf(String basketId) async {
+    final basket = await replica.getBasket(basketId);
+    return {for (final item in basket!.items) item.name: item.amount};
+  }
+
+  Future<String?> basketName(String basketId) async =>
+      (await replica.listBaskets())
+          .where((basket) => basket.id == basketId)
+          .firstOrNull
+          ?.name;
+
+  Future<String?> shopName(String shopId) async => (await replica.listShops())
+      .where((shop) => shop.id == shopId)
+      .firstOrNull
+      ?.name;
 
   Future<int?> memberCountOf(String basketId) async {
     final visible = await replica.listBaskets();

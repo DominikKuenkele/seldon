@@ -424,6 +424,7 @@ pub async fn add_item(
             basket_id,
             basket_item_id,
             item_name: name.to_string(),
+            amount: String::new(),
             expected_basket_version,
         },
     )

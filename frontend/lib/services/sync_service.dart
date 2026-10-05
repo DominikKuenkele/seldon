@@ -445,6 +445,8 @@ class SyncService {
         return _rebuildAddBasketItem(transaction, original);
       case CommandEnvelope_Command.removeBasketItem:
         return _rebuildRemoveBasketItem(transaction, original);
+      case CommandEnvelope_Command.setBasketItemAmount:
+        return _rebuildSetBasketItemAmount(transaction, original);
       case CommandEnvelope_Command.consumeBasketItem:
         return _rebuildConsumeBasketItem(transaction, original);
       case CommandEnvelope_Command.deleteBasket:
@@ -495,6 +497,7 @@ class SyncService {
         'basket_id': add.basketId,
         'canonical_item_id': '',
         'name': add.itemName,
+        'amount': add.amount,
         'display_order': nextOrder,
       });
     }
@@ -517,6 +520,7 @@ class SyncService {
           basketId: add.basketId,
           basketItemId: add.basketItemId,
           itemName: add.itemName,
+          amount: add.amount,
           expectedBasketVersion: Int64(expectedVersion),
         ),
       ),
@@ -566,6 +570,57 @@ class SyncService {
         removeBasketItem: RemoveBasketItem(
           basketId: remove.basketId,
           basketItemId: remove.basketItemId,
+          expectedBasketVersion: Int64(expectedVersion),
+        ),
+      ),
+    );
+  }
+
+  Future<_RetryOutcome> _rebuildSetBasketItemAmount(
+    Transaction transaction,
+    CommandEnvelope original,
+  ) async {
+    final set = original.setBasketItemAmount;
+    final basketRows = await transaction.query(
+      'baskets',
+      columns: ['version'],
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [set.basketId],
+    );
+    if (basketRows.isEmpty) return const _RetryOutcome.abandoned();
+
+    final itemRows = await transaction.query(
+      'basket_items',
+      where: 'id = ? AND basket_id = ?',
+      whereArgs: [set.basketItemId, set.basketId],
+    );
+    if (itemRows.isEmpty) return const _RetryOutcome.abandoned();
+
+    await transaction.update(
+      'basket_items',
+      {'amount': set.amount},
+      where: 'id = ?',
+      whereArgs: [set.basketItemId],
+    );
+    final expectedVersion = basketRows.first['version'] as int;
+    await transaction.update(
+      'baskets',
+      {
+        'version': expectedVersion + 1,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: [set.basketId],
+    );
+    return _RetryOutcome.rebuilt(
+      CommandEnvelope(
+        commandId: _uuid.v4(),
+        deviceId: original.deviceId,
+        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+        setBasketItemAmount: SetBasketItemAmount(
+          basketId: set.basketId,
+          basketItemId: set.basketItemId,
+          amount: set.amount,
           expectedBasketVersion: Int64(expectedVersion),
         ),
       ),
@@ -943,6 +998,7 @@ class SyncService {
         'basket_id': snapshot.id,
         'canonical_item_id': item.canonicalItemId,
         'name': item.name,
+        'amount': item.amount,
         'display_order': index,
       });
     }

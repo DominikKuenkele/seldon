@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/basket.dart';
 import '../constants/app_styles.dart';
+import 'amount_pill.dart';
 
 class ShoppingItemCard extends StatelessWidget {
   final BasketItem item;
@@ -83,15 +84,25 @@ class ShoppingItemCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          item.name,
-                          style: TextStyle(
-                            fontSize: 18,
-                            color: Colors.black,
-                            decoration: isConsumed
-                                ? TextDecoration.lineThrough
-                                : null,
-                          ),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                item.name,
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  color: Colors.black,
+                                  decoration: isConsumed
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                ),
+                              ),
+                            ),
+                            if (item.amount.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              AmountPill(item.amount),
+                            ],
+                          ],
                         ),
                         if (debugCaption != null)
                           Text(

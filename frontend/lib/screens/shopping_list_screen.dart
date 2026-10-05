@@ -8,6 +8,7 @@ import '../l10n/l10n.dart';
 import '../models/basket.dart';
 import '../models/basket_metadata.dart';
 import '../models/item.dart';
+import '../models/item_entry.dart';
 import '../models/profile.dart';
 import '../models/shop_metadata.dart';
 import '../services/api_service.dart';
@@ -18,6 +19,7 @@ import '../services/locale_service.dart';
 import '../services/profile_service.dart';
 import '../services/shopping_lists.dart';
 import '../services/sync_service.dart';
+import '../widgets/amount_pill.dart';
 import '../widgets/app_sheet.dart';
 import 'account_screen.dart';
 import '../widgets/bottom_action_bar.dart';
@@ -50,7 +52,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   final SyncService _syncService = SyncService();
   final DebugService _debugService = DebugService();
   late final AppLifecycleListener _lifecycleListener;
-  final TextEditingController _textController = TextEditingController();
+  final _textController = AmountHighlightingController();
   final FocusNode _focusNode = FocusNode();
   StreamSubscription<void>? _dataRefreshSubscription;
   StreamSubscription<SyncRejection>? _rejectionSubscription;
@@ -61,6 +63,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     language: () => Localizations.localeOf(context).languageCode,
   );
   bool isFabExpanded = false;
+  bool _showingAmountExample = false;
   List<Item> suggestions = [];
   String _lastSearchQuery = '';
   final Set<String> consumedItems = {};
@@ -76,6 +79,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     super.initState();
     _initialLoad();
     _textController.addListener(_onSearchChanged);
+    _onboarding.addListener(_onOnboardingChanged);
     _focusNode.addListener(_onFocusChanged);
     _initializeAnimation();
     _setupSyncListener();
@@ -139,6 +143,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _debugService.removeListener(_onDebugChanged);
     _lifecycleListener.dispose();
     _textController.removeListener(_onSearchChanged);
+    _onboarding.removeListener(_onOnboardingChanged);
     _focusNode.removeListener(_onFocusChanged);
     _textController.dispose();
     _focusNode.dispose();
@@ -146,7 +151,21 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     super.dispose();
   }
 
-  void _onSearchChanged() => _searchItems(_textController.text);
+  void _onSearchChanged() {
+    if (_onboarding.showingAmountExample) return;
+    _searchItems(ItemEntry.parse(_textController.text).name);
+  }
+
+  // Opened without focus, so no keyboard; the overlay keeps it from being used.
+  void _onOnboardingChanged() {
+    final show = _onboarding.showingAmountExample;
+    if (show == _showingAmountExample) return;
+    _showingAmountExample = show;
+    if (!show) return _collapseFab();
+    _textController.text = context.l10n.tutorialAmountExample;
+    setState(() => isFabExpanded = true);
+    _fabAnimationController.forward();
+  }
 
   void _onFocusChanged() {
     if (!_focusNode.hasFocus && isFabExpanded) {
@@ -213,13 +232,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       _focusNode.requestFocus();
     }
 
+    final amount = ItemEntry.parse(_textController.text).amount;
     _textController.clear();
 
     setState(() {
       suggestions = [];
     });
 
-    await _addItemToBasket(itemName);
+    await _addItemToBasket(itemName, amount);
   }
 
   Future<void> _toggleItemConsumption(String itemId) async {
@@ -291,14 +311,26 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     }
   }
 
-  Future<void> _addItemToBasket(String itemName) async {
+  Future<void> _addItemToBasket(String itemName, String amount) async {
     if (_lists.currentBasket == null) {
       showToast(context, context.l10n.selectBasketBeforeAdding);
       return;
     }
 
     try {
-      await _lists.addItem(itemName);
+      final replaced = await _lists.addItem(itemName, amount: amount);
+      if (replaced != null && replaced.amount != amount && mounted) {
+        showToast(
+          context,
+          replaced.amount.isEmpty
+              ? context.l10n.amountSet(replaced.name, amount)
+              : context.l10n.amountReplaced(
+                  replaced.name,
+                  replaced.amount,
+                  amount,
+                ),
+        );
+      }
     } catch (_) {
       if (mounted) showToast(context, context.l10n.errorGeneric);
     }
@@ -325,7 +357,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   void _submitItem() {
-    final itemName = _textController.text.trim();
+    final itemName = ItemEntry.parse(_textController.text).name;
     if (itemName.isNotEmpty) {
       // Keeps the keyboard open.
       _focusNode.requestFocus();

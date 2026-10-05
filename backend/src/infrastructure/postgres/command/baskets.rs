@@ -115,8 +115,8 @@ impl BasketRepository for PgCommandUnitOfWork {
                 snapshot: None,
             });
         }
-        let items: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
-            "SELECT id, item_id, display_name FROM basket_items \
+        let items: Vec<(Uuid, Uuid, String, String)> = sqlx::query_as(
+            "SELECT id, item_id, display_name, amount FROM basket_items \
              WHERE basket_id = $1 AND removed_at IS NULL ORDER BY added_at, id",
         )
         .bind(basket_id)
@@ -131,10 +131,11 @@ impl BasketRepository for PgCommandUnitOfWork {
                 version,
                 items: items
                     .into_iter()
-                    .map(|(id, canonical_item_id, name)| BasketItemSnapshot {
+                    .map(|(id, canonical_item_id, name, amount)| BasketItemSnapshot {
                         id,
                         canonical_item_id,
                         name,
+                        amount,
                     })
                     .collect(),
                 member_count,

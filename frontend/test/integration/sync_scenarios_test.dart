@@ -103,6 +103,50 @@ void main() {
       expect(await tablet.pendingCommands(), 0);
     });
 
+    test('amounts set offline reach the other device', () async {
+      final (user, phone) = await registered('amounts');
+      final tablet = await secondDevice(user);
+      final basket = await phone.createBasket('Weekly');
+      await phone.addItem(basket, 'Milk');
+      await settleAll([phone, tablet]);
+
+      phone.goOffline();
+      await phone.addItem(basket, 'Flour', amount: '500g');
+      await phone.setAmount(basket, 'Milk', '2');
+      phone.goOnline();
+      await settleAll([phone, tablet]);
+
+      for (final device in [phone, tablet]) {
+        expect(await device.amountsOf(basket), {'Milk': '2', 'Flour': '500g'});
+        expect(await device.pendingCommands(), 0);
+      }
+    });
+
+    test(
+      'amounts changed offline on two devices end up as the last one pushed',
+      () async {
+        final (user, phone) = await registered('amount-conflict');
+        final tablet = await secondDevice(user);
+        final basket = await phone.createBasket('Weekly');
+        await phone.addItem(basket, 'Milk', amount: '1');
+        await settleAll([phone, tablet]);
+
+        phone.goOffline();
+        tablet.goOffline();
+        await phone.setAmount(basket, 'Milk', '2');
+        await tablet.setAmount(basket, 'Milk', '3');
+        phone.goOnline();
+        await phone.settle();
+        tablet.goOnline();
+        await settleAll([tablet, phone]);
+
+        for (final device in [phone, tablet]) {
+          expect(await device.amountsOf(basket), {'Milk': '3'});
+          expect(await device.pendingCommands(), 0);
+        }
+      },
+    );
+
     test(
       'consuming offline an item that another device removed keeps it gone',
       () async {
@@ -222,6 +266,36 @@ void main() {
           await device.itemsOf(basket),
           unorderedEquals(['Bread', 'Coffee']),
         );
+      }
+    });
+
+    test('renames reach every member, and offline renames end up as the last one pushed', () async {
+      final (alice, alicePhone) = await registered('alice');
+      final aliceTablet = await secondDevice(alice);
+      final (bob, bobPhone) = await registered('bob');
+      final basket = await alicePhone.createBasket('Family');
+      final shop = await alicePhone.createShop('Corner');
+      await alicePhone.addItem(basket, 'Milk');
+      await alicePhone.settle();
+      await alicePhone.share('baskets', basket, bob);
+      await alicePhone.share('shops', shop, bob);
+      await settleAll([alicePhone, aliceTablet, bobPhone]);
+
+      await bobPhone.renameShop(shop, 'Market');
+      alicePhone.goOffline();
+      bobPhone.goOffline();
+      await alicePhone.renameBasket(basket, 'Weekly');
+      await bobPhone.renameBasket(basket, 'Groceries');
+      alicePhone.goOnline();
+      await alicePhone.settle();
+      bobPhone.goOnline();
+      await settleAll([bobPhone, alicePhone, aliceTablet]);
+
+      for (final device in [alicePhone, aliceTablet, bobPhone]) {
+        expect(await device.basketName(basket), 'Groceries');
+        expect(await device.shopName(shop), 'Market');
+        expect(await device.itemsOf(basket), ['Milk']);
+        expect(await device.pendingCommands(), 0);
       }
     });
 

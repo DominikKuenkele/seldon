@@ -53,6 +53,7 @@ extension LocalizedErrors on AppLocalizations {
     'shop_not_found' => rejectionShopNotFound,
     'basket_item_not_found' => rejectionItemNotFound,
     'item_already_in_basket' => rejectionItemAlreadyInBasket,
+    'invalid_amount' => rejectionInvalidAmount,
     'invalid_item_name' => rejectionInvalidItemName,
     'invalid_name' => rejectionInvalidName,
     'id_conflict' => rejectionIdConflict,

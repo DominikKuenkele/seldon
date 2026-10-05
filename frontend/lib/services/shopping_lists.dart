@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/basket.dart';
 import '../models/basket_metadata.dart';
+import '../models/item_entry.dart';
 import '../models/shop_metadata.dart';
 import 'api_service.dart';
 
@@ -93,9 +94,24 @@ class ShoppingLists extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> addItem(String name) async {
-    await _api.addItemToBasket(currentBasket!.id, name);
+  /// Returns the item already in the basket whose amount was replaced instead.
+  Future<BasketItem?> addItem(String name, {String amount = ''}) async {
+    final existing = amount.isEmpty ? null : _itemNamed(name);
+    if (existing == null) {
+      await _api.addItemToBasket(currentBasket!.id, name, amount: amount);
+    } else if (existing.amount != amount) {
+      await _api.setItemAmount(currentBasket!.id, existing.itemId, amount);
+    }
     await _loadContents();
+    return existing;
+  }
+
+  BasketItem? _itemNamed(String name) {
+    final canonical = ItemEntry.canonical(name);
+    for (final item in contents?.items ?? const <BasketItem>[]) {
+      if (ItemEntry.canonical(item.name) == canonical) return item;
+    }
+    return null;
   }
 
   Future<void> consumeItem(

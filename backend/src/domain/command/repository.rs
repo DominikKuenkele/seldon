@@ -89,6 +89,7 @@ pub trait BasketItemRepository: Send {
         basket_item_id: Uuid,
         item_id: Uuid,
         display_name: &str,
+        amount: &str,
     ) -> Result<bool, StorageError>;
     async fn insert(
         &mut self,
@@ -97,6 +98,14 @@ pub trait BasketItemRepository: Send {
         basket_item_id: Uuid,
         item_id: Uuid,
         display_name: &str,
+        amount: &str,
+    ) -> Result<bool, StorageError>;
+    async fn set_amount(
+        &mut self,
+        user_id: Uuid,
+        basket_id: Uuid,
+        basket_item_id: Uuid,
+        amount: &str,
     ) -> Result<bool, StorageError>;
     async fn remove(
         &mut self,

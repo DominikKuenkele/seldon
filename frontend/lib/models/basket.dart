@@ -1,11 +1,13 @@
 class BasketItem {
   final String itemId;
   final String name;
+  final String amount;
   final String canonicalItemId;
 
   BasketItem({
     required this.itemId,
     required this.name,
+    this.amount = '',
     required this.canonicalItemId,
   });
 
@@ -13,6 +15,7 @@ class BasketItem {
     return BasketItem(
       itemId: json['item_id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
+      amount: json['amount']?.toString() ?? '',
       canonicalItemId: json['canonical_item_id']?.toString() ?? '',
     );
   }

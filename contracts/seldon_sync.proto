@@ -17,6 +17,7 @@ message CommandEnvelope {
     ConsumeBasketItem consume_basket_item = 16;
     RenameBasket rename_basket = 17;
     RenameShop rename_shop = 18;
+    SetBasketItemAmount set_basket_item_amount = 19;
   }
 }
 
@@ -56,6 +57,14 @@ message AddBasketItem {
   string basket_id = 1;
   string basket_item_id = 2;
   string item_name = 3;
+  int64 expected_basket_version = 4;
+  string amount = 5;
+}
+
+message SetBasketItemAmount {
+  string basket_id = 1;
+  string basket_item_id = 2;
+  string amount = 3;
   int64 expected_basket_version = 4;
 }
 
@@ -170,6 +179,7 @@ message BasketItemSnapshot {
   string id = 1;
   string canonical_item_id = 2;
   string name = 3;
+  string amount = 4;
 }
 
 message ShopSnapshot {

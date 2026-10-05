@@ -14,6 +14,7 @@ class CoachStep {
   final Color color;
   final bool circle;
   final GlobalKey? avoid;
+  final VoidCallback? onShow;
 
   const CoachStep(
     this.target,
@@ -22,6 +23,7 @@ class CoachStep {
     this.color, {
     this.circle = false,
     this.avoid,
+    this.onShow,
   });
 }
 
@@ -46,6 +48,7 @@ class _CoachMarksState extends State<CoachMarks>
     duration: const Duration(milliseconds: 650),
   );
   int _index = 0;
+  int _shownIndex = -1;
   Rect? _target;
   bool _done = false;
 
@@ -107,6 +110,10 @@ class _CoachMarksState extends State<CoachMarks>
 
   void _measure() {
     if (!mounted || _done) return;
+    if (_shownIndex != _index) {
+      _shownIndex = _index;
+      widget.steps[_index].onShow?.call();
+    }
     var index = _index;
     Rect? target;
     while (index < widget.steps.length) {

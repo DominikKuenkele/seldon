@@ -2,7 +2,7 @@ use std::{collections::HashSet, time::Instant};
 
 use uuid::Uuid;
 
-use super::{CommandUnitOfWork, MAX_NAME_LENGTH};
+use super::{CommandUnitOfWork, MAX_AMOUNT_LENGTH, MAX_NAME_LENGTH};
 use crate::{
     domain::{
         error::StorageError,
@@ -67,6 +67,7 @@ pub(super) async fn apply(
             basket_id,
             basket_item_id,
             item_name,
+            amount,
             expected_basket_version,
         } => {
             applying
@@ -74,6 +75,22 @@ pub(super) async fn apply(
                     *basket_id,
                     *basket_item_id,
                     item_name,
+                    amount,
+                    *expected_basket_version,
+                )
+                .await
+        }
+        Command::SetBasketItemAmount {
+            basket_id,
+            basket_item_id,
+            amount,
+            expected_basket_version,
+        } => {
+            applying
+                .set_basket_item_amount(
+                    *basket_id,
+                    *basket_item_id,
+                    amount,
                     *expected_basket_version,
                 )
                 .await
@@ -233,6 +250,7 @@ impl Applying<'_> {
         basket_id: Uuid,
         basket_item_id: Uuid,
         item_name: &str,
+        amount: &str,
         expected_basket_version: i64,
     ) -> Applied {
         let Some(display_name) = valid_name(item_name) else {
@@ -240,6 +258,9 @@ impl Applying<'_> {
                 RejectionCode::InvalidItemName,
                 format!("Item name must have 1 to {MAX_NAME_LENGTH} characters"),
             ));
+        };
+        let Some(amount) = valid_amount(amount) else {
+            return Ok(invalid_amount());
         };
         if let Some(rejection) = self
             .check_basket(basket_id, expected_basket_version)
@@ -266,6 +287,7 @@ impl Applying<'_> {
                 basket_item_id,
                 item_id,
                 display_name,
+                amount,
             )
             .await?
             || items
@@ -275,6 +297,7 @@ impl Applying<'_> {
                     basket_item_id,
                     item_id,
                     display_name,
+                    amount,
                 )
                 .await?;
         if !applied {
@@ -282,6 +305,33 @@ impl Applying<'_> {
                 RejectionCode::ItemAlreadyInBasket,
                 "This item is already in the basket",
             ));
+        }
+        self.append_basket_upsert(basket_id).await
+    }
+
+    async fn set_basket_item_amount(
+        &mut self,
+        basket_id: Uuid,
+        basket_item_id: Uuid,
+        amount: &str,
+        expected_basket_version: i64,
+    ) -> Applied {
+        let Some(amount) = valid_amount(amount) else {
+            return Ok(invalid_amount());
+        };
+        if let Some(rejection) = self
+            .check_basket(basket_id, expected_basket_version)
+            .await?
+        {
+            return Ok(rejection);
+        }
+        if !self
+            .unit
+            .basket_items()
+            .set_amount(self.user_id, basket_id, basket_item_id, amount)
+            .await?
+        {
+            return Ok(basket_item_not_found());
         }
         self.append_basket_upsert(basket_id).await
     }
@@ -475,6 +525,18 @@ fn invalid_name() -> CommandOutcome {
     CommandOutcome::rejected(
         RejectionCode::InvalidName,
         format!("Name must have 1 to {MAX_NAME_LENGTH} characters"),
+    )
+}
+
+fn valid_amount(amount: &str) -> Option<&str> {
+    let amount = amount.trim();
+    (amount.chars().count() <= MAX_AMOUNT_LENGTH).then_some(amount)
+}
+
+fn invalid_amount() -> CommandOutcome {
+    CommandOutcome::rejected(
+        RejectionCode::InvalidAmount,
+        format!("Amount must have at most {MAX_AMOUNT_LENGTH} characters"),
     )
 }
 

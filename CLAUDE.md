@@ -48,6 +48,10 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
   mutations go through a local outbox and sync in the background.
 - **Items** ("Milk") are one global catalog shared by all users, deduplicated by
   normalized name on the server; nothing about that sharing may be visible to a user.
+- **Amounts** ("500g") belong to the basket item, never to the item, so they can't split
+  the catalog or the learned order. The user marks them explicitly (`flour #500g`: the
+  first `#` up to the next space) instead of us guessing; plurals are left to the
+  autocompleter rather than matched.
 - **The learned order is computed on the server** and reaches clients as part of the shop
   snapshot.
 

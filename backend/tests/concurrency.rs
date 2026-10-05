@@ -42,6 +42,7 @@ async fn members_racing_with_the_same_version_get_exactly_one_change_in() {
                         basket_id: basket,
                         basket_item_id: Uuid::new_v4(),
                         item_name: format!("item {attempt}"),
+                        amount: String::new(),
                         expected_basket_version: 1,
                     },
                 )
@@ -88,6 +89,7 @@ async fn add_until_accepted(
                     basket_id: basket,
                     basket_item_id: Uuid::new_v4(),
                     item_name: name.clone(),
+                    amount: String::new(),
                     expected_basket_version: basket_version(pool, basket).await,
                 },
             )

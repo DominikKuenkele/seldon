@@ -41,6 +41,7 @@ class LocalCommandRepository {
   Future<String> addBasketItem({
     required String basketId,
     required String name,
+    String amount = '',
     required String deviceId,
   }) async {
     final basketItemId = _uuid.v4();
@@ -55,6 +56,7 @@ class LocalCommandRepository {
           basketId: basketId,
           basketItemId: basketItemId,
           itemName: name.trim(),
+          amount: amount.trim(),
           expectedBasketVersion: Int64(expectedVersion),
         ),
       );
@@ -71,11 +73,42 @@ class LocalCommandRepository {
         'basket_id': basketId,
         'canonical_item_id': '',
         'name': name.trim(),
+        'amount': amount.trim(),
         'display_order': nextOrder,
       });
       await _enqueue(transaction, command);
     });
     return basketItemId;
+  }
+
+  Future<void> setBasketItemAmount({
+    required String basketId,
+    required String basketItemId,
+    required String amount,
+    required String deviceId,
+  }) async {
+    final db = await _database.database;
+    await db.transaction((transaction) async {
+      final expectedVersion = await _bumpBasketVersion(transaction, basketId);
+      final command = CommandEnvelope(
+        commandId: _uuid.v4(),
+        deviceId: deviceId,
+        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+        setBasketItemAmount: SetBasketItemAmount(
+          basketId: basketId,
+          basketItemId: basketItemId,
+          amount: amount.trim(),
+          expectedBasketVersion: Int64(expectedVersion),
+        ),
+      );
+      await transaction.update(
+        'basket_items',
+        {'amount': amount.trim()},
+        where: 'id = ? AND basket_id = ?',
+        whereArgs: [basketItemId, basketId],
+      );
+      await _enqueue(transaction, command);
+    });
   }
 
   Future<void> removeBasketItem({

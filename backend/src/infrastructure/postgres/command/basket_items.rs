@@ -24,10 +24,11 @@ impl BasketItemRepository for PgCommandUnitOfWork {
         basket_item_id: Uuid,
         item_id: Uuid,
         display_name: &str,
+        amount: &str,
     ) -> Result<bool, StorageError> {
         // The id change reaches consumption_history via its ON UPDATE CASCADE key.
         let reactivated = sqlx::query(
-            "UPDATE basket_items SET id = $1, removed_at = NULL, display_name = $2, \
+            "UPDATE basket_items SET id = $1, removed_at = NULL, display_name = $2, amount = $6, \
              added_at = NOW(), updated_at = NOW() \
              WHERE basket_id = $3 AND item_id = $4 AND removed_at IS NOT NULL \
              AND EXISTS (SELECT 1 FROM baskets b JOIN basket_members m ON m.basket_id = b.id \
@@ -38,6 +39,7 @@ impl BasketItemRepository for PgCommandUnitOfWork {
         .bind(basket_id)
         .bind(item_id)
         .bind(user_id)
+        .bind(amount)
         .execute(&mut *self.transaction)
         .await?;
         Ok(reactivated.rows_affected() == 1)
@@ -51,10 +53,11 @@ impl BasketItemRepository for PgCommandUnitOfWork {
         basket_item_id: Uuid,
         item_id: Uuid,
         display_name: &str,
+        amount: &str,
     ) -> Result<bool, StorageError> {
         let inserted = sqlx::query(
-            "INSERT INTO basket_items (id, basket_id, item_id, display_name) \
-             SELECT $1, $2, $3, $4 \
+            "INSERT INTO basket_items (id, basket_id, item_id, display_name, amount) \
+             SELECT $1, $2, $3, $4, $6 \
              WHERE EXISTS (SELECT 1 FROM baskets b JOIN basket_members m ON m.basket_id = b.id \
                      WHERE b.id = $2 AND m.user_id = $5 AND b.deleted_at IS NULL) \
              ON CONFLICT DO NOTHING",
@@ -64,9 +67,33 @@ impl BasketItemRepository for PgCommandUnitOfWork {
         .bind(item_id)
         .bind(display_name)
         .bind(user_id)
+        .bind(amount)
         .execute(&mut *self.transaction)
         .await?;
         Ok(inserted.rows_affected() == 1)
+    }
+
+    #[tracing::instrument(skip_all, name = "db.basket_items.set_amount")]
+    async fn set_amount(
+        &mut self,
+        user_id: Uuid,
+        basket_id: Uuid,
+        basket_item_id: Uuid,
+        amount: &str,
+    ) -> Result<bool, StorageError> {
+        let updated = sqlx::query(
+            "UPDATE basket_items SET amount = $4, updated_at = NOW() \
+             WHERE id = $1 AND basket_id = $2 AND removed_at IS NULL \
+             AND EXISTS (SELECT 1 FROM baskets b JOIN basket_members m ON m.basket_id = b.id \
+                     WHERE b.id = $2 AND m.user_id = $3 AND b.deleted_at IS NULL)",
+        )
+        .bind(basket_item_id)
+        .bind(basket_id)
+        .bind(user_id)
+        .bind(amount)
+        .execute(&mut *self.transaction)
+        .await?;
+        Ok(updated.rows_affected() == 1)
     }
 
     #[tracing::instrument(skip_all, name = "db.basket_items.remove")]

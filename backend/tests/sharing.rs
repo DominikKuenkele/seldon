@@ -85,6 +85,7 @@ async fn removed_member_gets_a_delete_and_loses_access() {
             basket_id: basket,
             basket_item_id: Uuid::new_v4(),
             item_name: "Eggs".to_string(),
+            amount: String::new(),
             expected_basket_version: basket_version(&pool, basket).await,
         },
     )

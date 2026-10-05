@@ -24,6 +24,7 @@ class Onboarding extends ChangeNotifier {
   final targets = OnboardingTargets();
   bool _firstLoadDone = false;
   bool _tutorialShowing = false;
+  bool _showingAmountExample = false;
   String? _privacyNoticeUrl;
 
   Onboarding({required this.language}) {
@@ -31,6 +32,7 @@ class Onboarding extends ChangeNotifier {
   }
 
   bool get tutorialShowing => _tutorialShowing;
+  bool get showingAmountExample => _showingAmountExample;
   String? get privacyNoticeUrl => _privacyNoticeUrl;
 
   /// Only a fresh start gets the tutorial; an existing user never sees it.
@@ -54,9 +56,16 @@ class Onboarding extends ChangeNotifier {
 
   void endTutorial() {
     _tutorialShowing = false;
+    _showingAmountExample = false;
     unawaited(tutorialSeen.set());
     notifyListeners();
     _maybeShowPrivacyNotice();
+  }
+
+  void _showAmountExample(bool show) {
+    if (show == _showingAmountExample) return;
+    _showingAmountExample = show;
+    notifyListeners();
   }
 
   void dismissPrivacyNotice() {
@@ -97,12 +106,21 @@ class Onboarding extends ChangeNotifier {
       l10n.tutorialAdd,
       AppStyles.brandPink,
       circle: true,
+      onShow: () => _showAmountExample(false),
+    ),
+    CoachStep(
+      targets.addButton,
+      l10n.tutorialAmountTitle,
+      l10n.tutorialAmount,
+      AppStyles.brandTeal,
+      onShow: () => _showAmountExample(true),
     ),
     CoachStep(
       targets.header,
       l10n.tutorialSettingsTitle,
       l10n.tutorialSettings,
       AppStyles.brandAmberDeep,
+      onShow: () => _showAmountExample(false),
     ),
   ];
 

@@ -162,6 +162,7 @@ struct BasketItemJson {
     id: Uuid,
     canonical_item_id: Uuid,
     name: String,
+    amount: String,
 }
 
 impl SnapshotJson {
@@ -178,6 +179,7 @@ impl SnapshotJson {
                         id: item.id,
                         canonical_item_id: item.canonical_item_id,
                         name: item.name.clone(),
+                        amount: item.amount.clone(),
                     })
                     .collect(),
             ),
@@ -210,6 +212,7 @@ impl SnapshotJson {
                     id: item.id,
                     canonical_item_id: item.canonical_item_id,
                     name: item.name,
+                    amount: item.amount,
                 })
                 .collect(),
             member_count: self.member_count,

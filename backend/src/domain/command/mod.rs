@@ -26,6 +26,7 @@ use apply::apply;
 
 const MAX_PULL_LIMIT: u32 = 500;
 pub const MAX_NAME_LENGTH: usize = 200;
+pub const MAX_AMOUNT_LENGTH: usize = 20;
 
 pub struct Handler {
     repository: Arc<dyn CommandRepository>,

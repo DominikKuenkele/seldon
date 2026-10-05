@@ -14,4 +14,5 @@ pub struct BasketItemSnapshot {
     pub id: Uuid,
     pub canonical_item_id: Uuid,
     pub name: String,
+    pub amount: String,
 }

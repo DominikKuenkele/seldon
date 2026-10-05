@@ -1,0 +1,1 @@
+ALTER TABLE basket_items ADD COLUMN amount TEXT NOT NULL DEFAULT '';

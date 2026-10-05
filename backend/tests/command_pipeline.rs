@@ -225,6 +225,7 @@ async fn add_basket_item_rejects_stale_expected_version_without_mutating() {
             basket_id,
             basket_item_id,
             item_name: "Milk".to_string(),
+            amount: String::new(),
             expected_basket_version: 999,
         },
     )
@@ -324,6 +325,7 @@ async fn names_longer_than_the_limit_are_rejected() {
             basket_id,
             basket_item_id: Uuid::new_v4(),
             item_name: too_long,
+            amount: String::new(),
             expected_basket_version: 1,
         },
     )
@@ -371,6 +373,7 @@ async fn reusing_an_existing_id_is_rejected_instead_of_failing_the_push() {
             basket_id: other_basket,
             basket_item_id,
             item_name: "Bread".to_string(),
+            amount: String::new(),
             expected_basket_version: 1,
         },
     )
@@ -462,4 +465,124 @@ async fn rename_rejects_stale_versions_and_invalid_names_without_mutating() {
     .await
     .unwrap();
     assert_eq!(names, ("Groceries".to_string(), "Corner Store".to_string()));
+}
+
+#[tokio::test]
+async fn amounts_live_on_the_basket_item_and_can_be_replaced() {
+    let (pool, user_id) = setup().await;
+    let handler = command_handler(&pool);
+    let basket_id = Uuid::new_v4();
+    let flour = Uuid::new_v4();
+    create_basket(&handler, user_id, basket_id).await;
+    let added = execute(
+        &handler,
+        user_id,
+        Command::AddBasketItem {
+            basket_id,
+            basket_item_id: flour,
+            item_name: "Flour".to_string(),
+            amount: " 500g ".to_string(),
+            expected_basket_version: 1,
+        },
+    )
+    .await;
+    assert_eq!(added, CommandOutcome::Accepted);
+    let amounts = async || {
+        handler.sync_state(user_id).await.unwrap().baskets[0]
+            .items
+            .iter()
+            .map(|item| (item.name.clone(), item.amount.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(amounts().await, [("Flour".to_string(), "500g".to_string())]);
+
+    let replaced = execute(
+        &handler,
+        user_id,
+        Command::SetBasketItemAmount {
+            basket_id,
+            basket_item_id: flour,
+            amount: "1kg".to_string(),
+            expected_basket_version: 2,
+        },
+    )
+    .await;
+    assert_eq!(replaced, CommandOutcome::Accepted);
+    assert_eq!(amounts().await, [("Flour".to_string(), "1kg".to_string())]);
+
+    execute(
+        &handler,
+        user_id,
+        Command::RemoveBasketItem {
+            basket_id,
+            basket_item_id: flour,
+            expected_basket_version: 3,
+        },
+    )
+    .await;
+    add_item(&handler, user_id, basket_id, Uuid::new_v4(), "flour", 4).await;
+    assert_eq!(
+        amounts().await,
+        [("flour".to_string(), String::new())],
+        "re-adding takes the new amount, not the old one"
+    );
+    let item_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM items WHERE canonical_name = 'flour'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(item_count, 1, "the amount never becomes part of the item");
+}
+
+#[tokio::test]
+async fn set_amount_rejects_stale_versions_unknown_items_and_long_amounts() {
+    let (pool, user_id) = setup().await;
+    let handler = command_handler(&pool);
+    let basket_id = Uuid::new_v4();
+    let milk = Uuid::new_v4();
+    create_basket(&handler, user_id, basket_id).await;
+    add_item(&handler, user_id, basket_id, milk, "Milk", 1).await;
+    let set =
+        |basket_item_id, amount: &str, expected_basket_version| Command::SetBasketItemAmount {
+            basket_id,
+            basket_item_id,
+            amount: amount.to_string(),
+            expected_basket_version,
+        };
+
+    let stale = execute(&handler, user_id, set(milk, "2", 1)).await;
+    let unknown = execute(&handler, user_id, set(Uuid::new_v4(), "2", 2)).await;
+    let too_long = execute(&handler, user_id, set(milk, &"9".repeat(21), 2)).await;
+    let too_long_on_add = execute(
+        &handler,
+        user_id,
+        Command::AddBasketItem {
+            basket_id,
+            basket_item_id: Uuid::new_v4(),
+            item_name: "Bread".to_string(),
+            amount: "9".repeat(21),
+            expected_basket_version: 2,
+        },
+    )
+    .await;
+
+    assert_eq!(rejection_code(&stale), Some(RejectionCode::VersionConflict));
+    assert_eq!(
+        rejection_code(&unknown),
+        Some(RejectionCode::BasketItemNotFound)
+    );
+    assert_eq!(
+        rejection_code(&too_long),
+        Some(RejectionCode::InvalidAmount)
+    );
+    assert_eq!(
+        rejection_code(&too_long_on_add),
+        Some(RejectionCode::InvalidAmount)
+    );
+    let amount: String = sqlx::query_scalar("SELECT amount FROM basket_items WHERE id = $1")
+        .bind(milk)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(amount, "");
 }

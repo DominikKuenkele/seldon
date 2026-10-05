@@ -7,6 +7,7 @@ class AppStyles {
 
   static const Color lightGray = Color(0xFFF9F9F9);
   static const Color lineGray = Color(0xFFE0E0E0);
+  static const Color tagGray = Color(0xFFEEEEEE);
   static const Color textGray = Color(0xFF616161);
   static const Color danger = Color(0xFFD32F2F);
 
