@@ -43,6 +43,26 @@ impl ShopRepository for PgCommandUnitOfWork {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.shops.rename")]
+    async fn rename(
+        &mut self,
+        shop_id: Uuid,
+        user_id: Uuid,
+        name: &str,
+    ) -> Result<(), StorageError> {
+        sqlx::query(
+            "UPDATE shops SET name = $3, updated_at = NOW() \
+             WHERE id = $1 AND deleted_at IS NULL \
+             AND EXISTS (SELECT 1 FROM shop_members m WHERE m.shop_id = $1 AND m.user_id = $2)",
+        )
+        .bind(shop_id)
+        .bind(user_id)
+        .bind(name)
+        .execute(&mut *self.transaction)
+        .await?;
+        Ok(())
+    }
+
     #[tracing::instrument(skip_all, name = "db.shops.soft_delete")]
     async fn soft_delete(&mut self, shop_id: Uuid, user_id: Uuid) -> Result<i64, StorageError> {
         Ok(sqlx::query_scalar(

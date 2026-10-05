@@ -122,6 +122,16 @@ class ShoppingLists extends ChangeNotifier {
     await reload();
   }
 
+  Future<void> renameBasket(String id, String name) async {
+    await _api.renameBasket(id, name);
+    await reload();
+  }
+
+  Future<void> renameShop(String id, String name) async {
+    await _api.renameShop(id, name);
+    await reload();
+  }
+
   Future<void> deleteBasket(String id) async {
     await _api.deleteBasket(id);
     await reload();

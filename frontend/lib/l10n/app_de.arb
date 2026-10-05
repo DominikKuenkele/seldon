@@ -39,6 +39,7 @@
   "deleteConfirmation": "Möchtest du „{name}“ wirklich löschen?",
   "cancel": "Abbrechen",
   "delete": "Löschen",
+  "rename": "Umbenennen",
   "add": "Hinzufügen",
   "remove": "Entfernen",
   "leave": "Verlassen",

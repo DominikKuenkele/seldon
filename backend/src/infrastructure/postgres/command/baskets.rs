@@ -48,6 +48,26 @@ impl BasketRepository for PgCommandUnitOfWork {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, name = "db.baskets.rename")]
+    async fn rename(
+        &mut self,
+        basket_id: Uuid,
+        user_id: Uuid,
+        name: &str,
+    ) -> Result<(), StorageError> {
+        sqlx::query(
+            "UPDATE baskets SET name = $3, updated_at = NOW() \
+             WHERE id = $1 AND deleted_at IS NULL \
+             AND EXISTS (SELECT 1 FROM basket_members m WHERE m.basket_id = $1 AND m.user_id = $2)",
+        )
+        .bind(basket_id)
+        .bind(user_id)
+        .bind(name)
+        .execute(&mut *self.transaction)
+        .await?;
+        Ok(())
+    }
+
     #[tracing::instrument(skip_all, name = "db.baskets.soft_delete")]
     async fn soft_delete(&mut self, basket_id: Uuid, user_id: Uuid) -> Result<i64, StorageError> {
         Ok(sqlx::query_scalar(

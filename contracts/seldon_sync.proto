@@ -15,6 +15,8 @@ message CommandEnvelope {
     AddBasketItem add_basket_item = 14;
     RemoveBasketItem remove_basket_item = 15;
     ConsumeBasketItem consume_basket_item = 16;
+    RenameBasket rename_basket = 17;
+    RenameShop rename_shop = 18;
   }
 }
 
@@ -28,6 +30,12 @@ message DeleteBasket {
   int64 expected_version = 2;
 }
 
+message RenameBasket {
+  string basket_id = 1;
+  string name = 2;
+  int64 expected_version = 3;
+}
+
 message CreateShop {
   string shop_id = 1;
   string name = 2;
@@ -36,6 +44,12 @@ message CreateShop {
 message DeleteShop {
   string shop_id = 1;
   int64 expected_version = 2;
+}
+
+message RenameShop {
+  string shop_id = 1;
+  string name = 2;
+  int64 expected_version = 3;
 }
 
 message AddBasketItem {

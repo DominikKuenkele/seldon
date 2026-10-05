@@ -434,3 +434,86 @@ async fn contacts_are_the_people_you_share_something_with() {
         .unwrap();
     assert_eq!(contacts_of(alice).await, vec![carol]);
 }
+
+#[tokio::test]
+async fn rename_by_any_member_reaches_everyone_and_keeps_the_contents() {
+    let (pool, alice) = setup().await;
+    let (_, bob) = setup().await;
+    let commands = command_handler(&pool);
+
+    let (basket, shop, milk) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    create_basket(&commands, alice, basket).await;
+    create_shop(&commands, alice, shop).await;
+    add_item(&commands, alice, basket, milk, "Milk", 1).await;
+    add_item(&commands, alice, basket, Uuid::new_v4(), "Bread", 2).await;
+    consume(&commands, alice, basket, milk, shop, 3).await;
+    share(&pool, SharedEntity::Basket(basket), alice, bob).await;
+    share(&pool, SharedEntity::Shop(shop), alice, bob).await;
+    let shop_version: i64 = sqlx::query_scalar("SELECT version FROM shops WHERE id = $1")
+        .bind(shop)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    let renamed_basket = execute(
+        &commands,
+        bob,
+        Command::RenameBasket {
+            basket_id: basket,
+            name: "  Weekly  ".to_string(),
+            expected_version: basket_version(&pool, basket).await,
+        },
+    )
+    .await;
+    let renamed_shop = execute(
+        &commands,
+        bob,
+        Command::RenameShop {
+            shop_id: shop,
+            name: "Market".to_string(),
+            expected_version: shop_version,
+        },
+    )
+    .await;
+    assert_eq!(renamed_basket, CommandOutcome::Accepted);
+    assert_eq!(renamed_shop, CommandOutcome::Accepted);
+
+    for user in [alice, bob] {
+        let page = commands.pull_changes(user, 0, 500).await.unwrap();
+        let basket_snapshot = page
+            .changes
+            .iter()
+            .filter_map(|change| match &change.entity {
+                ChangedEntity::Basket { id, snapshot, .. } if *id == basket => snapshot.clone(),
+                _ => None,
+            })
+            .next_back()
+            .unwrap();
+        let shop_snapshot = page
+            .changes
+            .iter()
+            .filter_map(|change| match &change.entity {
+                ChangedEntity::Shop { id, snapshot, .. } if *id == shop => snapshot.clone(),
+                _ => None,
+            })
+            .next_back()
+            .unwrap();
+        assert_eq!(basket_snapshot.name, "Weekly");
+        assert_eq!(
+            basket_snapshot
+                .items
+                .iter()
+                .map(|item| item.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Bread"]
+        );
+        assert_eq!(shop_snapshot.name, "Market");
+        assert_eq!(shop_snapshot.version, shop_version + 1);
+        assert_eq!(
+            shop_snapshot.ordered_item_ids.len(),
+            1,
+            "a rename must keep the learned order"
+        );
+        assert_eq!(shop_snapshot.member_count, 2);
+    }
+}

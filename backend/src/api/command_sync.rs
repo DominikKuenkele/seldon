@@ -138,12 +138,22 @@ pub fn to_domain(envelope: &CommandEnvelope) -> Result<(Uuid, Command), CommandO
             basket_id: parse_id(&command.basket_id)?,
             expected_version: command.expected_version,
         },
+        command_envelope::Command::RenameBasket(command) => Command::RenameBasket {
+            basket_id: parse_id(&command.basket_id)?,
+            name: command.name.clone(),
+            expected_version: command.expected_version,
+        },
         command_envelope::Command::CreateShop(command) => Command::CreateShop {
             shop_id: parse_id(&command.shop_id)?,
             name: command.name.clone(),
         },
         command_envelope::Command::DeleteShop(command) => Command::DeleteShop {
             shop_id: parse_id(&command.shop_id)?,
+            expected_version: command.expected_version,
+        },
+        command_envelope::Command::RenameShop(command) => Command::RenameShop {
+            shop_id: parse_id(&command.shop_id)?,
+            name: command.name.clone(),
             expected_version: command.expected_version,
         },
         command_envelope::Command::AddBasketItem(command) => Command::AddBasketItem {

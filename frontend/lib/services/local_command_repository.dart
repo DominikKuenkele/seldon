@@ -160,6 +160,34 @@ class LocalCommandRepository {
     });
   }
 
+  Future<void> renameBasket({
+    required String basketId,
+    required String name,
+    required String deviceId,
+  }) async {
+    final db = await _database.database;
+    await db.transaction((transaction) async {
+      final expectedVersion = await _bumpBasketVersion(transaction, basketId);
+      final command = CommandEnvelope(
+        commandId: _uuid.v4(),
+        deviceId: deviceId,
+        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+        renameBasket: RenameBasket(
+          basketId: basketId,
+          name: name.trim(),
+          expectedVersion: Int64(expectedVersion),
+        ),
+      );
+      await transaction.update(
+        'baskets',
+        {'name': name.trim()},
+        where: 'id = ?',
+        whereArgs: [basketId],
+      );
+      await _enqueue(transaction, command);
+    });
+  }
+
   Future<String> createShop(String name, {required String deviceId}) async {
     final shopId = _uuid.v4();
     final command = CommandEnvelope(
@@ -202,6 +230,38 @@ class LocalCommandRepository {
       await transaction.update(
         'shops',
         {'deleted_at': DateTime.now().millisecondsSinceEpoch},
+        where: 'id = ?',
+        whereArgs: [shopId],
+      );
+      await _enqueue(transaction, command);
+    });
+  }
+
+  Future<void> renameShop({
+    required String shopId,
+    required String name,
+    required String deviceId,
+  }) async {
+    final db = await _database.database;
+    await db.transaction((transaction) async {
+      final expectedVersion = await _readShopVersion(transaction, shopId);
+      final command = CommandEnvelope(
+        commandId: _uuid.v4(),
+        deviceId: deviceId,
+        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+        renameShop: RenameShop(
+          shopId: shopId,
+          name: name.trim(),
+          expectedVersion: Int64(expectedVersion),
+        ),
+      );
+      await transaction.update(
+        'shops',
+        {
+          'name': name.trim(),
+          'version': expectedVersion + 1,
+          'updated_at': DateTime.now().millisecondsSinceEpoch,
+        },
         where: 'id = ?',
         whereArgs: [shopId],
       );

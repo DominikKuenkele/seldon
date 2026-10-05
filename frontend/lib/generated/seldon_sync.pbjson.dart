@@ -136,6 +136,24 @@ const CommandEnvelope$json = {
       '9': 0,
       '10': 'consumeBasketItem'
     },
+    {
+      '1': 'rename_basket',
+      '3': 17,
+      '4': 1,
+      '5': 11,
+      '6': '.seldon.sync.v1.RenameBasket',
+      '9': 0,
+      '10': 'renameBasket'
+    },
+    {
+      '1': 'rename_shop',
+      '3': 18,
+      '4': 1,
+      '5': 11,
+      '6': '.seldon.sync.v1.RenameShop',
+      '9': 0,
+      '10': 'renameShop'
+    },
   ],
   '8': [
     {'1': 'command'},
@@ -155,7 +173,9 @@ final $typed_data.Uint8List commandEnvelopeDescriptor = $convert.base64Decode(
     'bUgAUg1hZGRCYXNrZXRJdGVtElAKEnJlbW92ZV9iYXNrZXRfaXRlbRgPIAEoCzIgLnNlbGRvbi'
     '5zeW5jLnYxLlJlbW92ZUJhc2tldEl0ZW1IAFIQcmVtb3ZlQmFza2V0SXRlbRJTChNjb25zdW1l'
     'X2Jhc2tldF9pdGVtGBAgASgLMiEuc2VsZG9uLnN5bmMudjEuQ29uc3VtZUJhc2tldEl0ZW1IAF'
-    'IRY29uc3VtZUJhc2tldEl0ZW1CCQoHY29tbWFuZA==');
+    'IRY29uc3VtZUJhc2tldEl0ZW0SQwoNcmVuYW1lX2Jhc2tldBgRIAEoCzIcLnNlbGRvbi5zeW5j'
+    'LnYxLlJlbmFtZUJhc2tldEgAUgxyZW5hbWVCYXNrZXQSPQoLcmVuYW1lX3Nob3AYEiABKAsyGi'
+    '5zZWxkb24uc3luYy52MS5SZW5hbWVTaG9wSABSCnJlbmFtZVNob3BCCQoHY29tbWFuZA==');
 
 @$core.Deprecated('Use createBasketDescriptor instead')
 const CreateBasket$json = {
@@ -185,6 +205,21 @@ final $typed_data.Uint8List deleteBasketDescriptor = $convert.base64Decode(
     'CgxEZWxldGVCYXNrZXQSGwoJYmFza2V0X2lkGAEgASgJUghiYXNrZXRJZBIpChBleHBlY3RlZF'
     '92ZXJzaW9uGAIgASgDUg9leHBlY3RlZFZlcnNpb24=');
 
+@$core.Deprecated('Use renameBasketDescriptor instead')
+const RenameBasket$json = {
+  '1': 'RenameBasket',
+  '2': [
+    {'1': 'basket_id', '3': 1, '4': 1, '5': 9, '10': 'basketId'},
+    {'1': 'name', '3': 2, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'expected_version', '3': 3, '4': 1, '5': 3, '10': 'expectedVersion'},
+  ],
+};
+
+/// Descriptor for `RenameBasket`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List renameBasketDescriptor = $convert.base64Decode(
+    'CgxSZW5hbWVCYXNrZXQSGwoJYmFza2V0X2lkGAEgASgJUghiYXNrZXRJZBISCgRuYW1lGAIgAS'
+    'gJUgRuYW1lEikKEGV4cGVjdGVkX3ZlcnNpb24YAyABKANSD2V4cGVjdGVkVmVyc2lvbg==');
+
 @$core.Deprecated('Use createShopDescriptor instead')
 const CreateShop$json = {
   '1': 'CreateShop',
@@ -212,6 +247,21 @@ const DeleteShop$json = {
 final $typed_data.Uint8List deleteShopDescriptor = $convert.base64Decode(
     'CgpEZWxldGVTaG9wEhcKB3Nob3BfaWQYASABKAlSBnNob3BJZBIpChBleHBlY3RlZF92ZXJzaW'
     '9uGAIgASgDUg9leHBlY3RlZFZlcnNpb24=');
+
+@$core.Deprecated('Use renameShopDescriptor instead')
+const RenameShop$json = {
+  '1': 'RenameShop',
+  '2': [
+    {'1': 'shop_id', '3': 1, '4': 1, '5': 9, '10': 'shopId'},
+    {'1': 'name', '3': 2, '4': 1, '5': 9, '10': 'name'},
+    {'1': 'expected_version', '3': 3, '4': 1, '5': 3, '10': 'expectedVersion'},
+  ],
+};
+
+/// Descriptor for `RenameShop`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List renameShopDescriptor = $convert.base64Decode(
+    'CgpSZW5hbWVTaG9wEhcKB3Nob3BfaWQYASABKAlSBnNob3BJZBISCgRuYW1lGAIgASgJUgRuYW'
+    '1lEikKEGV4cGVjdGVkX3ZlcnNpb24YAyABKANSD2V4cGVjdGVkVmVyc2lvbg==');
 
 @$core.Deprecated('Use addBasketItemDescriptor instead')
 const AddBasketItem$json = {

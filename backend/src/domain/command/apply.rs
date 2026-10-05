@@ -40,11 +40,29 @@ pub(super) async fn apply(
             basket_id,
             expected_version,
         } => applying.delete_basket(*basket_id, *expected_version).await,
+        Command::RenameBasket {
+            basket_id,
+            name,
+            expected_version,
+        } => {
+            applying
+                .rename_basket(*basket_id, name, *expected_version)
+                .await
+        }
         Command::CreateShop { shop_id, name } => applying.create_shop(*shop_id, name).await,
         Command::DeleteShop {
             shop_id,
             expected_version,
         } => applying.delete_shop(*shop_id, *expected_version).await,
+        Command::RenameShop {
+            shop_id,
+            name,
+            expected_version,
+        } => {
+            applying
+                .rename_shop(*shop_id, name, *expected_version)
+                .await
+        }
         Command::AddBasketItem {
             basket_id,
             basket_item_id,
@@ -140,6 +158,25 @@ impl Applying<'_> {
         .await
     }
 
+    async fn rename_basket(
+        &mut self,
+        basket_id: Uuid,
+        name: &str,
+        expected_version: i64,
+    ) -> Applied {
+        let Some(name) = valid_name(name) else {
+            return Ok(invalid_name());
+        };
+        if let Some(rejection) = self.check_basket(basket_id, expected_version).await? {
+            return Ok(rejection);
+        }
+        self.unit
+            .baskets()
+            .rename(basket_id, self.user_id, name)
+            .await?;
+        self.append_basket_upsert(basket_id).await
+    }
+
     async fn create_shop(&mut self, shop_id: Uuid, name: &str) -> Applied {
         let Some(name) = valid_name(name) else {
             return Ok(invalid_name());
@@ -174,6 +211,21 @@ impl Applying<'_> {
             snapshot: None,
         })
         .await
+    }
+
+    async fn rename_shop(&mut self, shop_id: Uuid, name: &str, expected_version: i64) -> Applied {
+        let Some(name) = valid_name(name) else {
+            return Ok(invalid_name());
+        };
+        let current = self.unit.shops().version(shop_id, self.user_id).await?;
+        if let Some(rejection) = check_version(current, expected_version, shop_not_found) {
+            return Ok(rejection);
+        }
+        let shops = self.unit.shops();
+        shops.rename(shop_id, self.user_id, name).await?;
+        shops.increment_version(shop_id, self.user_id).await?;
+        let current = shops.current_state(shop_id).await?;
+        self.append(&current).await
     }
 
     async fn add_basket_item(

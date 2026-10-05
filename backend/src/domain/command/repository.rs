@@ -63,6 +63,12 @@ pub trait BasketRepository: Send {
     ) -> Result<Option<i64>, StorageError>;
     async fn id_taken(&mut self, basket_id: Uuid) -> Result<bool, StorageError>;
     async fn insert(&mut self, basket_id: Uuid, name: &str) -> Result<(), StorageError>;
+    async fn rename(
+        &mut self,
+        basket_id: Uuid,
+        user_id: Uuid,
+        name: &str,
+    ) -> Result<(), StorageError>;
     async fn soft_delete(&mut self, basket_id: Uuid, user_id: Uuid) -> Result<i64, StorageError>;
     async fn increment_version(
         &mut self,
@@ -111,6 +117,12 @@ pub trait ShopRepository: Send {
     async fn version(&mut self, shop_id: Uuid, user_id: Uuid) -> Result<Option<i64>, StorageError>;
     async fn id_taken(&mut self, shop_id: Uuid) -> Result<bool, StorageError>;
     async fn insert(&mut self, shop_id: Uuid, name: &str) -> Result<(), StorageError>;
+    async fn rename(
+        &mut self,
+        shop_id: Uuid,
+        user_id: Uuid,
+        name: &str,
+    ) -> Result<(), StorageError>;
     async fn soft_delete(&mut self, shop_id: Uuid, user_id: Uuid) -> Result<i64, StorageError>;
     async fn increment_version(
         &mut self,

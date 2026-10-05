@@ -123,4 +123,52 @@ void main() {
     final names = (await replica.getBasket(basket))!.items.map((i) => i.name);
     expect(names, ['Bread', 'Milk']);
   });
+
+  test(
+    'renames show offline and expect the versions the server will have',
+    () async {
+      final basket = await commands.createBasket('Weekly', deviceId: device);
+      final shop = await commands.createShop('Corner', deviceId: device);
+      await commands.addBasketItem(
+        basketId: basket,
+        name: 'Milk',
+        deviceId: device,
+      );
+
+      await commands.renameBasket(
+        basketId: basket,
+        name: ' Groceries ',
+        deviceId: device,
+      );
+      await commands.renameShop(shopId: shop, name: 'Market', deviceId: device);
+      await commands.renameShop(shopId: shop, name: 'Bakery', deviceId: device);
+      await commands.addBasketItem(
+        basketId: basket,
+        name: 'Bread',
+        deviceId: device,
+      );
+
+      expect((await replica.listBaskets()).single.name, 'Groceries');
+      expect((await replica.listShops()).single.name, 'Bakery');
+      final sent = [
+        for (final command in await outbox())
+          if (command.hasRenameBasket())
+            (command.renameBasket.name, command.renameBasket.expectedVersion)
+          else if (command.hasRenameShop())
+            (command.renameShop.name, command.renameShop.expectedVersion)
+          else if (command.hasAddBasketItem())
+            (
+              command.addBasketItem.itemName,
+              command.addBasketItem.expectedBasketVersion,
+            ),
+      ].map((sent) => (sent.$1, sent.$2.toInt()));
+      expect(sent, [
+        ('Milk', 1),
+        ('Groceries', 2),
+        ('Market', 1),
+        ('Bakery', 2),
+        ('Bread', 3),
+      ]);
+    },
+  );
 }

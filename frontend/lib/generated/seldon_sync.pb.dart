@@ -29,11 +29,11 @@ enum CommandEnvelope_Command {
   addBasketItem,
   removeBasketItem,
   consumeBasketItem,
+  renameBasket,
+  renameShop,
   notSet
 }
 
-/// Commands are immutable and retry-safe. command_id is unique per user and
-/// identifies the same operation across retries and application restarts.
 class CommandEnvelope extends $pb.GeneratedMessage {
   factory CommandEnvelope({
     $core.String? commandId,
@@ -46,6 +46,8 @@ class CommandEnvelope extends $pb.GeneratedMessage {
     AddBasketItem? addBasketItem,
     RemoveBasketItem? removeBasketItem,
     ConsumeBasketItem? consumeBasketItem,
+    RenameBasket? renameBasket,
+    RenameShop? renameShop,
   }) {
     final result = CommandEnvelope._();
     if (commandId != null) result.commandId = commandId;
@@ -58,6 +60,8 @@ class CommandEnvelope extends $pb.GeneratedMessage {
     if (addBasketItem != null) result.addBasketItem = addBasketItem;
     if (removeBasketItem != null) result.removeBasketItem = removeBasketItem;
     if (consumeBasketItem != null) result.consumeBasketItem = consumeBasketItem;
+    if (renameBasket != null) result.renameBasket = renameBasket;
+    if (renameShop != null) result.renameShop = renameShop;
     return result;
   }
 
@@ -79,13 +83,15 @@ class CommandEnvelope extends $pb.GeneratedMessage {
     14: CommandEnvelope_Command.addBasketItem,
     15: CommandEnvelope_Command.removeBasketItem,
     16: CommandEnvelope_Command.consumeBasketItem,
+    17: CommandEnvelope_Command.renameBasket,
+    18: CommandEnvelope_Command.renameShop,
     0: CommandEnvelope_Command.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CommandEnvelope',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'seldon.sync.v1'),
       createEmptyInstance: CommandEnvelope.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOS(2, _omitFieldNames ? '' : 'deviceId')
     ..aInt64(3, _omitFieldNames ? '' : 'clientTimestampMs')
@@ -103,6 +109,10 @@ class CommandEnvelope extends $pb.GeneratedMessage {
         subBuilder: RemoveBasketItem.$_createMessage)
     ..aOM<ConsumeBasketItem>(16, _omitFieldNames ? '' : 'consumeBasketItem',
         subBuilder: ConsumeBasketItem.$_createMessage)
+    ..aOM<RenameBasket>(17, _omitFieldNames ? '' : 'renameBasket',
+        subBuilder: RenameBasket.$_createMessage)
+    ..aOM<RenameShop>(18, _omitFieldNames ? '' : 'renameShop',
+        subBuilder: RenameShop.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -134,6 +144,8 @@ class CommandEnvelope extends $pb.GeneratedMessage {
   @$pb.TagNumber(14)
   @$pb.TagNumber(15)
   @$pb.TagNumber(16)
+  @$pb.TagNumber(17)
+  @$pb.TagNumber(18)
   CommandEnvelope_Command whichCommand() =>
       _CommandEnvelope_CommandByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
@@ -143,6 +155,8 @@ class CommandEnvelope extends $pb.GeneratedMessage {
   @$pb.TagNumber(14)
   @$pb.TagNumber(15)
   @$pb.TagNumber(16)
+  @$pb.TagNumber(17)
+  @$pb.TagNumber(18)
   void clearCommand() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -248,6 +262,28 @@ class CommandEnvelope extends $pb.GeneratedMessage {
   void clearConsumeBasketItem() => $_clearField(16);
   @$pb.TagNumber(16)
   ConsumeBasketItem ensureConsumeBasketItem() => $_ensure(9);
+
+  @$pb.TagNumber(17)
+  RenameBasket get renameBasket => $_getN(10);
+  @$pb.TagNumber(17)
+  set renameBasket(RenameBasket value) => $_setField(17, value);
+  @$pb.TagNumber(17)
+  $core.bool hasRenameBasket() => $_has(10);
+  @$pb.TagNumber(17)
+  void clearRenameBasket() => $_clearField(17);
+  @$pb.TagNumber(17)
+  RenameBasket ensureRenameBasket() => $_ensure(10);
+
+  @$pb.TagNumber(18)
+  RenameShop get renameShop => $_getN(11);
+  @$pb.TagNumber(18)
+  set renameShop(RenameShop value) => $_setField(18, value);
+  @$pb.TagNumber(18)
+  $core.bool hasRenameShop() => $_has(11);
+  @$pb.TagNumber(18)
+  void clearRenameShop() => $_clearField(18);
+  @$pb.TagNumber(18)
+  RenameShop ensureRenameShop() => $_ensure(11);
 }
 
 class CreateBasket extends $pb.GeneratedMessage {
@@ -388,6 +424,87 @@ class DeleteBasket extends $pb.GeneratedMessage {
   void clearExpectedVersion() => $_clearField(2);
 }
 
+class RenameBasket extends $pb.GeneratedMessage {
+  factory RenameBasket({
+    $core.String? basketId,
+    $core.String? name,
+    $fixnum.Int64? expectedVersion,
+  }) {
+    final result = RenameBasket._();
+    if (basketId != null) result.basketId = basketId;
+    if (name != null) result.name = name;
+    if (expectedVersion != null) result.expectedVersion = expectedVersion;
+    return result;
+  }
+
+  RenameBasket._();
+
+  factory RenameBasket.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameBasket()..mergeFromBuffer(data, registry);
+  factory RenameBasket.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameBasket()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RenameBasket',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'seldon.sync.v1'),
+      createEmptyInstance: RenameBasket.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'basketId')
+    ..aOS(2, _omitFieldNames ? '' : 'name')
+    ..aInt64(3, _omitFieldNames ? '' : 'expectedVersion')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameBasket clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameBasket copyWith(void Function(RenameBasket) updates) =>
+      super.copyWith((message) => updates(message as RenameBasket))
+          as RenameBasket;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RenameBasket() / RenameBasket.new instead')
+  static RenameBasket create() => RenameBasket._();
+  static $pb.GeneratedMessage $_createMessage() => RenameBasket._();
+  @$core.override
+  RenameBasket createEmptyInstance() => RenameBasket._();
+  @$core.pragma('dart2js:noInline')
+  static RenameBasket getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<RenameBasket>(
+          RenameBasket.$_createMessage);
+  static RenameBasket? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get basketId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set basketId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBasketId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBasketId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get name => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set name($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearName() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get expectedVersion => $_getI64(2);
+  @$pb.TagNumber(3)
+  set expectedVersion($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasExpectedVersion() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearExpectedVersion() => $_clearField(3);
+}
+
 class CreateShop extends $pb.GeneratedMessage {
   factory CreateShop({
     $core.String? shopId,
@@ -522,8 +639,85 @@ class DeleteShop extends $pb.GeneratedMessage {
   void clearExpectedVersion() => $_clearField(2);
 }
 
-/// basket_item_id is generated before the local transaction. It is independent
-/// from the server's canonical catalog item identity.
+class RenameShop extends $pb.GeneratedMessage {
+  factory RenameShop({
+    $core.String? shopId,
+    $core.String? name,
+    $fixnum.Int64? expectedVersion,
+  }) {
+    final result = RenameShop._();
+    if (shopId != null) result.shopId = shopId;
+    if (name != null) result.name = name;
+    if (expectedVersion != null) result.expectedVersion = expectedVersion;
+    return result;
+  }
+
+  RenameShop._();
+
+  factory RenameShop.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameShop()..mergeFromBuffer(data, registry);
+  factory RenameShop.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      RenameShop()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RenameShop',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'seldon.sync.v1'),
+      createEmptyInstance: RenameShop.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'shopId')
+    ..aOS(2, _omitFieldNames ? '' : 'name')
+    ..aInt64(3, _omitFieldNames ? '' : 'expectedVersion')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameShop clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RenameShop copyWith(void Function(RenameShop) updates) =>
+      super.copyWith((message) => updates(message as RenameShop)) as RenameShop;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RenameShop() / RenameShop.new instead')
+  static RenameShop create() => RenameShop._();
+  static $pb.GeneratedMessage $_createMessage() => RenameShop._();
+  @$core.override
+  RenameShop createEmptyInstance() => RenameShop._();
+  @$core.pragma('dart2js:noInline')
+  static RenameShop getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RenameShop>(RenameShop.$_createMessage);
+  static RenameShop? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get shopId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set shopId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasShopId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearShopId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get name => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set name($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasName() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearName() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get expectedVersion => $_getI64(2);
+  @$pb.TagNumber(3)
+  set expectedVersion($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasExpectedVersion() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearExpectedVersion() => $_clearField(3);
+}
+
 class AddBasketItem extends $pb.GeneratedMessage {
   factory AddBasketItem({
     $core.String? basketId,
@@ -1143,9 +1337,6 @@ class PullChangesResponse extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   void clearHasMore() => $_clearField(3);
 
-  /// Only on the last page: the user's baskets and shops as the server's tables hold
-  /// them at next_cursor. A replica without pending commands that differs has drifted
-  /// and reloads from SyncStateResponse. Unset from servers that predate it.
   @$pb.TagNumber(4)
   LiveEntities get liveEntities => $_getN(3);
   @$pb.TagNumber(4)
@@ -1302,8 +1493,6 @@ class LiveEntity extends $pb.GeneratedMessage {
   void clearMemberCount() => $_clearField(4);
 }
 
-/// GET /sync/state. Built from the server's tables, not the change log; cursor is
-/// where pulling resumes.
 class SyncStateResponse extends $pb.GeneratedMessage {
   factory SyncStateResponse({
     $core.Iterable<BasketSnapshot>? baskets,

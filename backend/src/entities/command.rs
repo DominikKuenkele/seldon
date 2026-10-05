@@ -10,12 +10,22 @@ pub enum Command {
         basket_id: Uuid,
         expected_version: i64,
     },
+    RenameBasket {
+        basket_id: Uuid,
+        name: String,
+        expected_version: i64,
+    },
     CreateShop {
         shop_id: Uuid,
         name: String,
     },
     DeleteShop {
         shop_id: Uuid,
+        expected_version: i64,
+    },
+    RenameShop {
+        shop_id: Uuid,
+        name: String,
         expected_version: i64,
     },
     AddBasketItem {
@@ -44,8 +54,10 @@ impl Command {
         match self {
             Self::CreateBasket { .. } => "create_basket",
             Self::DeleteBasket { .. } => "delete_basket",
+            Self::RenameBasket { .. } => "rename_basket",
             Self::CreateShop { .. } => "create_shop",
             Self::DeleteShop { .. } => "delete_shop",
+            Self::RenameShop { .. } => "rename_shop",
             Self::AddBasketItem { .. } => "add_basket_item",
             Self::RemoveBasketItem { .. } => "remove_basket_item",
             Self::ConsumeBasketItem { .. } => "consume_basket_item",

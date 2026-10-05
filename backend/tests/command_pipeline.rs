@@ -387,3 +387,79 @@ async fn reusing_an_existing_id_is_rejected_instead_of_failing_the_push() {
             .unwrap();
     assert_eq!(owners, vec![user_id]);
 }
+
+#[tokio::test]
+async fn rename_rejects_stale_versions_and_invalid_names_without_mutating() {
+    let (pool, user_id) = setup().await;
+    let handler = command_handler(&pool);
+    let (basket_id, shop_id) = (Uuid::new_v4(), Uuid::new_v4());
+    create_basket(&handler, user_id, basket_id).await;
+    create_shop(&handler, user_id, shop_id).await;
+
+    let stale_basket = execute(
+        &handler,
+        user_id,
+        Command::RenameBasket {
+            basket_id,
+            name: "Weekly".to_string(),
+            expected_version: 999,
+        },
+    )
+    .await;
+    let blank_basket = execute(
+        &handler,
+        user_id,
+        Command::RenameBasket {
+            basket_id,
+            name: "   ".to_string(),
+            expected_version: 1,
+        },
+    )
+    .await;
+    let stale_shop = execute(
+        &handler,
+        user_id,
+        Command::RenameShop {
+            shop_id,
+            name: "Market".to_string(),
+            expected_version: 999,
+        },
+    )
+    .await;
+    let unknown_shop = execute(
+        &handler,
+        user_id,
+        Command::RenameShop {
+            shop_id: Uuid::new_v4(),
+            name: "Market".to_string(),
+            expected_version: 1,
+        },
+    )
+    .await;
+
+    assert_eq!(
+        rejection_code(&stale_basket),
+        Some(RejectionCode::VersionConflict)
+    );
+    assert_eq!(
+        rejection_code(&blank_basket),
+        Some(RejectionCode::InvalidName)
+    );
+    assert_eq!(
+        rejection_code(&stale_shop),
+        Some(RejectionCode::VersionConflict)
+    );
+    assert_eq!(
+        rejection_code(&unknown_shop),
+        Some(RejectionCode::ShopNotFound)
+    );
+    let names: (String, String) = sqlx::query_as(
+        "SELECT (SELECT name FROM baskets WHERE id = $1), (SELECT name FROM shops WHERE id = $2)",
+    )
+    .bind(basket_id)
+    .bind(shop_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(names, ("Groceries".to_string(), "Corner Store".to_string()));
+}

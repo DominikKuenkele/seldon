@@ -361,6 +361,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     }
   }
 
+  Future<void> _rename(Future<void> Function() rename) async {
+    try {
+      await rename();
+    } catch (_) {
+      if (mounted) showToast(context, context.l10n.errorGeneric);
+    }
+  }
+
   Future<bool> _confirmDeleteBasket(BasketMetadata basket) => _confirmDelete(
     context.l10n.deleteBasket,
     basket.name,
@@ -460,6 +468,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         icon: Icons.shopping_basket,
         onSelect: _switchBasket,
         onDelete: _confirmDeleteBasket,
+        onRename: (basket, name) =>
+            _rename(() => _lists.renameBasket(basket.id, name)),
         onShare: canShare
             ? (basket) => _showShareSheet('baskets', basket.id, basket.name)
             : null,
@@ -480,6 +490,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         icon: Icons.store,
         onSelect: _switchShop,
         onDelete: _confirmDeleteShop,
+        onRename: (shop, name) =>
+            _rename(() => _lists.renameShop(shop.id, name)),
         onShare: canShare
             ? (shop) => _showShareSheet('shops', shop.id, shop.name)
             : null,

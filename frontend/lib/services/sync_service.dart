@@ -451,6 +451,10 @@ class SyncService {
         return _rebuildDeleteBasket(transaction, original);
       case CommandEnvelope_Command.deleteShop:
         return _rebuildDeleteShop(transaction, original);
+      case CommandEnvelope_Command.renameBasket:
+        return _rebuildRenameBasket(transaction, original);
+      case CommandEnvelope_Command.renameShop:
+        return _rebuildRenameShop(transaction, original);
       case CommandEnvelope_Command.createBasket:
       case CommandEnvelope_Command.createShop:
       case CommandEnvelope_Command.notSet:
@@ -685,6 +689,82 @@ class SyncService {
         clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
         deleteShop: DeleteShop(
           shopId: delete.shopId,
+          expectedVersion: Int64(expectedVersion),
+        ),
+      ),
+    );
+  }
+
+  Future<_RetryOutcome> _rebuildRenameBasket(
+    Transaction transaction,
+    CommandEnvelope original,
+  ) async {
+    final rename = original.renameBasket;
+    final basketRows = await transaction.query(
+      'baskets',
+      columns: ['version'],
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [rename.basketId],
+    );
+    if (basketRows.isEmpty) return const _RetryOutcome.abandoned();
+
+    final expectedVersion = basketRows.first['version'] as int;
+    await transaction.update(
+      'baskets',
+      {
+        'name': rename.name,
+        'version': expectedVersion + 1,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: [rename.basketId],
+    );
+    return _RetryOutcome.rebuilt(
+      CommandEnvelope(
+        commandId: _uuid.v4(),
+        deviceId: original.deviceId,
+        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+        renameBasket: RenameBasket(
+          basketId: rename.basketId,
+          name: rename.name,
+          expectedVersion: Int64(expectedVersion),
+        ),
+      ),
+    );
+  }
+
+  Future<_RetryOutcome> _rebuildRenameShop(
+    Transaction transaction,
+    CommandEnvelope original,
+  ) async {
+    final rename = original.renameShop;
+    final shopRows = await transaction.query(
+      'shops',
+      columns: ['version'],
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [rename.shopId],
+    );
+    if (shopRows.isEmpty) return const _RetryOutcome.abandoned();
+
+    final expectedVersion = shopRows.first['version'] as int;
+    await transaction.update(
+      'shops',
+      {
+        'name': rename.name,
+        'version': expectedVersion + 1,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: [rename.shopId],
+    );
+    return _RetryOutcome.rebuilt(
+      CommandEnvelope(
+        commandId: _uuid.v4(),
+        deviceId: original.deviceId,
+        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+        renameShop: RenameShop(
+          shopId: rename.shopId,
+          name: rename.name,
           expectedVersion: Int64(expectedVersion),
         ),
       ),

@@ -19,6 +19,7 @@ class SelectionSheet<T> extends StatefulWidget {
   final IconData icon;
   final void Function(T) onSelect;
   final Future<bool> Function(T)? onDelete;
+  final void Function(T item, String name)? onRename;
   final void Function(T)? onShare;
 
   final bool Function(T)? isShared;
@@ -37,6 +38,7 @@ class SelectionSheet<T> extends StatefulWidget {
     required this.icon,
     required this.onSelect,
     this.onDelete,
+    this.onRename,
     this.onShare,
     this.isShared,
     this.onCreate,
@@ -50,6 +52,9 @@ class SelectionSheet<T> extends StatefulWidget {
 class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
   final _nameController = TextEditingController();
   bool _creating = false;
+  T? _renaming;
+
+  bool get _editing => _creating || _renaming != null;
 
   @override
   void dispose() {
@@ -59,11 +64,30 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
 
   void _submitName() {
     final name = _nameController.text.trim();
-    if (name.isNotEmpty) widget.onCreate!(name);
+    if (name.isEmpty) return;
+    final renaming = _renaming;
+    if (renaming == null) {
+      widget.onCreate!(name);
+      return;
+    }
+    if (name != widget.getLabel(renaming)) widget.onRename!(renaming, name);
+    _cancelEditing();
   }
 
-  void _cancelCreating() => setState(() {
+  void _startRenaming(T item) => setState(() {
+    _renaming = item;
+    _nameController.value = TextEditingValue(
+      text: widget.getLabel(item),
+      selection: TextSelection(
+        baseOffset: 0,
+        extentOffset: widget.getLabel(item).length,
+      ),
+    );
+  });
+
+  void _cancelEditing() => setState(() {
     _creating = false;
+    _renaming = null;
     _nameController.clear();
   });
 
@@ -73,9 +97,9 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
     final keyboardOpen = keyboardHeight > 0;
     final spaceAbove = MediaQuery.sizeOf(context).height - keyboardHeight;
     return PopScope(
-      canPop: !_creating,
+      canPop: !_editing,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _cancelCreating();
+        if (!didPop) _cancelEditing();
       },
       child: Padding(
         padding: EdgeInsets.only(bottom: keyboardHeight),
@@ -106,7 +130,7 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
                   ),
                 ),
                 SizedBox(height: keyboardOpen ? 8 : 16),
-                if (!_creating)
+                if (!_editing)
                   Flexible(
                     child: SingleChildScrollView(
                       child: Column(
@@ -179,13 +203,35 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
                                 ),
                               );
 
-                              if (widget.onDelete != null) {
+                              if (widget.onDelete != null ||
+                                  widget.onRename != null) {
                                 return Dismissible(
                                   key: ValueKey(widget.getId(item)),
-                                  direction: DismissDirection.startToEnd,
+                                  direction: widget.onDelete == null
+                                      ? DismissDirection.endToStart
+                                      : widget.onRename == null
+                                      ? DismissDirection.startToEnd
+                                      : DismissDirection.horizontal,
                                   confirmDismiss: (direction) async {
+                                    if (direction ==
+                                        DismissDirection.endToStart) {
+                                      _startRenaming(item);
+                                      return false;
+                                    }
                                     return await widget.onDelete!(item);
                                   },
+                                  secondaryBackground: Container(
+                                    alignment: Alignment.centerRight,
+                                    padding: const EdgeInsets.only(right: 20),
+                                    color: AppStyles.textGray.withValues(
+                                      alpha: 0.2,
+                                    ),
+                                    child: const Icon(
+                                      Icons.edit,
+                                      color: Colors.black,
+                                      size: 28,
+                                    ),
+                                  ),
                                   background: Container(
                                     alignment: Alignment.centerLeft,
                                     padding: const EdgeInsets.only(left: 20),
@@ -207,7 +253,12 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
                       ),
                     ),
                   ),
-                if (widget.onCreate != null) ...[
+                if (_renaming != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: _buildNameField(),
+                  )
+                else if (widget.onCreate != null) ...[
                   if (!_creating) const SizedBox(height: 8),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -240,9 +291,11 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
     return EntryField(
       controller: _nameController,
       label: widget.createHint,
-      confirmLabel: widget.createLabel,
+      confirmLabel: _renaming == null
+          ? widget.createLabel
+          : context.l10n.rename,
       onSubmit: _submitName,
-      onTapOutside: (_) => _cancelCreating(),
+      onTapOutside: (_) => _cancelEditing(),
       autofocus: true,
       textCapitalization: TextCapitalization.sentences,
     );

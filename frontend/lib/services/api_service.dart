@@ -210,6 +210,16 @@ class ApiService {
     unawaited(_syncService.sync());
   }
 
+  Future<void> renameBasket(String basketId, String name) async {
+    final deviceId = await _deviceId.getDeviceId();
+    await _commands.renameBasket(
+      basketId: basketId,
+      name: name,
+      deviceId: deviceId,
+    );
+    unawaited(_syncService.sync());
+  }
+
   Future<void> addItemToBasket(String basketId, String itemName) async {
     final deviceId = await _deviceId.getDeviceId();
     await _commands.addBasketItem(
@@ -252,6 +262,12 @@ class ApiService {
     final shopId = await _commands.createShop(name, deviceId: deviceId);
     unawaited(_syncService.sync());
     return shopId;
+  }
+
+  Future<void> renameShop(String shopId, String name) async {
+    final deviceId = await _deviceId.getDeviceId();
+    await _commands.renameShop(shopId: shopId, name: name, deviceId: deviceId);
+    unawaited(_syncService.sync());
   }
 
   Future<void> deleteShop(String shopId) async {
