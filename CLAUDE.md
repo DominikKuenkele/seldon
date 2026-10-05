@@ -24,7 +24,7 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
 - Backend and app release separately, since they already ship separately: Watchtower
   updates the server nightly, Android users lag days behind. `task release:backend -- X.Y.Z`
   tags `backend-X.Y.Z` (image, Grafana dashboards); `task release:app -- X.Y.Z` tags
-  `app-X.Y.Z` (web image, APK for F-Droid, AAB for Play). Pushing the tag runs the CI,
+  `app-X.Y.Z` (web image, one APK per ABI for F-Droid, AAB for Play). Pushing the tag runs the CI,
   which runs `task check` first and builds nothing if it fails.
 - So the server must always accept older apps: protocol changes ship in a
   backward-compatible backend release first, then the app.

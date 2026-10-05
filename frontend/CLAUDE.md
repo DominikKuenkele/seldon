@@ -34,6 +34,14 @@ which signs out, wipes local data and forgets the old operator's legal links.
   Dart AOT library and native plugin libraries embed the build, pub cache and Flutter
   paths, so CI builds at F-Droid's paths (`build_android` in `.gitlab-ci.yml`, the
   recipe in `fdroid/`). Check with two clean builds at the same path.
+- F-Droid gets one APK per ABI, each built on its own (as F-Droid builds them). Their
+  versionCode is 10 × the pubspec build number + 1 (armeabi-v7a), 2 (arm64-v8a) or 4
+  (x86_64); Play's AAB gets + 9 (`app/build.gradle.kts`). Unlike Flutter's ABI × 1000 it
+  has no limit, and Play stays above F-Droid within a release, so users can switch from
+  F-Droid to Play at once and back with the next release (Android refuses downgrades).
+  The recipe's `VercodeOperation` and `publish_apk` in CI repeat the scheme.
+- `libsqlite3.so` is not bundled (a `hooks` user define in `pubspec.yaml`): on Android,
+  sqflite uses the system's SQLite, the `sqlite3` package is only for web and tests.
 
 ## Generated files
 

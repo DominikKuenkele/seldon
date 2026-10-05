@@ -35,6 +35,14 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   sqflite_common_ffi: ^2.4.3
 
+# sqflite uses Android's own SQLite; the sqlite3 package (web and tests only) would
+# otherwise bundle a prebuilt one downloaded from GitHub.
+hooks:
+  user_defines:
+    sqlite3:
+      source:
+        android: system
+
 flutter:
   generate: true
   uses-material-design: true
