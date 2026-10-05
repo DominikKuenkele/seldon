@@ -30,7 +30,8 @@ variables:
     - export VERSION="${CI_COMMIT_TAG#app-}"
     - |
       grep -Eq "^version: $VERSION\+[0-9]+$" frontend/pubspec.yaml || { echo "frontend/pubspec.yaml is not at $VERSION" >&2; exit 1; }
-    - export BUILD_NUMBER="$(sed -n -E 's/^version: .*\+([0-9]+)$/\1/p' frontend/pubspec.yaml)"
+    - |
+      export BUILD_NUMBER="$(sed -n -E 's/^version: .*\+([0-9]+)$/\1/p' frontend/pubspec.yaml)"
 
 # Rootful BuildKit in the runner's privileged containers. Docker on the server is rootless,
 # so its root is already an unprivileged user, and a container has too few user ids for
