@@ -173,11 +173,11 @@
   "authSecondFactorHint": "Enter the 6-digit code from your authenticator app, or one of your recovery codes.",
   "authCode": "Code",
   "authConfirm": "Confirm",
-  "authSetupTitle": "Set up your authenticator",
-  "authSetupHint": "Scan the QR code with an authenticator app, then enter the code it shows.",
+  "authSetupTitle": "Set up an authenticator app",
+  "authSetupHint": "Scan the QR code with an authenticator app, for example 2FAS or Bitwarden Authenticator, then enter the code it shows.",
   "authSetupManual": "Or enter this key manually:",
   "authRecoveryTitle": "Your recovery codes",
-  "authRecoveryHint": "If you lose your authenticator, each of these codes works once instead. Store them somewhere safe, they are not shown again.",
+  "authRecoveryHint": "If you lose your authenticator app, each of these codes works once instead. Store them somewhere safe, they are not shown again.",
   "authRecoveryCopy": "Copy codes",
   "authRecoveryCopied": "Copied",
   "authRecoverySaved": "I've saved them",
@@ -225,7 +225,7 @@
   "authResetTitle": "Can't sign in?",
   "authResetHint": "If {email} has an account, we sent a code to it. You also need a code from your authenticator app or one of your recovery codes. Afterwards you can add a new passkey in the settings.",
   "authEmailCode": "Code from the email",
-  "authSecondFactorCode": "Authenticator or recovery code",
+  "authSecondFactorCode": "One-time code from an authenticator app, or recovery code",
   "@authResetHint": {
     "placeholders": {
       "email": {
@@ -252,7 +252,7 @@
   "accountRemoveAuthenticator": "Remove authenticator app",
   "errorLastWayIn": "That would leave no way to sign in",
   "authUseRecoveryCode": "Use a recovery code instead",
-  "authUseAuthenticatorCode": "Use an authenticator code",
+  "authUseAuthenticatorCode": "Use a one-time code",
   "legalImprint": "Legal notice",
   "legalPrivacy": "Privacy policy",
   "legalUnavailable": "Not available offline yet. Open it once while connected, then it's saved on this device.",
