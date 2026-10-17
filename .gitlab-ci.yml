@@ -33,29 +33,24 @@ variables:
     - |
       export BUILD_NUMBER="$(sed -n -E 's/^version: .*\+([0-9]+)$/\1/p' frontend/pubspec.yaml)"
 
-# Rootful BuildKit in the runner's privileged containers. Docker on the server is rootless,
-# so its root is already an unprivileged user, and a container has too few user ids for
-# BuildKit's own rootless mode.
-.buildkit:
-  image:
-    name: moby/buildkit:v0.33.1
-    # Its entrypoint is buildkitd itself; the job script starts it via buildctl-daemonless.sh.
-    entrypoint: [""]
+# The runner mounts the socket of its own rootless daemon, which only runs CI.
+.docker:
+  image: docker:29.8.1-cli
 
-# Built on every release, but unchanged layers come from the registry cache, so this is
+# Built on every release, but unchanged layers come from the daemon's build cache, so this is
 # quick unless its Dockerfile or FLUTTER_VERSION changed.
 build_flutter_image:
-  extends: [.release, .buildkit]
+  extends: [.release, .docker]
   stage: prepare
   script:
-    - ci/build-image.sh ci/flutter-android ci/flutter-android flutter-android "$FLUTTER_IMAGE" FLUTTER_VERSION="$FLUTTER_VERSION"
+    - ci/build-image.sh ci/flutter-android ci/flutter-android "$FLUTTER_IMAGE" FLUTTER_VERSION="$FLUTTER_VERSION"
 
 build_check_image:
-  extends: [.release, .buildkit]
+  extends: [.release, .docker]
   stage: prepare
   needs: [build_flutter_image]
   script:
-    - ci/build-image.sh ci/check ci/check check "$CHECK_IMAGE" FLUTTER_IMAGE="$FLUTTER_IMAGE" RUST_VERSION="$RUST_VERSION"
+    - ci/build-image.sh ci/check ci/check "$CHECK_IMAGE" FLUTTER_IMAGE="$FLUTTER_IMAGE" RUST_VERSION="$RUST_VERSION"
 
 check:
   extends: .release
@@ -81,10 +76,10 @@ check:
     - task check
 
 build_backend:
-  extends: [.backend_release, .buildkit]
+  extends: [.backend_release, .docker]
   stage: build
   script:
-    - ci/build-image.sh . backend backend "$CI_REGISTRY_IMAGE/backend:$VERSION,$CI_REGISTRY_IMAGE/backend:latest" RUST_VERSION="$RUST_VERSION"
+    - ci/build-image.sh . backend "$CI_REGISTRY_IMAGE/backend:$VERSION,$CI_REGISTRY_IMAGE/backend:latest" RUST_VERSION="$RUST_VERSION"
 
 publish_dashboards:
   extends: .backend_release
@@ -109,10 +104,10 @@ publish_dashboards:
       done
 
 build_frontend:
-  extends: [.app_release, .buildkit]
+  extends: [.app_release, .docker]
   stage: build
   script:
-    - ci/build-image.sh frontend frontend frontend "$CI_REGISTRY_IMAGE/frontend:$VERSION,$CI_REGISTRY_IMAGE/frontend:latest"
+    - ci/build-image.sh frontend frontend "$CI_REGISTRY_IMAGE/frontend:$VERSION,$CI_REGISTRY_IMAGE/frontend:latest"
       FLUTTER_IMAGE="$FLUTTER_IMAGE" API_URL="$SELDON_API_URL"
 
 build_android:
