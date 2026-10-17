@@ -12,7 +12,7 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
 - `task be:up`: backend on :3000. `task fe:up` (Android) / `task fe:web:up` (web on :8080);
   the backend address comes from `API_URL` in the git-ignored root `.env`.
 - `task check` (alias `pc`): lint, all tests, then security. Run it before committing; CI
-  runs it on merge requests and builds releases (see below).
+  runs it on merge requests and before every delivery (see below).
 - `task lint`: rustfmt, pedantic clippy, cargo-deny, dart format, the Dart analyzer. Keep
   it clean.
 - `task security`: dependency advisories, secrets (gitleaks), no Google Play Services in
@@ -21,11 +21,15 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
 
 ## Releasing
 
-- Backend and app release separately, since they already ship separately: Watchtower
-  updates the server nightly, Android users lag days behind. `task release:backend -- X.Y.Z`
-  tags `backend-X.Y.Z` (image, Grafana dashboards); `task release:app -- X.Y.Z` tags
-  `app-X.Y.Z` (web image, one APK per ABI for F-Droid, AAB for Play). Pushing the tag runs the CI,
-  which runs `task check` first and builds nothing if it fails.
+- Backend and web are delivered on every merge to `main`: its pipeline runs `task check`, builds
+  both images as `<date>-<pipeline>` and `:latest`, publishes the Grafana dashboards and records
+  a GitLab release `deploy-<version>` with the merged MRs. To roll back, revert on `main`.
+- The Android app releases deliberately, through a release MR: `task release:app -- X.Y.Z`
+  (or an issue labelled `agent-release`) bumps `version: X.Y.Z+<code>` in
+  `frontend/pubspec.yaml` (code + 1) with the store changelogs
+  `fastlane/metadata/android/{en-US,de-DE}/changelogs/<code>.txt`. Merging it makes
+  `tag_app_release` tag `app-X.Y.Z`, whose pipeline builds one APK per ABI for F-Droid and the
+  AAB for Play. Never tag by hand.
 - So the server must always accept older apps: protocol changes ship in a
   backward-compatible backend release first, then the app.
 - The app version is `frontend/pubspec.yaml`'s, because F-Droid reads it from source.

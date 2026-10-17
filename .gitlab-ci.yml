@@ -12,16 +12,18 @@ variables:
   CHECK_IMAGE: $CI_REGISTRY_IMAGE/ci/check:flutter-$FLUTTER_VERSION-rust-$RUST_VERSION
   ANDROID_PACKAGE: de.dominikkuenkele.seldon
 
-.release:
+.main_or_app_release:
   rules:
-    - if: $CI_COMMIT_TAG =~ /^(backend|app)-\d+\.\d+\.\d+$/
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG =~ /^app-\d+\.\d+\.\d+$/
 
-.backend_release:
+# Backend and web are delivered on every merge to main.
+.delivery:
   rules:
-    - if: $CI_COMMIT_TAG =~ /^backend-\d+\.\d+\.\d+$/
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   before_script:
-    - export VERSION="${CI_COMMIT_TAG#backend-}"
-    - grep -qx "version = \"$VERSION\"" backend/Cargo.toml || { echo "backend/Cargo.toml is not at $VERSION" >&2; exit 1; }
+    # From the pipeline's creation time, so all its jobs agree even across midnight
+    - export VERSION="$(echo "${CI_PIPELINE_CREATED_AT%%T*}" | tr - .)-$CI_PIPELINE_IID"
 
 .app_release:
   rules:
@@ -37,27 +39,27 @@ variables:
 .docker:
   image: docker:29.8.1-cli
 
-# Built on every release, but unchanged layers come from the daemon's build cache, so this is
-# quick unless its Dockerfile or FLUTTER_VERSION changed.
+# Built on every main and app pipeline, but unchanged layers come from the daemon's build cache,
+# so this is quick unless its Dockerfile or FLUTTER_VERSION changed.
 build_flutter_image:
-  extends: [.release, .docker]
+  extends: [.main_or_app_release, .docker]
   stage: prepare
   script:
     - ci/build-image.sh ci/flutter-android ci/flutter-android "$FLUTTER_IMAGE" FLUTTER_VERSION="$FLUTTER_VERSION"
 
 build_check_image:
-  extends: [.release, .docker]
+  extends: [.main_or_app_release, .docker]
   stage: prepare
   needs: [build_flutter_image]
   script:
     - ci/build-image.sh ci/check ci/check "$CHECK_IMAGE" FLUTTER_IMAGE="$FLUTTER_IMAGE" RUST_VERSION="$RUST_VERSION"
 
-# Also on merge requests (e.g. the agent's), with the check image of the last release: an MR
-# that changes FLUTTER_VERSION or RUST_VERSION finds no image until the next release builds it.
+# On merge requests with the check image of the last main pipeline: an MR that changes
+# FLUTTER_VERSION or RUST_VERSION finds no image until it is merged.
 check:
   stage: check
   rules:
-    - !reference [.release, rules]
+    - !reference [.main_or_app_release, rules]
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   image: $CHECK_IMAGE
   services:
@@ -80,18 +82,19 @@ check:
     - task check
 
 build_backend:
-  extends: [.backend_release, .docker]
+  extends: [.delivery, .docker]
   stage: build
   script:
-    - ci/build-image.sh . backend "$CI_REGISTRY_IMAGE/backend:$VERSION,$CI_REGISTRY_IMAGE/backend:latest" RUST_VERSION="$RUST_VERSION"
+    - ci/build-image.sh . backend "$CI_REGISTRY_IMAGE/backend:$VERSION,$CI_REGISTRY_IMAGE/backend:latest"
+      RUST_VERSION="$RUST_VERSION" VERSION="$VERSION"
 
 publish_dashboards:
-  extends: .backend_release
+  extends: .delivery
   stage: publish
   environment: grafana
   image: alpine:3.24
   rules:
-    - if: $CI_COMMIT_TAG =~ /^backend-\d+\.\d+\.\d+$/ && $GRAFANA_URL
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $GRAFANA_URL
   script:
     - apk add --no-cache curl jq
     - |
@@ -101,14 +104,14 @@ publish_dashboards:
       case "$status" in 200|409|412) ;; *) echo "Creating the Grafana folder failed: $status" >&2; exit 1 ;; esac
     - |
       for dashboard in backend/observability/grafana/dashboards/*.json; do
-        jq --arg tag "$CI_COMMIT_TAG" '{dashboard: (.id = null), folderUid: "seldon", overwrite: true, message: $tag}' "$dashboard" \
+        jq --arg tag "$VERSION" '{dashboard: (.id = null), folderUid: "seldon", overwrite: true, message: $tag}' "$dashboard" \
           | curl -sf -X POST "$GRAFANA_URL/api/dashboards/db" \
               -H "Authorization: Bearer $GRAFANA_TOKEN" -H 'Content-Type: application/json' -d @- \
           || { echo "Pushing $dashboard failed" >&2; exit 1; }
       done
 
 build_frontend:
-  extends: [.app_release, .docker]
+  extends: [.delivery, .docker]
   stage: build
   script:
     - ci/build-image.sh frontend frontend "$CI_REGISTRY_IMAGE/frontend:$VERSION,$CI_REGISTRY_IMAGE/frontend:latest"
@@ -189,3 +192,38 @@ publish_play:
       --aab "dist/seldon-$VERSION.aab" --track internal --release_status "${PLAY_RELEASE_STATUS:-completed}"
       --metadata_path fastlane/metadata/android
       --skip_upload_metadata --skip_upload_images --skip_upload_screenshots --skip_upload_apk
+
+deliver:
+  extends: .delivery
+  stage: publish
+  image: alpine:3.24
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - apk add --no-cache git curl jq
+    - notes=$(sh ci/release-notes.sh 'deploy-*')
+    - |
+      jq -n --arg tag "deploy-$VERSION" --arg ref "$CI_COMMIT_SHA" --arg notes "$notes" \
+        '{tag_name: $tag, ref: $ref, name: $tag, description: $notes}' \
+        | curl -sf -X POST -H "JOB-TOKEN: $CI_JOB_TOKEN" -H 'Content-Type: application/json' \
+            "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases" -d @-
+
+# A merged release MR (task release:app, or an agent-release issue) bumped pubspec.yaml; its tag
+# starts the app pipeline. The job token can't create tags, hence RELEASE_TOKEN.
+tag_app_release:
+  stage: publish
+  image: alpine:3.24
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $RELEASE_TOKEN
+  script:
+    - apk add --no-cache curl
+    - version="$(sed -n -E 's/^version: ([0-9.]+)\+[0-9]+$/\1/p' frontend/pubspec.yaml)"
+    - |
+      if curl -sf -o /dev/null -H "PRIVATE-TOKEN: $RELEASE_TOKEN" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/repository/tags/app-$version"; then
+        echo "app-$version is already tagged"
+      else
+        curl -sf -X POST -H "PRIVATE-TOKEN: $RELEASE_TOKEN" --data-urlencode "tag_name=app-$version" \
+          --data-urlencode "ref=$CI_COMMIT_SHA" --data-urlencode "message=Seldon $version" \
+          "$CI_API_V4_URL/projects/$CI_PROJECT_ID/repository/tags" > /dev/null
+        echo "Tagged app-$version"
+      fi

@@ -35,47 +35,30 @@ tasks:
       - docker compose --profile auth --profile observability down -v
       - task: deps:up
 
-  release:backend:
-    desc: >
-      Version the backend and tag it (`task release:backend -- 1.2.3`); pushing the tag
-      builds the image and publishes the dashboards
-    vars:
-      VERSION: "{{.CLI_ARGS}}"
-    preconditions:
-      - sh: echo "{{.VERSION}}" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'
-        msg: "Pass the version: task release:backend -- 1.2.3"
-      - sh: git diff --quiet HEAD
-        msg: Commit or stash your changes first
-    cmds:
-      - sed -i '0,/^version = ".*"$/s//version = "{{.VERSION}}"/' backend/Cargo.toml
-      - cd backend && cargo metadata --format-version 1 > /dev/null
-      - git diff --quiet -- backend/Cargo.toml backend/Cargo.lock || git commit -m "release backend {{.VERSION}}" backend/Cargo.toml backend/Cargo.lock
-      - git tag "backend-{{.VERSION}}"
-      - echo "Tagged backend-{{.VERSION}}; push with git push --atomic origin HEAD backend-{{.VERSION}}"
-
   release:app:
     desc: >
-      Version the app, bump its version code and tag it (`task release:app -- 1.2.3`);
-      pushing the tag builds the web image and the Android app for both stores
+      Open the merge request for an app release (`task release:app -- 1.2.3`): bumps version and
+      version code; merging it tags app-X.Y.Z, which builds the Android app for both stores
     vars:
       VERSION: "{{.CLI_ARGS}}"
       CODE:
         sh: |
           echo $(( $(sed -nE 's/^version: .*\+([0-9]+)$/\1/p' frontend/pubspec.yaml) + 1 ))
+      BRANCH: release/app-{{.VERSION}}
     preconditions:
       - sh: echo "{{.VERSION}}" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'
         msg: "Pass the version: task release:app -- 1.2.3"
       - sh: git diff --quiet HEAD
         msg: Commit or stash your changes first
-      - sh: test -f fastlane/metadata/android/en-US/changelogs/{{.CODE}}.txt
-        msg: "Write the release notes first: fastlane/metadata/android/<locale>/changelogs/{{.CODE}}.txt"
+      - sh: test -f fastlane/metadata/android/en-US/changelogs/{{.CODE}}.txt -a -f fastlane/metadata/android/de-DE/changelogs/{{.CODE}}.txt
+        msg: "Write the release notes first: fastlane/metadata/android/{en-US,de-DE}/changelogs/{{.CODE}}.txt"
     cmds:
+      - git switch -c {{.BRANCH}}
       - |
         sed -i -E 's/^version: .*$/version: {{.VERSION}}+{{.CODE}}/' frontend/pubspec.yaml
       - git add frontend/pubspec.yaml fastlane/metadata/android
       - git commit -m "release app {{.VERSION}}"
-      - git tag "app-{{.VERSION}}"
-      - echo "Tagged app-{{.VERSION}} (version code {{.CODE}}); push with git push --atomic origin HEAD app-{{.VERSION}}"
+      - git push -o merge_request.create -o merge_request.target=main -o "merge_request.title=Release app {{.VERSION}}" origin {{.BRANCH}}
 
   check:
     desc: >

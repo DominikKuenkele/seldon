@@ -1,2 +1,4 @@
 # Must follow FLUTTER_VERSION and RUST_VERSION in .gitlab-ci.yml (CHECK_IMAGE)
 image = "registry.dominik-kuenkele.de/dominik/seldon/ci/check:flutter-3.47.5-rust-1.98.1"
+writable = ["/home/vagrant/build/srclib/flutter", "/usr/local/cargo"]
+auto_merge = "shadow"

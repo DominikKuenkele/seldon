@@ -14,7 +14,8 @@ COPY backend/src ./src
 COPY backend/migrations ./migrations
 COPY backend/config ./config
 
-RUN cargo build --release --locked
+ARG VERSION=""
+RUN SELDON_VERSION="${VERSION}" cargo build --release --locked
 
 FROM debian:trixie-slim
 

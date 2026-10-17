@@ -16,6 +16,14 @@ const SERVICE_NAME: &str = "seldon-backend";
 /// default leaves rate windows without two samples.
 const METRIC_EXPORT_INTERVAL: Duration = Duration::from_secs(15);
 
+/// The delivery version CI builds in (`<date>-<pipeline>`); Cargo.toml's for local builds.
+fn service_version() -> &'static str {
+    match option_env!("SELDON_VERSION") {
+        Some(version) if !version.is_empty() => version,
+        _ => env!("CARGO_PKG_VERSION"),
+    }
+}
+
 pub struct Telemetry {
     tracers: SdkTracerProvider,
     loggers: SdkLoggerProvider,
@@ -37,7 +45,7 @@ impl Telemetry {
             .with_service_name(SERVICE_NAME)
             .with_attributes(
                 [
-                    Some(KeyValue::new("service.version", env!("CARGO_PKG_VERSION"))),
+                    Some(KeyValue::new("service.version", service_version())),
                     environment
                         .map(|name| KeyValue::new("deployment.environment.name", name.to_string())),
                 ]
