@@ -88,6 +88,9 @@ these replace the conventions above where they differ:
 
 - The design discussion already happened: the issue was judged clear enough, or its plan was
   approved. Implement it; don't stop to ask.
-- The toolchain (Rust, Flutter, `task`, Postgres) may be missing in the agent's environment.
-  Use what is there for quick checks; the merge request's pipeline runs `task check`.
-- Never start dev servers or the integration and end-to-end suites yourself.
+- You run in the CI check image (Rust, Flutter, `task`), without Postgres. Checks that fit:
+  `task be:lint`, `cargo build --tests` and `cargo test --lib` in `backend/`, `task fe:lint`,
+  `task fe:test`. Not
+  `task be:test`, `task test` or `task check`: they need a database; the merge request's pipeline
+  runs them.
+- Never start dev servers.
