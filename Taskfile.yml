@@ -58,7 +58,7 @@ tasks:
         sed -i -E 's/^version: .*$/version: {{.VERSION}}+{{.CODE}}/' frontend/pubspec.yaml
       - git add frontend/pubspec.yaml fastlane/metadata/android
       - git commit -m "release app {{.VERSION}}"
-      - git push -o merge_request.create -o merge_request.target=main -o "merge_request.title=Release app {{.VERSION}}" origin {{.BRANCH}}
+      - git push -o merge_request.create -o merge_request.target=master -o "merge_request.title=Release app {{.VERSION}}" origin {{.BRANCH}}
 
   check:
     desc: >

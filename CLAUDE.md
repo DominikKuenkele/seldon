@@ -21,9 +21,9 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
 
 ## Releasing
 
-- Backend and web are delivered on every merge to `main`: its pipeline runs `task check`, builds
+- Backend and web are delivered on every merge to `master`: its pipeline runs `task check`, builds
   both images as `<date>-<pipeline>` and `:latest`, publishes the Grafana dashboards and records
-  a GitLab release `deploy-<version>` with the merged MRs. To roll back, revert on `main`.
+  a GitLab release `deploy-<version>` with the merged MRs. To roll back, revert on `master`.
 - The Android app releases deliberately, through a release MR: `task release:app -- X.Y.Z`
   (or an issue labelled `agent-release`) bumps `version: X.Y.Z+<code>` in
   `frontend/pubspec.yaml` (code + 1) with the store changelogs

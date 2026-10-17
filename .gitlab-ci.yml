@@ -196,6 +196,8 @@ deliver:
     GIT_DEPTH: 0
   script:
     - apk add --no-cache git curl jq
+    # Branch pipelines fetch no tags
+    - git fetch --quiet --tags origin
     - notes=$(sh ci/release-notes.sh 'deploy-*')
     - |
       jq -n --arg tag "deploy-$VERSION" --arg ref "$CI_COMMIT_SHA" --arg notes "$notes" \
@@ -210,13 +212,14 @@ release_app:
   image: alpine:3.24
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [frontend/pubspec.yaml]
   script:
     - apk add --no-cache git curl jq
     - |
       version="$(sed -n -E 's/^version: ([0-9.]+)\+[0-9]+$/\1/p' frontend/pubspec.yaml)"
       code="$(sed -n -E 's/^version: .*\+([0-9]+)$/\1/p' frontend/pubspec.yaml)"
     - |
-      if git rev-parse -q --verify "refs/tags/app-$version" > /dev/null; then
+      if git ls-remote --exit-code --tags origin "app-$version" > /dev/null; then
         echo "app-$version is already released"
         exit 0
       fi
