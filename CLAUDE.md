@@ -28,7 +28,7 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
   (or an issue labelled `agent-release`) bumps `version: X.Y.Z+<code>` in
   `frontend/pubspec.yaml` (code + 1) with the store changelogs
   `fastlane/metadata/android/{en-US,de-DE}/changelogs/<code>.txt`. Merging it makes
-  `tag_app_release` tag `app-X.Y.Z`, whose pipeline builds one APK per ABI for F-Droid and the
+  `release_app` create the GitLab release `app-X.Y.Z` with its tag, whose pipeline builds one APK per ABI for F-Droid and the
   AAB for Play. Never tag by hand.
 - So the server must always accept older apps: protocol changes ship in a
   backward-compatible backend release first, then the app.
