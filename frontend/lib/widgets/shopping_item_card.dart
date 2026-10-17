@@ -75,45 +75,47 @@ class ShoppingItemCard extends StatelessWidget {
               ),
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              padding: const EdgeInsets.only(left: 8, right: 20),
               child: Row(
                 children: [
                   _buildCheckbox(),
-                  const SizedBox(width: 12),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                item.name,
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  color: Colors.black,
-                                  decoration: isConsumed
-                                      ? TextDecoration.lineThrough
-                                      : null,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  item.name,
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    color: Colors.black,
+                                    decoration: isConsumed
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
                                 ),
                               ),
-                            ),
-                            if (item.amount.isNotEmpty) ...[
-                              const SizedBox(width: 8),
-                              AmountPill(item.amount),
+                              if (item.amount.isNotEmpty) ...[
+                                const SizedBox(width: 8),
+                                AmountPill(item.amount),
+                              ],
                             ],
-                          ],
-                        ),
-                        if (debugCaption != null)
-                          Text(
-                            debugCaption!,
-                            style: TextStyle(
-                              fontFamily: 'monospace',
-                              fontSize: 11,
-                              color: AppStyles.textGray,
-                            ),
                           ),
-                      ],
+                          if (debugCaption != null)
+                            Text(
+                              debugCaption!,
+                              style: TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 11,
+                                color: AppStyles.textGray,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   _buildDeleteButton(),
@@ -128,18 +130,22 @@ class ShoppingItemCard extends StatelessWidget {
 
   Widget _buildCheckbox() {
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onConsume,
-      child: Container(
-        width: 24,
-        height: 24,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.black, width: 2),
-          color: isConsumed ? Colors.black : Colors.transparent,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+        child: Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.black, width: 2),
+            color: isConsumed ? Colors.black : Colors.transparent,
+          ),
+          child: isConsumed
+              ? const Icon(Icons.check, size: 14, color: Colors.white)
+              : null,
         ),
-        child: isConsumed
-            ? const Icon(Icons.check, size: 14, color: Colors.white)
-            : null,
       ),
     );
   }
@@ -147,13 +153,16 @@ class ShoppingItemCard extends StatelessWidget {
   Widget _buildDeleteButton() {
     return GestureDetector(
       onTap: onDelete,
-      child: Container(
-        width: 32,
-        height: 32,
-        alignment: Alignment.center,
-        child: Text(
-          '×',
-          style: TextStyle(fontSize: 24, color: AppStyles.textGray),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Container(
+          width: 32,
+          height: 32,
+          alignment: Alignment.center,
+          child: Text(
+            '×',
+            style: TextStyle(fontSize: 24, color: AppStyles.textGray),
+          ),
         ),
       ),
     );
