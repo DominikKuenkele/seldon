@@ -12,7 +12,7 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
 - `task be:up`: backend on :3000. `task fe:up` (Android) / `task fe:web:up` (web on :8080);
   the backend address comes from `API_URL` in the git-ignored root `.env`.
 - `task check` (alias `pc`): lint, all tests, then security. Run it before committing; CI
-  only builds releases (see below).
+  runs it on merge requests and builds releases (see below).
 - `task lint`: rustfmt, pedantic clippy, cargo-deny, dart format, the Dart analyzer. Keep
   it clean.
 - `task security`: dependency advisories, secrets (gitleaks), no Google Play Services in
@@ -80,3 +80,14 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
   comments that restate the signature, no narration of the change. Design rationale
   belongs in the `CLAUDE.md` files. Check the diff for added comments before finishing.
 - Backend migrations run on startup; adding a file under `backend/migrations/` is enough.
+
+## Automated agent runs
+
+When you run as the GitLab agent (implementing an issue in CI, not in a session with the user),
+these replace the conventions above where they differ:
+
+- The design discussion already happened: the issue was judged clear enough, or its plan was
+  approved. Implement it; don't stop to ask.
+- The toolchain (Rust, Flutter, `task`, Postgres) may be missing in the agent's environment.
+  Use what is there for quick checks; the merge request's pipeline runs `task check`.
+- Never start dev servers or the integration and end-to-end suites yourself.

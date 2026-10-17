@@ -52,9 +52,13 @@ build_check_image:
   script:
     - ci/build-image.sh ci/check ci/check "$CHECK_IMAGE" FLUTTER_IMAGE="$FLUTTER_IMAGE" RUST_VERSION="$RUST_VERSION"
 
+# Also on merge requests (e.g. the agent's), with the check image of the last release: an MR
+# that changes FLUTTER_VERSION or RUST_VERSION finds no image until the next release builds it.
 check:
-  extends: .release
   stage: check
+  rules:
+    - !reference [.release, rules]
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   image: $CHECK_IMAGE
   services:
     - name: postgres:16-alpine
