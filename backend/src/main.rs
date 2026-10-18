@@ -7,9 +7,12 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let (config_file, print_legal_record) = arguments()?;
+    let (config_file, mode) = arguments()?;
     let config = Config::load(&config_file)?;
-    if print_legal_record {
+    if mode == Mode::Healthcheck {
+        return webserver::healthcheck(config.application.port).await;
+    }
+    if mode == Mode::LegalRecord {
         let documents = LegalDocuments::new(&config).ok_or("the config has no legal.operator")?;
         std::io::Write::write_all(&mut std::io::stdout(), documents.record()?.as_bytes())?;
         return Ok(());
@@ -34,8 +37,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     served
 }
 
-/// `--legal-record` prints the Art. 30 record for this config instead of serving.
-fn arguments() -> Result<(String, bool), &'static str> {
+#[derive(PartialEq)]
+enum Mode {
+    Serve,
+    LegalRecord,
+    Healthcheck,
+}
+
+/// `--legal-record` prints the Art. 30 record for this config instead of serving;
+/// `healthcheck` fails unless the backend on the configured port answers.
+fn arguments() -> Result<(String, Mode), &'static str> {
     let mut args = std::env::args().skip(1);
     match (
         args.next().as_deref(),
@@ -43,11 +54,14 @@ fn arguments() -> Result<(String, bool), &'static str> {
         args.next().as_deref(),
         args.next(),
     ) {
-        (Some("--config-file" | "-c"), Some(path), None, None) => Ok((path, false)),
+        (Some("--config-file" | "-c"), Some(path), None, None) => Ok((path, Mode::Serve)),
         (Some("--config-file" | "-c"), Some(path), Some("--legal-record"), None) => {
-            Ok((path, true))
+            Ok((path, Mode::LegalRecord))
         }
-        _ => Err("usage: seldon --config-file <path> [--legal-record]"),
+        (Some("--config-file" | "-c"), Some(path), Some("healthcheck"), None) => {
+            Ok((path, Mode::Healthcheck))
+        }
+        _ => Err("usage: seldon --config-file <path> [--legal-record | healthcheck]"),
     }
 }
 

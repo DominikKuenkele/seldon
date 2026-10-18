@@ -205,6 +205,10 @@ Traces, logs and metrics go over OTLP to `tracing.otlp_endpoint`; unset exports 
 `contracts/`. Production config starts from `config/prod.yaml`; `SELDON__SECTION__KEY`
 environment variables override it, so secrets can stay out of the file.
 
+The image's `HEALTHCHECK` runs `seldon healthcheck`, since the runtime image has no curl or
+wget. It calls `GET /health`, which answers as long as the process serves requests and
+touches no dependency, so a database outage doesn't mark the backend unhealthy.
+
 ## Known gaps
 
 - Basket and shop names aren't unique, e.g. after being added to someone else's.

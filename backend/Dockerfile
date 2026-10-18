@@ -34,4 +34,7 @@ ENV RUST_LOG=info
 
 EXPOSE 3000
 
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD ["./seldon", "--config-file", "/etc/seldon/config.yaml", "healthcheck"]
+
 CMD ["./seldon", "--config-file", "/etc/seldon/config.yaml"]
