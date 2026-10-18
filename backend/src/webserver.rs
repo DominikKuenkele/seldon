@@ -1,7 +1,7 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::http::{
-    HeaderName, HeaderValue, Method,
+    HeaderName, HeaderValue, Method, StatusCode,
     header::{ACCEPT_LANGUAGE, AUTHORIZATION, CONTENT_TYPE},
 };
 use axum::{
@@ -22,6 +22,7 @@ use crate::{
 };
 
 const MAINTENANCE_INTERVAL: Duration = Duration::from_hours(1);
+const HEALTHCHECK_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub async fn start_webserver(di_container: DIContainer) -> Result<(), Box<dyn std::error::Error>> {
     let addr = SocketAddr::from(([0, 0, 0, 0], di_container.config.application.port));
@@ -278,6 +279,22 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
             crate::api::middleware::telemetry::trace_request,
         ))
         .layer(cors)
+        .route("/health", get(health))
+}
+
+async fn health() -> StatusCode {
+    StatusCode::OK
+}
+
+pub async fn healthcheck(port: u16) -> Result<(), Box<dyn std::error::Error>> {
+    reqwest::Client::builder()
+        .timeout(HEALTHCHECK_TIMEOUT)
+        .build()?
+        .get(format!("http://127.0.0.1:{port}/health"))
+        .send()
+        .await?
+        .error_for_status()?;
+    Ok(())
 }
 
 fn cors(web_origins: &[String]) -> CorsLayer {

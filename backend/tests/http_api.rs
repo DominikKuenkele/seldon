@@ -405,6 +405,16 @@ async fn only_the_configured_web_app_may_call_from_a_browser() {
 }
 
 #[tokio::test]
+async fn health_answers_without_a_session() {
+    let (pool, _) = common::setup().await;
+    let app = seldon::webserver::router(&common::di(pool));
+
+    let (status, _) = send(&app, get("/health", None)).await;
+
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn legal_pages_of_the_operator_are_public() {
     let (pool, _) = common::setup().await;
     let mut config = common::test_config();
