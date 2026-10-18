@@ -287,6 +287,7 @@ async fn health() -> StatusCode {
 }
 
 pub async fn healthcheck(port: u16) -> Result<(), Box<dyn std::error::Error>> {
+    crate::infrastructure::tls::install_crypto_provider();
     reqwest::Client::builder()
         .timeout(HEALTHCHECK_TIMEOUT)
         .build()?
