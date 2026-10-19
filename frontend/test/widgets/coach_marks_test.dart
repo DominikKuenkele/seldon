@@ -80,6 +80,31 @@ void main() {
     expect(tour.done, 1);
   });
 
+  testWidgets('swiping down finishes the last step only', (tester) async {
+    final tour = Tour();
+    await tour.pump(tester, [
+      tour.step(tour.bottom, 'one'),
+      tour.step(tour.top, 'two'),
+    ]);
+
+    await tester.dragFrom(const Offset(200, 200), const Offset(0, 200));
+    await tester.pumpAndSettle();
+    expect(tour.done, 0);
+    expect(find.text('one'), findsOneWidget);
+
+    await tester.tapAt(const Offset(5, 300));
+    await tester.pumpAndSettle();
+    expect(find.text('two'), findsOneWidget);
+
+    await tester.dragFrom(const Offset(200, 200), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(tour.done, 0);
+
+    await tester.dragFrom(const Offset(200, 200), const Offset(0, 200));
+    await tester.pumpAndSettle();
+    expect(tour.done, 1);
+  });
+
   testWidgets('each step is announced once when it appears', (tester) async {
     final tour = Tour();
     final shown = <String>[];
