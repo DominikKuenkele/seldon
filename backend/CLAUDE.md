@@ -160,9 +160,15 @@ would need the full history everywhere and could diverge.
   lives only in the shop's snapshot, which is how clients get it.
 - One order per shop, fed by every basket and member. Trips are split per user and basket
   at 45 minutes without a purchase; within a trip every earlier item counts as before every
-  later one.
-- The solver is deterministic (fixed seeds, nodes sorted by id). Old trips decay with
-  `ordering.half_life_trips`.
+  later one, not just the previous one, so one detour can't outweigh the rest of a trip.
+  An item bought twice in a trip adds equal weight in both directions for the items in
+  between, which never changes the order, so repeats are kept.
+- The solver starts greedily: repeatedly the item with the least weight left before it,
+  so a history without contradictions gets an order without conflicts. Then it moves
+  single items to wherever conflicts drop most. Ties go to the item with the earlier
+  average relative position in its trips, then by id, so it's deterministic. Swapping
+  only neighbours got stuck: items never bought on the same trip have no edge, so
+  nothing moved past them. Old trips decay with `ordering.half_life_trips`.
 - Purchase times come from the device clock, falling back to server time when missing or
   in the future.
 - It runs inside the global lock (on a blocking thread, off the async workers), so the

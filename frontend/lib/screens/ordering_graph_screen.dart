@@ -95,6 +95,9 @@ class _OrderingGraphScreenState extends State<OrderingGraphScreen> {
   Widget _buildControls() {
     final conflicts = _graph.pairs.where((pair) => pair.isConflict).length;
     final reversed = _graph.pairs.where((pair) => pair.isReversed).length;
+    final unavoidable = _graph.pairs
+        .where((pair) => pair.ordered)
+        .fold(0.0, (sum, pair) => sum + math.min(pair.agreeing, pair.opposing));
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
       child: Column(
@@ -103,7 +106,8 @@ class _OrderingGraphScreenState extends State<OrderingGraphScreen> {
           Text(
             '${_graph.length} items · ${_graph.pairs.length} pairs · '
             '${_graph.edges} edges · $conflicts conflicting, $reversed reversed · '
-            'conflicts ${_graph.conflicts.toStringAsFixed(2)} (server)',
+            'conflicts ${_graph.conflicts.toStringAsFixed(2)} (server, '
+            '≥ ${unavoidable.toStringAsFixed(2)} unavoidable)',
             style: const TextStyle(fontSize: 13, color: AppStyles.textGray),
           ),
           const SizedBox(height: 8),

@@ -4,13 +4,14 @@ use std::{
     time::Duration,
 };
 
-use rand::seq::SliceRandom;
-use rand::{SeedableRng, rngs::SmallRng};
 use uuid::Uuid;
 
 use crate::entities::ordering::{PrecedenceEdge, ShopConsumption};
 
-const RANDOM_STARTS: u64 = 20;
+/// Every pass strictly lowers the conflicts, so this only bounds the time under the
+/// command lock.
+const MAX_INSERTION_PASSES: usize = 100;
+const IMPROVEMENT_EPSILON: f64 = 1e-9;
 
 pub const TRIP_GAP: Duration = Duration::from_mins(45);
 
@@ -58,20 +59,28 @@ pub fn trips(consumptions: &[ShopConsumption]) -> Vec<Trip> {
     trips
 }
 
+fn by_weight(trips: &[Trip], decay_rate: f64) -> Vec<(&Trip, f64)> {
+    let mut chronological: Vec<&Trip> = trips.iter().collect();
+    chronological.sort_by_key(|trip| trip.started_at_ms);
+    let newest = chronological.len().saturating_sub(1);
+    chronological
+        .into_iter()
+        .enumerate()
+        .map(|(index, trip)| {
+            let trips_since = i32::try_from(newest - index).unwrap_or(i32::MAX);
+            (trip, decay_rate.powi(trips_since))
+        })
+        .collect()
+}
+
 #[tracing::instrument(
     skip_all,
     name = "graph.weights",
     fields(trips = trips.len(), pairs = tracing::field::Empty)
 )]
 pub fn weights(trips: &[Trip], decay_rate: f64) -> Weights {
-    let mut chronological: Vec<&Trip> = trips.iter().collect();
-    chronological.sort_by_key(|trip| trip.started_at_ms);
-    let newest = chronological.len().saturating_sub(1);
-
     let mut weights = Weights::new();
-    for (index, trip) in chronological.into_iter().enumerate() {
-        let trips_since = i32::try_from(newest - index).unwrap_or(i32::MAX);
-        let trip_weight = decay_rate.powi(trips_since);
+    for (trip, trip_weight) in by_weight(trips, decay_rate) {
         for (position, &before) in trip.items.iter().enumerate() {
             for &after in &trip.items[position + 1..] {
                 if before != after {
@@ -132,46 +141,148 @@ pub fn considered(consumptions: &[ShopConsumption]) -> Vec<ShopConsumption> {
 
 pub fn learned_order(consumptions: &[ShopConsumption], decay_rate: f64) -> Vec<Uuid> {
     let consumptions = considered(consumptions);
-    let consumptions = consumptions.as_slice();
-    // Fixed-seed shuffles need a stable input order.
     let nodes: BTreeSet<Uuid> = consumptions.iter().map(|c| c.item_id).collect();
     let nodes: Vec<Uuid> = nodes.into_iter().collect();
-    solve(&weights(&trips(consumptions), decay_rate), &nodes)
+    solve(&trips(&consumptions), decay_rate, &nodes)
 }
 
 #[tracing::instrument(
     skip_all,
     name = "graph.solve",
-    fields(nodes = nodes.len(), pairs = weights.len(), conflicts = tracing::field::Empty)
+    fields(nodes = nodes.len(), pairs = tracing::field::Empty, conflicts = tracing::field::Empty)
 )]
-pub fn solve(weights: &Weights, nodes: &[Uuid]) -> Vec<Uuid> {
-    let mut best: Option<(f64, Vec<Uuid>)> = None;
-    for seed in 0..RANDOM_STARTS {
-        let mut order = nodes.to_vec();
-        order.shuffle(&mut SmallRng::seed_from_u64(seed));
-        swap_neighbours_while_it_helps(weights, &mut order);
-        let conflicts = conflicts(weights, &order);
-        if best.as_ref().is_none_or(|(fewest, _)| conflicts < *fewest) {
-            best = Some((conflicts, order));
-        }
-    }
-    let (fewest_conflicts, order) = best.unwrap_or_default();
-    tracing::Span::current().record("conflicts", fewest_conflicts);
+pub fn solve(trips: &[Trip], decay_rate: f64, nodes: &[Uuid]) -> Vec<Uuid> {
+    let weights = weights(trips, decay_rate);
+    let by_average = by_average_position(trips, decay_rate, nodes);
+    let matrix = Matrix::new(&weights, &by_average);
+    let mut ranked = fewest_before_first(&matrix);
+    insert_while_it_helps(&matrix, &mut ranked);
+    let order: Vec<Uuid> = ranked.into_iter().map(|index| by_average[index]).collect();
+    let span = tracing::Span::current();
+    span.record("pairs", weights.len());
+    span.record("conflicts", conflicts(&weights, &order));
     order
 }
 
-fn swap_neighbours_while_it_helps(weights: &Weights, order: &mut [Uuid]) {
-    let weight = |before, after| weights.get(&(before, after)).copied().unwrap_or(0.0);
-    loop {
-        let mut swapped = false;
-        for index in 0..order.len().saturating_sub(1) {
-            let (first, second) = (order[index], order[index + 1]);
-            if weight(second, first) > weight(first, second) {
-                order.swap(index, index + 1);
-                swapped = true;
+/// Decides between orders the history can't tell apart, e.g. items never bought on the
+/// same trip.
+fn by_average_position(trips: &[Trip], decay_rate: f64, nodes: &[Uuid]) -> Vec<Uuid> {
+    let mut sums: HashMap<Uuid, (f64, f64)> = HashMap::new();
+    for (trip, trip_weight) in by_weight(trips, decay_rate) {
+        let last = trip.items.len().saturating_sub(1);
+        for (position, &item) in trip.items.iter().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
+            let relative = if last == 0 {
+                0.5
+            } else {
+                position as f64 / last as f64
+            };
+            let (weighted, total) = sums.entry(item).or_default();
+            *weighted += relative * trip_weight;
+            *total += trip_weight;
+        }
+    }
+    let average = |item: &Uuid| {
+        sums.get(item)
+            .filter(|(_, total)| *total > 0.0)
+            .map_or(1.0, |(weighted, total)| weighted / total)
+    };
+    let mut order = nodes.to_vec();
+    order.sort_by(|a, b| average(a).total_cmp(&average(b)).then(a.cmp(b)));
+    order
+}
+
+struct Matrix {
+    count: usize,
+    weights: Vec<f64>,
+}
+
+impl Matrix {
+    fn new(weights: &Weights, items: &[Uuid]) -> Self {
+        let count = items.len();
+        let index: HashMap<Uuid, usize> = items
+            .iter()
+            .enumerate()
+            .map(|(i, &item)| (item, i))
+            .collect();
+        let mut matrix = vec![0.0; count * count];
+        for (&(before, after), &weight) in weights {
+            if let (Some(&b), Some(&a)) = (index.get(&before), index.get(&after)) {
+                matrix[b * count + a] = weight;
             }
         }
-        if !swapped {
+        Self {
+            count,
+            weights: matrix,
+        }
+    }
+
+    fn weight(&self, before: usize, after: usize) -> f64 {
+        self.weights[before * self.count + after]
+    }
+}
+
+/// Without contradictions in the history, some item always has nothing left before it,
+/// so the result has no conflicts. Ties go to the lower index.
+fn fewest_before_first(matrix: &Matrix) -> Vec<usize> {
+    let count = matrix.count;
+    let mut weight_before: Vec<f64> = (0..count)
+        .map(|item| (0..count).map(|other| matrix.weight(other, item)).sum())
+        .collect();
+    let mut placed = vec![false; count];
+    let mut ranked = Vec::with_capacity(count);
+    for _ in 0..count {
+        let next = (0..count)
+            .filter(|&item| !placed[item])
+            .reduce(|best, item| {
+                if weight_before[item] < weight_before[best] - IMPROVEMENT_EPSILON {
+                    item
+                } else {
+                    best
+                }
+            })
+            .unwrap_or_default();
+        placed[next] = true;
+        ranked.push(next);
+        for (item, weight) in weight_before.iter_mut().enumerate() {
+            *weight -= matrix.weight(next, item);
+        }
+    }
+    ranked
+}
+
+/// Moves each item to the place that lowers the conflicts most. Unlike swapping
+/// neighbours, an item can pass items it has no history with.
+fn insert_while_it_helps(matrix: &Matrix, ranked: &mut Vec<usize>) {
+    for _ in 0..MAX_INSERTION_PASSES {
+        let mut moved = false;
+        for item in 0..matrix.count {
+            let from = ranked
+                .iter()
+                .position(|&other| other == item)
+                .unwrap_or_default();
+            let (mut best_change, mut best_to) = (0.0, from);
+            let mut change = 0.0;
+            for (to, &other) in ranked[..from].iter().enumerate().rev() {
+                change += matrix.weight(other, item) - matrix.weight(item, other);
+                if change < best_change - IMPROVEMENT_EPSILON {
+                    (best_change, best_to) = (change, to);
+                }
+            }
+            change = 0.0;
+            for (to, &other) in ranked.iter().enumerate().skip(from + 1) {
+                change += matrix.weight(item, other) - matrix.weight(other, item);
+                if change < best_change - IMPROVEMENT_EPSILON {
+                    (best_change, best_to) = (change, to);
+                }
+            }
+            if best_to != from {
+                ranked.remove(from);
+                ranked.insert(best_to, item);
+                moved = true;
+            }
+        }
+        if !moved {
             return;
         }
     }
@@ -228,6 +339,19 @@ mod tests {
             item_id: item,
             consumed_at_ms: minute * 60_000,
         }
+    }
+
+    fn shopped(trips: &[Vec<Uuid>]) -> Vec<ShopConsumption> {
+        let (user, basket) = (Uuid::new_v4(), Uuid::new_v4());
+        trips
+            .iter()
+            .zip(0..)
+            .flat_map(|(trip, day)| {
+                trip.iter().zip(0..).map(move |(&item, minute)| {
+                    consumption(user, basket, item, day * 24 * 60 + minute)
+                })
+            })
+            .collect()
     }
 
     #[test]
@@ -295,12 +419,9 @@ mod tests {
     #[test]
     fn places_every_item_exactly_once() {
         let nodes = items(9);
-        let weights = weights(
-            &in_order(&[vec![nodes[3], nodes[1]], vec![nodes[6], nodes[2], nodes[8]]]),
-            0.98,
-        );
+        let trips = in_order(&[vec![nodes[3], nodes[1]], vec![nodes[6], nodes[2], nodes[8]]]);
 
-        let mut order = solve(&weights, &as_passed(&nodes));
+        let mut order = solve(&trips, 0.98, &as_passed(&nodes));
 
         order.sort();
         assert_eq!(order, as_passed(&nodes));
@@ -321,11 +442,67 @@ mod tests {
                 })
                 .collect();
 
-            assert_eq!(
-                solve(&weights(&in_order(&trips), 0.98), &as_passed(&route)),
-                route
-            );
+            assert_eq!(solve(&in_order(&trips), 0.98, &as_passed(&route)), route);
         }
+    }
+
+    #[test]
+    fn a_consistent_history_of_sparse_trips_has_no_conflicts() {
+        use rand::{Rng, SeedableRng, rngs::SmallRng};
+
+        for seed in 0..10 {
+            let mut rng = SmallRng::seed_from_u64(seed);
+            let route = items(60);
+            let trips: Vec<Vec<Uuid>> = (0..30)
+                .map(|_| {
+                    route
+                        .iter()
+                        .filter(|_| rng.random_bool(0.15))
+                        .copied()
+                        .collect()
+                })
+                .collect();
+            let consumptions = shopped(&trips);
+
+            let order = learned_order(&consumptions, 0.98);
+
+            let weights = weights(&super::trips(&consumptions), 0.98);
+            assert_eq!(conflicts(&weights, &order), 0.0, "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn a_real_history_keeps_only_the_conflicts_it_contradicts_itself_with() {
+        let trips = [
+            "Mehl Kiwis Tomaten Karotten Paprika Hülsenfrüchte Marmelade Mozzarella Saft",
+            "Olivenöl Oliven Mozzarella Chips Hartseife Flüssigseife",
+            "Kiwis Zwiebeln Kartoffeln Petersilie Brot Zitronen Pilze Suppengemüse Tomaten \
+             Chips Hafermilch Mozzarella Sahne Butter Gruyere Eier Brot",
+            "Müsli Zwiebeln Knoblauch Tomaten Linsen Erbsen Lebkuchen Mozzarella Sagrotan Brot",
+        ];
+        let mut ids: HashMap<&str, Uuid> = HashMap::new();
+        let trips: Vec<Vec<Uuid>> = trips
+            .iter()
+            .map(|trip| {
+                trip.split_whitespace()
+                    .map(|name| *ids.entry(name).or_insert_with(Uuid::new_v4))
+                    .collect()
+            })
+            .collect();
+        let consumptions = shopped(&trips);
+        let rate = decay_rate(NonZeroU32::new(20));
+
+        let order = learned_order(&consumptions, rate);
+
+        let weights = weights(&super::trips(&consumptions), rate);
+        let unavoidable: f64 = weights
+            .iter()
+            .map(|(&(before, after), &weight)| {
+                weight.min(weights.get(&(after, before)).copied().unwrap_or(0.0))
+            })
+            .sum::<f64>()
+            / 2.0;
+        assert!((conflicts(&weights, &order) - unavoidable).abs() < 1e-9);
     }
 
     #[test]
@@ -336,10 +513,7 @@ mod tests {
         detour.swap(1, 4);
         trips.push(detour);
 
-        assert_eq!(
-            solve(&weights(&in_order(&trips), 0.98), &as_passed(&route)),
-            route
-        );
+        assert_eq!(solve(&in_order(&trips), 0.98, &as_passed(&route)), route);
     }
 
     #[test]
@@ -356,8 +530,8 @@ mod tests {
         ]);
         let nodes = as_passed(&[first, second]);
 
-        assert_eq!(solve(&weights(&history, 1.0), &nodes), vec![first, second]);
-        assert_eq!(solve(&weights(&history, 0.5), &nodes), vec![second, first]);
+        assert_eq!(solve(&history, 1.0, &nodes), vec![first, second]);
+        assert_eq!(solve(&history, 0.5, &nodes), vec![second, first]);
     }
 
     #[test]
@@ -370,11 +544,8 @@ mod tests {
     #[test]
     fn same_history_gives_the_same_order() {
         let nodes = items(8);
-        let weights = weights(
-            &in_order(&[vec![nodes[5], nodes[0], nodes[3]], vec![nodes[7], nodes[3]]]),
-            0.98,
-        );
+        let trips = in_order(&[vec![nodes[5], nodes[0], nodes[3]], vec![nodes[7], nodes[3]]]);
 
-        assert_eq!(solve(&weights, &nodes), solve(&weights, &nodes));
+        assert_eq!(solve(&trips, 0.98, &nodes), solve(&trips, 0.98, &nodes));
     }
 }
