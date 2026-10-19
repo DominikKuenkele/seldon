@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -8,7 +9,6 @@ import '../models/profile.dart';
 import '../services/auth_service.dart';
 import '../services/locale_service.dart';
 import '../services/server_config.dart';
-import 'gitlab_icon.dart';
 import 'legal_links.dart';
 import 'seldon_mark.dart';
 import 'server_dialog.dart';
@@ -232,7 +232,11 @@ void _showAbout(BuildContext context) => showAboutDialog(
     const SizedBox(height: 16),
     Center(
       child: TextButton.icon(
-        icon: const GitLabIcon(size: 18),
+        icon: SvgPicture.asset(
+          'assets/gitlab-logo-500-rgb.svg',
+          width: 18,
+          height: 18,
+        ),
         label: Text(context.l10n.sourceCode),
         onPressed: () => launchUrl(Uri.parse(AppConstants.sourceCodeUrl)),
       ),
