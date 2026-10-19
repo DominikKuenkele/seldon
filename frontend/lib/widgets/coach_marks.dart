@@ -160,6 +160,11 @@ class _CoachMarksState extends State<CoachMarks>
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _next,
+          onVerticalDragUpdate: isLast
+              ? (details) {
+                  if (details.delta.dy > 0) _finish();
+                }
+              : null,
           child: LayoutBuilder(
             builder: (context, constraints) {
               final area = constraints.biggest;
