@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../constants/app_constants.dart';
 import '../constants/app_styles.dart';
@@ -226,5 +227,15 @@ void _showAbout(BuildContext context) => showAboutDialog(
   applicationName: AppConstants.appName,
   applicationIcon: const SeldonMark(size: 32),
   applicationLegalese: AppConstants.legalese,
-  children: const [SizedBox(height: 16), LegalLinks()],
+  children: [
+    const SizedBox(height: 16),
+    Center(
+      child: TextButton.icon(
+        icon: const Icon(Icons.code),
+        label: Text(context.l10n.sourceCode),
+        onPressed: () => launchUrl(Uri.parse(AppConstants.sourceCodeUrl)),
+      ),
+    ),
+    const LegalLinks(),
+  ],
 );

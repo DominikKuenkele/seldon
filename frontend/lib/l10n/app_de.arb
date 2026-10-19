@@ -58,6 +58,7 @@
   "emptyNoShops": "Noch keine Läden",
   "settings": "Einstellungen",
   "about": "Über",
+  "sourceCode": "Quellcode",
   "tutorial": "Anleitung",
   "tutorialBasket": "Ein Korb ist eine Einkaufsliste, z. B. für den Wocheneinkauf. Hier wechselst du Körbe oder legst neue an.",
   "tutorialShop": "Wähle den Laden, in dem du einkaufst. Seldon lernt, in welcher Reihenfolge du dort einkaufst, und sortiert die Liste danach.",
