@@ -24,6 +24,10 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
 - Backend and web are delivered on every merge to `master`: its pipeline runs `task check`, builds
   both images as `<date>-<pipeline>` and `:latest`, publishes the Grafana dashboards and records
   a GitLab release `deploy-<version>` with the merged MRs. To roll back, revert on `master`.
+- A merge request's `deploy_test` (manual) builds its backend and web images and runs them on
+  `test.dominik-kuenkele.de`, a slot shared with other projects (`test-slot.yml` in the `ci-templates`
+  repo; the server repo holds the slot's compose file and config). Changes to env vars, config or
+  services must be deployed there first.
 - The Android app releases deliberately, through a release MR: `task release:app -- X.Y.Z`
   (or an issue labelled `agent-release`) bumps `version: X.Y.Z+<code>` in
   `frontend/pubspec.yaml` (code + 1) with the store changelogs

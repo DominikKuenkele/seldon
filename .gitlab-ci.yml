@@ -1,3 +1,8 @@
+include:
+  - project: Dominik/ci-templates
+    ref: main
+    file: test-slot.yml
+
 stages:
   - prepare
   - check
@@ -116,6 +121,15 @@ build_frontend:
   script:
     - ci/build-image.sh frontend frontend "$CI_REGISTRY_IMAGE/frontend:$VERSION,$CI_REGISTRY_IMAGE/frontend:latest"
       FLUTTER_IMAGE="$FLUTTER_IMAGE" API_URL="$SELDON_API_URL"
+
+deploy_test:
+  extends: .test_slot_deploy
+  script:
+    - ci/build-image.sh . backend "$CI_REGISTRY_IMAGE/backend:$TEST_SLOT_TAG"
+      RUST_VERSION="$RUST_VERSION" VERSION="$TEST_SLOT_TAG"
+    - ci/build-image.sh frontend frontend "$CI_REGISTRY_IMAGE/frontend:$TEST_SLOT_TAG"
+      FLUTTER_IMAGE="$FLUTTER_IMAGE" API_URL="https://test.dominik-kuenkele.de:5050"
+    - !reference [.test_slot_deploy, script]
 
 build_android:
   extends: .app_release
