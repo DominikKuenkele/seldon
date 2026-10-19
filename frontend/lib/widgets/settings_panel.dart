@@ -8,6 +8,7 @@ import '../models/profile.dart';
 import '../services/auth_service.dart';
 import '../services/locale_service.dart';
 import '../services/server_config.dart';
+import 'gitlab_icon.dart';
 import 'legal_links.dart';
 import 'seldon_mark.dart';
 import 'server_dialog.dart';
@@ -231,7 +232,7 @@ void _showAbout(BuildContext context) => showAboutDialog(
     const SizedBox(height: 16),
     Center(
       child: TextButton.icon(
-        icon: const Icon(Icons.code),
+        icon: const GitLabIcon(size: 18),
         label: Text(context.l10n.sourceCode),
         onPressed: () => launchUrl(Uri.parse(AppConstants.sourceCodeUrl)),
       ),
