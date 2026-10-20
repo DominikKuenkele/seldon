@@ -92,6 +92,7 @@
   "emptyNoShops": "No shops yet",
   "settings": "Settings",
   "about": "About",
+  "sourceCode": "Source code",
   "tutorial": "Tutorial",
   "tutorialBasket": "A basket is a shopping list, e.g. for the weekly shop. Switch baskets or create new ones here.",
   "tutorialShop": "Pick the shop you're buying in. Seldon learns the order you buy things there and sorts the list accordingly.",
