@@ -234,8 +234,8 @@ void _showAbout(BuildContext context) => showAboutDialog(
       child: TextButton.icon(
         icon: SvgPicture.asset(
           'assets/gitlab-logo-500-rgb.svg',
-          width: 18,
-          height: 18,
+          width: 20,
+          height: 20,
         ),
         label: Text(context.l10n.sourceCode),
         onPressed: () => launchUrl(Uri.parse(AppConstants.sourceCodeUrl)),
