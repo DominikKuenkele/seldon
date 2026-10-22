@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:seldon/models/shop_metadata.dart';
 
 import '../support/faulty_client.dart';
 import 'harness.dart';
@@ -298,6 +299,35 @@ void main() {
         expect(await device.pendingCommands(), 0);
       }
     });
+
+    test(
+      'a shop location reaches every member and can be removed again',
+      () async {
+        final (alice, alicePhone) = await registered('alice');
+        final aliceTablet = await secondDevice(alice);
+        final (bob, bobPhone) = await registered('bob');
+        final shop = await alicePhone.createShop('Corner');
+        await alicePhone.settle();
+        await alicePhone.share('shops', shop, bob);
+        await settleAll([alicePhone, aliceTablet, bobPhone]);
+
+        await alicePhone.setShopLocation(shop, const GeoPoint(52.52, 13.405));
+        await settleAll([alicePhone, aliceTablet, bobPhone]);
+        for (final device in [alicePhone, aliceTablet, bobPhone]) {
+          expect(
+            await device.shopLocation(shop),
+            const GeoPoint(52.52, 13.405),
+          );
+        }
+
+        await bobPhone.setShopLocation(shop, null);
+        await settleAll([bobPhone, alicePhone, aliceTablet]);
+        for (final device in [alicePhone, aliceTablet, bobPhone]) {
+          expect(await device.shopLocation(shop), isNull);
+          expect(await device.pendingCommands(), 0);
+        }
+      },
+    );
 
     test(
       'a member removed while offline loses the basket and their queued edits',

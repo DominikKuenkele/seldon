@@ -42,6 +42,11 @@ welchem Geschäft abgehakt haben. Aus diesem Einkaufsverlauf berechnet die App d
 Reihenfolge, in der Artikel in einem Geschäft gekauft werden, und sortiert die Liste danach.
 Das ist die Kernfunktion der App.
 
+Ein Geschäft kann einen Standort haben (Breiten- und Längengrad, von Ihnen aus Ihrer aktuellen
+Position gesetzt). Er wird beim Geschäft gespeichert und ist nur für dessen Mitglieder sichtbar;
+die App vergleicht ihn auf Ihrem Gerät mit Ihrer Position, die nie an uns gesendet wird. Sie
+können ihn jederzeit entfernen.
+
 ### Teilen
 
 Wenn Sie eine Liste oder ein Geschäft teilen, sehen alle Mitglieder deren Inhalt und die

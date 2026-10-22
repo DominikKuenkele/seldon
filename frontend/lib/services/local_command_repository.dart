@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 import '../generated/seldon_sync.pb.dart';
+import '../models/shop_metadata.dart';
 import 'database.dart';
 
 const _uuid = Uuid();
@@ -292,6 +293,44 @@ class LocalCommandRepository {
         'shops',
         {
           'name': name.trim(),
+          'version': expectedVersion + 1,
+          'updated_at': DateTime.now().millisecondsSinceEpoch,
+        },
+        where: 'id = ?',
+        whereArgs: [shopId],
+      );
+      await _enqueue(transaction, command);
+    });
+  }
+
+  Future<void> setShopLocation({
+    required String shopId,
+    required GeoPoint? location,
+    required String deviceId,
+  }) async {
+    final db = await _database.database;
+    await db.transaction((transaction) async {
+      final expectedVersion = await _readShopVersion(transaction, shopId);
+      final command = CommandEnvelope(
+        commandId: _uuid.v4(),
+        deviceId: deviceId,
+        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+        setShopLocation: SetShopLocation(
+          shopId: shopId,
+          location: location == null
+              ? null
+              : ShopLocation(
+                  latitude: location.latitude,
+                  longitude: location.longitude,
+                ),
+          expectedVersion: Int64(expectedVersion),
+        ),
+      );
+      await transaction.update(
+        'shops',
+        {
+          'latitude': location?.latitude,
+          'longitude': location?.longitude,
           'version': expectedVersion + 1,
           'updated_at': DateTime.now().millisecondsSinceEpoch,
         },

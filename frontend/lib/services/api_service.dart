@@ -290,6 +290,16 @@ class ApiService {
     unawaited(_syncService.sync());
   }
 
+  Future<void> setShopLocation(String shopId, GeoPoint? location) async {
+    final deviceId = await _deviceId.getDeviceId();
+    await _commands.setShopLocation(
+      shopId: shopId,
+      location: location,
+      deviceId: deviceId,
+    );
+    unawaited(_syncService.sync());
+  }
+
   Future<void> deleteShop(String shopId) async {
     final deviceId = await _deviceId.getDeviceId();
     await _commands.deleteShop(shopId: shopId, deviceId: deviceId);

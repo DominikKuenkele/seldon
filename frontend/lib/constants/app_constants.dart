@@ -16,4 +16,5 @@ class AppConstants {
   static const int maxSearchSuggestions = 5;
   static const Duration consumeItemDelay = Duration(milliseconds: 1500);
   static const Duration snackBarDuration = Duration(seconds: 2);
+  static const Duration locationCheckInterval = Duration(seconds: 60);
 }

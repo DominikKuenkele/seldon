@@ -12,6 +12,7 @@ use seldon::domain::sharing::SharingError;
 use seldon::entities::{
     command::{Command, CommandOutcome, RejectionCode},
     membership::SharedEntity,
+    shop::ShopLocation,
     sync::ChangedEntity,
 };
 use uuid::Uuid;
@@ -516,5 +517,47 @@ async fn rename_by_any_member_reaches_everyone_and_keeps_the_contents() {
             "a rename must keep the learned order"
         );
         assert_eq!(shop_snapshot.member_count, 2);
+    }
+}
+
+#[tokio::test]
+async fn shop_location_set_by_one_member_reaches_everyone() {
+    let (pool, alice) = setup().await;
+    let (_, bob) = setup().await;
+    let commands = command_handler(&pool);
+    let shop = Uuid::new_v4();
+    create_shop(&commands, alice, shop).await;
+    share(&pool, SharedEntity::Shop(shop), alice, bob).await;
+    let location = ShopLocation {
+        latitude: 48.137,
+        longitude: 11.575,
+    };
+    let version = commands.sync_state(bob).await.unwrap().shops[0].version;
+
+    let outcome = execute(
+        &commands,
+        bob,
+        Command::SetShopLocation {
+            shop_id: shop,
+            location: Some(location),
+            expected_version: version,
+        },
+    )
+    .await;
+
+    assert_eq!(outcome, CommandOutcome::Accepted);
+    for user in [alice, bob] {
+        let page = commands.pull_changes(user, 0, 500).await.unwrap();
+        let latest = page
+            .changes
+            .iter()
+            .filter_map(|change| match &change.entity {
+                ChangedEntity::Shop { id, snapshot, .. } if *id == shop => snapshot.clone(),
+                _ => None,
+            })
+            .next_back()
+            .unwrap();
+        assert_eq!(latest.location, Some(location));
+        assert_eq!(latest.member_count, 2);
     }
 }

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:http/http.dart' as http;
+import 'package:seldon/models/shop_metadata.dart';
 import 'package:seldon/services/auth_service.dart';
 import 'package:seldon/services/database.dart';
 import 'package:seldon/services/local_command_repository.dart';
@@ -258,6 +259,15 @@ class Device {
 
   Future<void> renameShop(String shopId, String name) =>
       commands.renameShop(shopId: shopId, name: name, deviceId: deviceId);
+
+  Future<void> setShopLocation(String shopId, GeoPoint? location) => commands
+      .setShopLocation(shopId: shopId, location: location, deviceId: deviceId);
+
+  Future<GeoPoint?> shopLocation(String shopId) async =>
+      (await replica.listShops())
+          .where((shop) => shop.id == shopId)
+          .firstOrNull
+          ?.location;
 
   Future<void> removeItem(String basketId, String itemName) async {
     await commands.removeBasketItem(

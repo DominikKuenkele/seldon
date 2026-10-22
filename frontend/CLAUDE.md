@@ -102,6 +102,21 @@ which signs out, wipes local data and forgets the old operator's legal links.
   the screen drops its header. The settings panel never scrolls, because swiping up
   closes it.
 
+## Shop location
+
+- A shop may carry a location (synced like its name, shared with its members). The radius
+  is a fixed 150 m (`shopRadiusMeters`); only the app matches positions, so the server never
+  sees where a user is.
+- Position is read only while the app is open (on start, on resume, every 60 s), never in
+  the background (no `ACCESS_BACKGROUND_LOCATION`), and only if the permission is already
+  granted. It is asked for only when the user taps "Use current position" on a shop;
+  without it auto-selection is simply off. Android uses the system `LocationManager`
+  through a channel (`LocationChannel.kt`), no Play Services; web uses
+  `navigator.geolocation` (`web/location.js`).
+- Inside a shop's area that shop is selected (the closest centre wins on overlap); outside
+  every area nothing changes, with no nearest-shop fallback. A manual pick wins until a
+  fix is outside every area (or the app restarts); arriving afterwards selects again.
+
 ## Accounts
 
 - Without a session, the app silently creates a guest. The sign-in screen is only

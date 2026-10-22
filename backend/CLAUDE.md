@@ -55,6 +55,10 @@ follows this split.
   same `REPEATABLE READ` snapshot as the page. Clients compare their replica with it,
   and on any difference reload it from `GET /sync/state`, built from the tables. So a
   wrong log can't keep a client diverged.
+- A shop may have a location (two nullable columns, both set or both null). It is a plain
+  shop attribute like the name: set by `SetShopLocation`, shared with every member, kept
+  by purchases. The server only stores it; matching a position against it (a fixed radius)
+  happens in the app, so a user's position never reaches the server.
 - Basket, shop and basket item ids are client-generated UUIDs, so they can be created
   offline. An id that exists anywhere is rejected as `id_conflict`, checked under the lock.
 - Limits keep anonymous guests from bloating the shared catalog: names 1–200 characters,

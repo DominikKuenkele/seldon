@@ -9,6 +9,7 @@ use crate::{
         command::CommandOutcome,
         membership::{Member, SharedEntity},
         ordering::ShopConsumption,
+        shop::ShopLocation,
         sync::{Change, ChangedEntity, LiveEntity},
     },
 };
@@ -139,6 +140,13 @@ pub trait ShopRepository: Send {
         user_id: Uuid,
     ) -> Result<i64, StorageError>;
     async fn name(&mut self, shop_id: Uuid) -> Result<String, StorageError>;
+    async fn location(&mut self, shop_id: Uuid) -> Result<Option<ShopLocation>, StorageError>;
+    async fn set_location(
+        &mut self,
+        shop_id: Uuid,
+        user_id: Uuid,
+        location: Option<ShopLocation>,
+    ) -> Result<(), StorageError>;
     /// A delete once the shop is deleted. The order comes from the shop's latest
     /// change-log snapshot; there's no order table.
     async fn current_state(&mut self, shop_id: Uuid) -> Result<ChangedEntity, StorageError>;

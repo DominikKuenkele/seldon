@@ -16,6 +16,7 @@ class ShoppingLists extends ChangeNotifier {
   bool _listsLoaded = false;
   String? _chosenBasketId;
   String? _chosenShopId;
+  bool _manualShopChoice = false;
   Basket? _contents;
   String? _contentsShopId;
   List<String> _shopOrder = [];
@@ -28,6 +29,7 @@ class ShoppingLists extends ChangeNotifier {
   List<BasketMetadata> get baskets => _baskets;
   List<ShopMetadata> get shops => _shops;
   bool get isLoadingLists => !_listsLoaded;
+  bool get hasManualShopChoice => _manualShopChoice;
 
   BasketMetadata? get currentBasket =>
       _pick(_baskets, _chosenBasketId, (b) => b.id);
@@ -67,6 +69,19 @@ class ShoppingLists extends ChangeNotifier {
   }
 
   void selectShop(String id) {
+    _manualShopChoice = true;
+    _chooseShop(id);
+  }
+
+  void autoSelectShop(String id) {
+    if (_manualShopChoice || currentShop?.id == id) return;
+    if (!_shops.any((shop) => shop.id == id)) return;
+    _chooseShop(id);
+  }
+
+  void clearManualShopChoice() => _manualShopChoice = false;
+
+  void _chooseShop(String id) {
     _chosenShopId = id;
     _notify();
     _loadContents();
@@ -134,6 +149,7 @@ class ShoppingLists extends ChangeNotifier {
   }
 
   Future<void> createShop(String name) async {
+    _manualShopChoice = true;
     _chosenShopId = await _api.createShop(name);
     await reload();
   }
@@ -145,6 +161,11 @@ class ShoppingLists extends ChangeNotifier {
 
   Future<void> renameShop(String id, String name) async {
     await _api.renameShop(id, name);
+    await reload();
+  }
+
+  Future<void> setShopLocation(String id, GeoPoint? location) async {
+    await _api.setShopLocation(id, location);
     await reload();
   }
 
