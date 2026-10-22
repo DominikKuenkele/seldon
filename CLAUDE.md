@@ -87,6 +87,8 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
   non-obvious invariant, workaround or ordering hazard). Prefer expressive names; no doc
   comments that restate the signature, no narration of the change. Design rationale
   belongs in the `CLAUDE.md` files. Check the diff for added comments before finishing.
+- A change is done when `task check` is green (the merge request's pipeline runs it), new or
+  changed behaviour has tests, and UI changes are covered by widget or golden tests.
 - Backend migrations run on startup; adding a file under `backend/migrations/` is enough.
 
 ## Automated agent runs
