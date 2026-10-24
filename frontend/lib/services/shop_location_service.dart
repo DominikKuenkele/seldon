@@ -4,7 +4,7 @@ import '../models/shop_metadata.dart';
 import 'location_source.dart';
 import 'shopping_lists.dart';
 
-const shopRadiusMeters = 150.0;
+const shopRadiusMeters = 100.0;
 
 const _earthRadiusMeters = 6371000.0;
 

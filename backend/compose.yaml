@@ -127,6 +127,25 @@ services:
       - loki
       - prometheus
 
+  # The map as the server repo serves it, on http://localhost:8090 (data from `task map:setup`).
+  map-tiles:
+    profiles: ["map"]
+    image: protomaps/go-pmtiles:v1.31.2
+    command: ["serve", "/data"]
+    volumes:
+      - ./map/data/tiles:/data:ro
+
+  map:
+    profiles: ["map"]
+    image: nginx:alpine
+    volumes:
+      - ./map/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./map/data/assets:/usr/share/nginx/html/map:ro
+    ports:
+      - "8090:80"
+    depends_on:
+      - map-tiles
+
 volumes:
   postgres-data:
   authentik-db:

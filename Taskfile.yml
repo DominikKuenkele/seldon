@@ -2,6 +2,8 @@ version: "3"
 
 # Not in git: API_URL=http://<this machine's LAN IP>:3000, the dev backend as a phone
 # reaches it. Required for mobile runs; the web dev server defaults to localhost:3000.
+# Optional MAP_URL=http://<LAN IP>:8090 for the dev map server (`task map:up`); without
+# it the map comes from API_URL.
 dotenv: [".env"]
 
 includes:
@@ -21,6 +23,39 @@ tasks:
     dir: backend
     cmds:
       - docker compose --profile auth --profile observability up -d --wait
+
+  map:setup:
+    desc: >
+      Download what the dev map server needs (`task map:up`): Leipzig in full detail as
+      germany.pmtiles, the world up to zoom 6 (about 60 MB) and the fonts and icons. Re-run
+      for newer map data.
+    dir: backend/map
+    vars:
+      LEIPZIG: 12.23,51.24,12.55,51.45
+      PMTILES: docker run --rm -u {{.UID}}:{{.GID}} -v {{.ROOT_DIR}}/backend/map/data/tiles:/data protomaps/go-pmtiles:v1.31.2
+      UID:
+        sh: id -u
+      GID:
+        sh: id -g
+    cmds:
+      - mkdir -p data/tiles data/assets
+      - |
+        build="https://build.protomaps.com/$(curl -sf https://build-metadata.protomaps.dev/builds.json | jq -r '.[-1].key')"
+        {{.PMTILES}} extract "$build" /data/germany.pmtiles --bbox={{.LEIPZIG}}
+        {{.PMTILES}} extract "$build" /data/planet-z6.pmtiles --maxzoom=6
+      - docker build --build-arg FLUTTER_IMAGE=scratch --target map-assets --output data/assets ../../frontend
+
+  map:up:
+    desc: The dev map server on http://localhost:8090, for MAP_URL in the root .env
+    dir: backend
+    cmds:
+      - docker compose --profile map up -d
+
+  map:down:
+    desc: Stop the dev map server
+    dir: backend
+    cmds:
+      - docker compose --profile map stop
 
   deps:down:
     desc: Stop every dev container, keeping their data

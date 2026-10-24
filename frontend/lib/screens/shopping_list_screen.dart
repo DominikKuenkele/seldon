@@ -575,8 +575,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
               .firstOrNull;
           return ShopLocationSheet(
             shopName: current?.name ?? shop.name,
-            hasLocation: current?.location != null,
+            location: current?.location,
             onUseCurrent: () => _useCurrentPosition(shop.id),
+            onPick: (pin) => _changeShopLocation(shop.id, pin),
             onRemove: () => _changeShopLocation(shop.id, null),
           );
         },
