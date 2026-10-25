@@ -1,0 +1,1 @@
+Shops can have a location: set it on a map that shows where you are, and the shop is selected automatically when you are there. Also: a larger tap area for ticking off items, clearer naming of the authenticator app at sign-in, a tutorial step you can swipe away, and a link to the source code.
