@@ -19,11 +19,11 @@ axum = { version = "0.8.9", features = ["ws"] }
 config = { version = "0.15.27", default-features = false, features = ["yaml"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "postgres", "uuid", "json", "migrate"] }
+sqlx = { version = "0.9", features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "uuid", "json", "migrate"] }
 prost = "0.14"
-rand = "0.9"
+rand = "0.10"
 tokio = { version = "1.53.3", features = ["full"] }
-tower-http = { version = "0.6.11", features = ["cors"] }
+tower-http = { version = "0.7", features = ["cors"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 uuid = { version = "1.28", features = ["serde", "v4"] }
@@ -46,7 +46,7 @@ opentelemetry_sdk = { version = "0.33", features = ["rt-tokio", "trace", "metric
 opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "reqwest-blocking-client", "trace", "metrics", "logs"] }
 tracing-opentelemetry = "0.34"
 opentelemetry-appender-tracing = "0.33"
-minijinja = "2"
+minijinja = { version = "3", features = ["serde"] }
 pulldown-cmark = { version = "0.13.4", default-features = false, features = ["html"] }
 
 [lints.rust]

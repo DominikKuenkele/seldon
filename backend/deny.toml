@@ -4,6 +4,7 @@ all-features = false
 [advisories]
 ignore = [
     { id = "RUSTSEC-2023-0071", reason = "rsa only verifies OIDC ID token signatures with public keys; the timing leak needs private-key operations" },
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 is pinned by jsonwebtoken's p256/p384 (elliptic-curve 0.13) with no patched release; they only verify OIDC ID token signatures with public keys, so no secret integers are processed" },
 ]
 
 [licenses]

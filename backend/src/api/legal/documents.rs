@@ -1,4 +1,6 @@
-use minijinja::{Environment, Error, ErrorKind, Value, context};
+use minijinja::{
+    Environment, Error, ErrorKind, Value, context, syntax::SyntaxConfig, value::Serde,
+};
 use pulldown_cmark::{Event, Parser, html};
 
 use crate::{
@@ -25,8 +27,13 @@ impl LegalDocuments {
     pub fn new(config: &Config) -> Option<Self> {
         let operator = config.legal.operator.as_ref()?;
         let mut templates = Environment::new();
-        templates.set_trim_blocks(true);
-        templates.set_lstrip_blocks(true);
+        templates.set_syntax(
+            SyntaxConfig::builder()
+                .trim_blocks(true)
+                .lstrip_blocks(true)
+                .build()
+                .expect("the default delimiters are valid"),
+        );
         templates.set_formatter(|out, _, value| {
             out.write_str(&escape_markdown(&value.to_string()))
                 .map_err(|_| Error::new(ErrorKind::WriteFailure, "writing a legal document"))
@@ -41,14 +48,14 @@ impl LegalDocuments {
                 .add_template(name, source)
                 .expect("the bundled templates are valid");
         }
-        let oidc_providers: Vec<&str> = config
+        let oidc_providers: Vec<String> = config
             .auth
             .oidc_providers
             .iter()
-            .map(|provider| provider.display_name.as_str())
+            .map(|provider| provider.display_name.clone())
             .collect();
         let facts = context! {
-            operator => Value::from_serialize(operator),
+            operator => Value::from(Serde(operator)),
             oidc_providers,
             telemetry => config.tracing.otlp_endpoint.is_some(),
             session_days => SESSION_IDLE_TIMEOUT.as_secs() / (24 * 60 * 60),
