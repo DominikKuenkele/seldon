@@ -27,24 +27,23 @@ Future<bool> hasPermission() async =>
 Future<bool> requestPermission() async =>
     (await _location.requestPermission().toDart).toDart;
 
-Future<GeoPoint?> currentPosition() async {
+Future<PositionFix?> currentPosition() async {
   final position = await _location.currentPosition().toDart;
-  if (position == null) return null;
-  return GeoPoint(position.latitude, position.longitude);
+  return position == null ? null : _fix(position);
 }
+
+PositionFix _fix(_Position position) => PositionFix(
+  GeoPoint(position.latitude, position.longitude),
+  position.accuracy,
+  DateTime.now(),
+);
 
 Stream<PositionFix> watchPosition() {
   int? watch;
   late final StreamController<PositionFix> fixes;
   fixes = StreamController(
     onListen: () => watch = _location.watchPosition(
-      ((_Position position) => fixes.add(
-        PositionFix(
-          GeoPoint(position.latitude, position.longitude),
-          position.accuracy,
-          DateTime.now(),
-        ),
-      )).toJS,
+      ((_Position position) => fixes.add(_fix(position))).toJS,
     ),
     onCancel: () {
       final active = watch;

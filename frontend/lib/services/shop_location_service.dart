@@ -45,15 +45,20 @@ class ShopLocationService {
   ShopLocationService(this._lists, {LocationSource? source})
     : _source = source ?? PlatformLocationSource();
 
-  /// Without permission or a fix nothing changes, and the manual choice stays.
+  /// Without permission or a usable fix nothing changes, and the manual choice
+  /// stays. A fix rougher than a shop's area could be in another shop, or
+  /// outside all of them while the user stands in one.
   Future<void> check() async {
     if (_checking || _lists.isLoadingLists) return;
     _checking = true;
     try {
       if (!await _source.hasPermission()) return;
       final position = await _source.currentPosition();
-      if (position == null) return;
-      final shop = matchShop(position, _lists.shops);
+      if (position == null ||
+          (position.accuracyMeters ?? 0) > shopRadiusMeters) {
+        return;
+      }
+      final shop = matchShop(position.point, _lists.shops);
       if (shop == null) {
         _lists.clearManualShopChoice();
       } else {

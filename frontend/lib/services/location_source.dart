@@ -33,7 +33,7 @@ abstract class LocationSource {
   Future<bool> requestPermission();
 
   /// Null when there is no fix, so a failure never needs handling by callers.
-  Future<GeoPoint?> currentPosition();
+  Future<PositionFix?> currentPosition();
 
   Stream<PositionFix> watchPosition();
 }
@@ -62,15 +62,11 @@ class PlatformLocationSource implements LocationSource {
   }
 
   @override
-  Future<GeoPoint?> currentPosition() async {
+  Future<PositionFix?> currentPosition() async {
     if (!_supported) return null;
     if (kIsWeb) return platform.currentPosition();
     final position = await _call<Map<Object?, Object?>>('currentPosition');
-    if (position == null) return null;
-    return GeoPoint(
-      (position['latitude'] as num).toDouble(),
-      (position['longitude'] as num).toDouble(),
-    );
+    return position == null ? null : _fix(position);
   }
 
   @override
@@ -80,18 +76,17 @@ class PlatformLocationSource implements LocationSource {
     return _updates
         .receiveBroadcastStream()
         .handleError((Object _) {}, test: (error) => error is PlatformException)
-        .map((update) {
-          final fix = update as Map<Object?, Object?>;
-          return PositionFix(
-            GeoPoint(
-              (fix['latitude'] as num).toDouble(),
-              (fix['longitude'] as num).toDouble(),
-            ),
-            (fix['accuracy'] as num?)?.toDouble(),
-            DateTime.now(),
-          );
-        });
+        .map((update) => _fix(update as Map<Object?, Object?>));
   }
+
+  static PositionFix _fix(Map<Object?, Object?> fix) => PositionFix(
+    GeoPoint(
+      (fix['latitude'] as num).toDouble(),
+      (fix['longitude'] as num).toDouble(),
+    ),
+    (fix['accuracy'] as num?)?.toDouble(),
+    DateTime.now(),
+  );
 
   Future<T?> _call<T>(String method) async {
     try {

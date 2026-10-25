@@ -12,6 +12,7 @@
           resolve({
             latitude: position.coords.latitude,
             longitude: position.coords.longitude,
+            accuracy: position.coords.accuracy,
           }),
         () => resolve(null),
         options,

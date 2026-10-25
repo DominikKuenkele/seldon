@@ -18,6 +18,7 @@ ShopMetadata shop(String id, [GeoPoint? location]) =>
 class FakeSource implements LocationSource {
   bool permitted = true;
   GeoPoint? position;
+  double accuracy = 10;
   int reads = 0;
 
   @override
@@ -27,9 +28,10 @@ class FakeSource implements LocationSource {
   Future<bool> requestPermission() async => permitted;
 
   @override
-  Future<GeoPoint?> currentPosition() async {
+  Future<PositionFix?> currentPosition() async {
     reads++;
-    return position;
+    final point = position;
+    return point == null ? null : PositionFix(point, accuracy, DateTime.now());
   }
 
   @override
@@ -174,6 +176,20 @@ void main() {
       expect(source.reads, 0);
       expect(lists.currentShop?.id, 'home');
       expect(lists.hasManualShopChoice, isTrue);
+    });
+
+    test('a fix rougher than a shop area changes nothing', () async {
+      lists.selectShop('home');
+      source.accuracy = 300;
+
+      source.position = const GeoPoint(48.1, 11.5);
+      await service.check();
+      expect(lists.hasManualShopChoice, isTrue);
+
+      lists.clearManualShopChoice();
+      source.position = market;
+      await service.check();
+      expect(lists.currentShop?.id, 'home');
     });
 
     test('without a fix the manual choice stays', () async {
