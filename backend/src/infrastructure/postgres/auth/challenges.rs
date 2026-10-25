@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
+use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 
 use super::{PgAuthRepository, seconds};
@@ -303,10 +304,12 @@ impl ChallengeRepository for PgAuthRepository {
             "email_changes",
             "passkey_ceremonies",
         ] {
-            deleted += sqlx::query(&format!("DELETE FROM {table} WHERE expires_at <= NOW()"))
-                .execute(&self.pool)
-                .await?
-                .rows_affected();
+            deleted += sqlx::query(AssertSqlSafe(format!(
+                "DELETE FROM {table} WHERE expires_at <= NOW()"
+            )))
+            .execute(&self.pool)
+            .await?
+            .rows_affected();
         }
         Ok(deleted)
     }

@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 
 use super::PgCommandUnitOfWork;
@@ -52,9 +53,9 @@ impl MemberRepository for PgCommandUnitOfWork {
     #[tracing::instrument(skip_all, name = "db.members.ids")]
     async fn ids(&mut self, entity: SharedEntity) -> Result<Vec<Uuid>, StorageError> {
         let (table, column, id) = membership(entity);
-        Ok(sqlx::query_scalar(&format!(
+        Ok(sqlx::query_scalar(AssertSqlSafe(format!(
             "SELECT user_id FROM {table} WHERE {column} = $1 ORDER BY user_id"
-        ))
+        )))
         .bind(id)
         .fetch_all(&mut *self.transaction)
         .await?)
@@ -63,10 +64,10 @@ impl MemberRepository for PgCommandUnitOfWork {
     #[tracing::instrument(skip_all, name = "db.members.list")]
     async fn list(&mut self, entity: SharedEntity) -> Result<Vec<Member>, StorageError> {
         let (table, column, id) = membership(entity);
-        let rows: Vec<(Uuid, Option<String>)> = sqlx::query_as(&format!(
+        let rows: Vec<(Uuid, Option<String>)> = sqlx::query_as(AssertSqlSafe(format!(
             "SELECT u.id, u.email FROM {table} m JOIN users u ON u.id = m.user_id \
              WHERE m.{column} = $1 ORDER BY m.added_at, u.id"
-        ))
+        )))
         .bind(id)
         .fetch_all(&mut *self.transaction)
         .await?;
@@ -104,9 +105,9 @@ impl MemberRepository for PgCommandUnitOfWork {
     #[tracing::instrument(skip_all, name = "db.members.add")]
     async fn add(&mut self, entity: SharedEntity, user_id: Uuid) -> Result<bool, StorageError> {
         let (table, column, id) = membership(entity);
-        let inserted = sqlx::query(&format!(
+        let inserted = sqlx::query(AssertSqlSafe(format!(
             "INSERT INTO {table} ({column}, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING"
-        ))
+        )))
         .bind(id)
         .bind(user_id)
         .execute(&mut *self.transaction)
@@ -117,9 +118,9 @@ impl MemberRepository for PgCommandUnitOfWork {
     #[tracing::instrument(skip_all, name = "db.members.remove")]
     async fn remove(&mut self, entity: SharedEntity, user_id: Uuid) -> Result<bool, StorageError> {
         let (table, column, id) = membership(entity);
-        let deleted = sqlx::query(&format!(
+        let deleted = sqlx::query(AssertSqlSafe(format!(
             "DELETE FROM {table} WHERE {column} = $1 AND user_id = $2"
-        ))
+        )))
         .bind(id)
         .bind(user_id)
         .execute(&mut *self.transaction)
