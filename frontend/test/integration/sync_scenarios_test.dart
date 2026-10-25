@@ -438,7 +438,7 @@ void main() {
         await phone.addItem(basket, 'Milk');
         await phone.addItem(basket, 'Bread');
 
-        phone.network.failNext('/sync', fault());
+        phone.network.failNext('/api/sync', fault());
         expect(await phone.sync.sync(force: true), isFalse);
         expect(await phone.outboxStates(), everyElement('pending'));
 
@@ -463,7 +463,7 @@ void main() {
         await phone.addItem(basket, 'Milk');
         await phone.settle();
 
-        tablet.network.failNext('/sync/changes', fault());
+        tablet.network.failNext('/api/sync/changes', fault());
         expect(await tablet.sync.sync(force: true), isFalse);
         expect(await tablet.serverCursor(), cursor);
         expect(await tablet.itemsOf(basket), isNull);
@@ -479,7 +479,7 @@ void main() {
       final basket = await phone.createBasket('Weekly');
       await phone.addItem(basket, 'Milk');
       final held = Held();
-      phone.network.failNext('/sync', held);
+      phone.network.failNext('/api/sync', held);
 
       final running = phone.sync.sync(force: true);
       await held.reached;
@@ -525,7 +525,7 @@ void main() {
         await phone.settle();
         await phone.addItem(basket, 'Milk');
 
-        phone.network.failNext('/sync', ServerAnswers(401));
+        phone.network.failNext('/api/sync', ServerAnswers(401));
         expect(await phone.sync.sync(force: true), isFalse);
         expect(await phone.auth.needsSignInAgain(), isTrue);
         expect(await phone.pendingCommands(), 1);
