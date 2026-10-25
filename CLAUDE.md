@@ -28,6 +28,8 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
   merge to `master`: its pipeline runs `task check`, builds the three images as
   `<date>-<pipeline>` and `:latest`, publishes the Grafana dashboards and records
   a GitLab release `deploy-<version>` with the merged MRs. To roll back, revert on `master`.
+- A merge request's `build_test_app` (manual) builds an installable test app against the
+  test slot, kept as the MR's "Test app" artifact for a week.
 - A merge request's `deploy_test` (manual) builds its images and runs them on
   `test.dominik-kuenkele.de`, a slot shared with other projects (`test-slot.yml` in the `ci-templates`
   repo; the server repo holds the slot's compose file and config). Changes to env vars, config or

@@ -29,6 +29,10 @@ which signs out, wipes local data and forgets the old operator's legal links.
   passkey bindings and the OIDC redirect scheme hang off it. Debug builds are
   `de.dominikkuenkele.seldon.dev` ("Seldon Dev", redirect scheme likewise), so they
   install beside the store app; passkeys don't work there (not in `assetlinks.json`).
+  A merge request's `build_test_app` makes `de.dominikkuenkele.seldon.test` ("Seldon
+  Test", a release build against the test slot, signed with its own key): the Gradle
+  switch `SELDON_TEST_APP=1` and `--dart-define=TEST_APP=true` must go together, since
+  the redirect scheme is compiled into the Dart code.
 - Release signing comes from the git-ignored `android/key.properties`.
 - Release builds must stay reproducible, or F-Droid stops publishing updates: no
   dependency info blob, no VCS info, no baseline profiles (`app/build.gradle.kts`). The

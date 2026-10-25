@@ -9,9 +9,13 @@ import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import '../models/auth.dart';
 import 'auth_service.dart';
 
-// Debug builds install as a separate app (`applicationIdSuffix` in build.gradle.kts).
+// Debug builds and the test app install as separate apps (`applicationIdSuffix` in
+// build.gradle.kts).
+const _testApp = bool.fromEnvironment('TEST_APP');
 const _callbackScheme = kDebugMode
     ? 'de.dominikkuenkele.seldon.dev'
+    : _testApp
+    ? 'de.dominikkuenkele.seldon.test'
     : 'de.dominikkuenkele.seldon';
 
 /// The app runs the provider's login page itself (public client with PKCE) and

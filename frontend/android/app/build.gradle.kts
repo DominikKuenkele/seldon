@@ -15,6 +15,9 @@ val releaseSigning = Properties().apply {
     if (file.exists()) file.inputStream().use(::load)
 }
 
+// The merge request test app (`build_test_app` in .gitlab-ci.yml), beside the store app.
+val testApp = System.getenv("SELDON_TEST_APP") == "1"
+
 android {
     namespace = "de.dominikkuenkele.seldon"
     compileSdk = flutter.compileSdkVersion
@@ -53,6 +56,10 @@ android {
         release {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             vcsInfo.include = false
+            if (testApp) {
+                applicationIdSuffix = ".test"
+                manifestPlaceholders["appLabel"] = "Seldon Test"
+            }
         }
     }
 

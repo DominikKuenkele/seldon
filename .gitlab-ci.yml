@@ -138,6 +138,32 @@ deploy_test:
     - ci/build-image.sh map map "$CI_REGISTRY_IMAGE/map:$TEST_SLOT_TAG"
     - !reference [.test_slot_deploy, script]
 
+# An installable app for the test slot, beside the store app. Signed with its own key
+# (TEST_ANDROID_KEYSTORE, base64, and TEST_ANDROID_KEY_PROPERTIES, both File variables),
+# never the release key, so updates install over each other.
+build_test_app:
+  stage: build
+  image: $FLUTTER_IMAGE
+  needs: []
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+  allow_failure: true
+  variables:
+    SELDON_TEST_APP: "1"
+  script:
+    - base64 -d "$TEST_ANDROID_KEYSTORE" > frontend/android/test.jks
+    - cp "$TEST_ANDROID_KEY_PROPERTIES" frontend/android/key.properties
+    - cd frontend
+    - flutter pub get --enforce-lockfile
+    - flutter build apk --release --dart-define=API_URL=https://test.dominik-kuenkele.de --dart-define=TEST_APP=true
+    - mkdir -p "$CI_PROJECT_DIR/dist"
+    - cp build/app/outputs/flutter-apk/app-release.apk "$CI_PROJECT_DIR/dist/seldon-test-$CI_COMMIT_SHORT_SHA.apk"
+  artifacts:
+    expose_as: Test app
+    paths: [dist/]
+    expire_in: 1 week
+
 build_android:
   extends: .app_release
   stage: build
