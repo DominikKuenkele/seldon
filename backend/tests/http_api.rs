@@ -606,8 +606,8 @@ async fn the_operators_pages_are_served_and_linked() {
     assert_eq!(
         serde_json::from_slice::<Value>(&links).unwrap(),
         json!({
-            "imprint_urls": {"de": "/api/legal/imprint"},
-            "privacy_urls": {"de": "/api/legal/privacy?lang=de", "en": "/api/legal/privacy?lang=en"},
+            "imprint_urls": {"de": "/legal/imprint"},
+            "privacy_urls": {"de": "/legal/privacy?lang=de", "en": "/legal/privacy?lang=en"},
         })
     );
 
