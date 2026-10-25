@@ -75,10 +75,23 @@ tasks:
         msg: Commit or stash your changes first
       - sh: test -f fastlane/metadata/android/en-US/changelogs/{{.CODE}}.txt -a -f fastlane/metadata/android/de-DE/changelogs/{{.CODE}}.txt
         msg: "Write the release notes first: fastlane/metadata/android/{en-US,de-DE}/changelogs/{{.CODE}}.txt"
+      - sh: |
+          for notes in fastlane/metadata/android/*/changelogs/{{.CODE}}.txt; do
+            [ "$(wc -m < "$notes")" -le 500 ] || exit 1
+          done
+        msg: Release notes may have at most 500 characters, the limit of both stores
     cmds:
       - git switch -c {{.BRANCH}}
       - |
         sed -i -E 's/^version: .*$/version: {{.VERSION}}+{{.CODE}}/' frontend/pubspec.yaml
+      # The stores look release notes up by versionCode: one per F-Droid APK and Play's
+      # AAB (frontend/android/app/build.gradle.kts).
+      - |
+        for notes in fastlane/metadata/android/*/changelogs/{{.CODE}}.txt; do
+          for abi_digit in 1 2 4 9; do
+            cp "$notes" "$(dirname "$notes")/$(( {{.CODE}} * 10 + abi_digit )).txt"
+          done
+        done
       - git add frontend/pubspec.yaml fastlane/metadata/android
       - git commit -m "release app {{.VERSION}}"
       - git push -o merge_request.create -o merge_request.target=master -o "merge_request.title=Release app {{.VERSION}}" origin {{.BRANCH}}

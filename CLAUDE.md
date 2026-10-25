@@ -37,7 +37,9 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
 - The Android app releases deliberately, through a release MR: `task release:app -- X.Y.Z`
   (or an issue labelled `agent-release`) bumps `version: X.Y.Z+<code>` in
   `frontend/pubspec.yaml` (code + 1) with the store changelogs
-  `fastlane/metadata/android/{en-US,de-DE}/changelogs/<code>.txt`. Merging it makes
+  `fastlane/metadata/android/{en-US,de-DE}/changelogs/<code>.txt` (at most 500
+  characters) and their copies for the APKs' versionCodes, `<code × 10 + 1, 2, 4, 9>.txt`:
+  both stores look release notes up by versionCode. Merging it makes
   `release_app` create the GitLab release `app-X.Y.Z` with its tag, whose pipeline builds one APK per ABI for F-Droid and the
   AAB for Play. Never tag by hand.
 - So the server must always accept older apps: protocol changes ship in a
