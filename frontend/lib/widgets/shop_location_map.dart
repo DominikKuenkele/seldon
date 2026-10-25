@@ -138,6 +138,7 @@ class _ShopLocationMapState extends State<ShopLocationMap> {
       _controller?.animateCamera(
         center: _geographic(location),
         zoom: _shopZoom,
+        bearing: 0,
         nativeDuration: _cameraAnimation,
       );
     }
@@ -159,6 +160,7 @@ class _ShopLocationMapState extends State<ShopLocationMap> {
     controller.animateCamera(
       center: _geographic(position.point),
       zoom: zoom,
+      bearing: 0,
       nativeDuration: _cameraAnimation,
     );
   }
@@ -248,6 +250,8 @@ class _ShopLocationMapState extends State<ShopLocationMap> {
               initCenter: _geographic(location ?? _germany),
               initZoom: location == null ? _overviewZoom : _shopZoom,
               gestures: const MapGestures.all(rotate: false, pitch: false),
+              // The pin and areas are drawn flat over the map.
+              maxPitch: 0,
             ),
             // Inside a sheet, drags would otherwise move the sheet.
             gestureRecognizers: {
