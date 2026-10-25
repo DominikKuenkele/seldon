@@ -22,8 +22,8 @@ use crate::{
             BasketSnapshot as WireBasketSnapshot, ChangeEnvelope, ChangeOperation, CommandEnvelope,
             CommandResult, CommandStatus, EntityType, LiveEntities, LiveEntity as WireLiveEntity,
             PullChangesRequest, PullChangesResponse, PushCommandsRequest, PushCommandsResponse,
-            ShopChange, ShopSnapshot as WireShopSnapshot, SyncStateResponse, change_envelope,
-            command_envelope,
+            ShopChange, ShopLocation as WireShopLocation, ShopSnapshot as WireShopSnapshot,
+            SyncStateResponse, change_envelope, command_envelope,
         },
     },
     domain::command::Handler,
@@ -31,7 +31,7 @@ use crate::{
         basket::BasketSnapshot,
         command::{Command, CommandOutcome, RejectionCode},
         membership::SharedEntity,
-        shop::ShopSnapshot,
+        shop::{ShopLocation, ShopSnapshot},
         sync::{Change, ChangedEntity, ChangesPage, LiveEntity},
     },
 };
@@ -156,6 +156,11 @@ pub fn to_domain(envelope: &CommandEnvelope) -> Result<(Uuid, Command), CommandO
             name: command.name.clone(),
             expected_version: command.expected_version,
         },
+        command_envelope::Command::SetShopLocation(command) => Command::SetShopLocation {
+            shop_id: parse_id(&command.shop_id)?,
+            location: command.location.as_ref().map(to_location).transpose()?,
+            expected_version: command.expected_version,
+        },
         command_envelope::Command::AddBasketItem(command) => Command::AddBasketItem {
             basket_id: parse_id(&command.basket_id)?,
             basket_item_id: parse_id(&command.basket_item_id)?,
@@ -183,6 +188,23 @@ pub fn to_domain(envelope: &CommandEnvelope) -> Result<(Uuid, Command), CommandO
         },
     };
     Ok((command_id, command))
+}
+
+fn to_location(location: &WireShopLocation) -> Result<ShopLocation, CommandOutcome> {
+    let in_range = location.latitude.is_finite()
+        && location.longitude.is_finite()
+        && location.latitude.abs() <= 90.0
+        && location.longitude.abs() <= 180.0;
+    if !in_range {
+        return Err(CommandOutcome::rejected(
+            RejectionCode::InvalidLocation,
+            "Latitude must be within ±90 and longitude within ±180",
+        ));
+    }
+    Ok(ShopLocation {
+        latitude: location.latitude,
+        longitude: location.longitude,
+    })
 }
 
 fn parse_id(value: &str) -> Result<Uuid, CommandOutcome> {
@@ -302,13 +324,17 @@ fn to_wire_shop(snapshot: ShopSnapshot) -> WireShopSnapshot {
             .map(Uuid::to_string)
             .collect(),
         member_count: snapshot.member_count,
+        location: snapshot.location.map(|location| WireShopLocation {
+            latitude: location.latitude,
+            longitude: location.longitude,
+        }),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::protocol::sync::{AddBasketItem, CreateBasket};
+    use crate::api::protocol::sync::{AddBasketItem, CreateBasket, SetShopLocation};
 
     fn envelope(command_id: &str, command: Option<command_envelope::Command>) -> CommandEnvelope {
         CommandEnvelope {
@@ -336,6 +362,43 @@ mod tests {
             rejection_code(to_domain(&envelope("not-a-uuid", Some(create)))),
             RejectionCode::InvalidCommandId
         );
+    }
+
+    #[test]
+    fn out_of_range_or_non_finite_locations_are_rejected() {
+        for (latitude, longitude) in [
+            (90.5, 0.0),
+            (0.0, -180.5),
+            (f64::NAN, 0.0),
+            (0.0, f64::INFINITY),
+        ] {
+            let set = command_envelope::Command::SetShopLocation(SetShopLocation {
+                shop_id: Uuid::new_v4().to_string(),
+                location: Some(WireShopLocation {
+                    latitude,
+                    longitude,
+                }),
+                expected_version: 1,
+            });
+            assert_eq!(
+                rejection_code(to_domain(&envelope(&Uuid::new_v4().to_string(), Some(set)))),
+                RejectionCode::InvalidLocation
+            );
+        }
+    }
+
+    #[test]
+    fn a_missing_location_clears_it() {
+        let clear = command_envelope::Command::SetShopLocation(SetShopLocation {
+            shop_id: Uuid::new_v4().to_string(),
+            location: None,
+            expected_version: 1,
+        });
+        let (_, command) = to_domain(&envelope(&Uuid::new_v4().to_string(), Some(clear))).unwrap();
+        assert!(matches!(
+            command,
+            Command::SetShopLocation { location: None, .. }
+        ));
     }
 
     #[test]

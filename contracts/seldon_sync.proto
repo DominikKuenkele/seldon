@@ -18,6 +18,7 @@ message CommandEnvelope {
     RenameBasket rename_basket = 17;
     RenameShop rename_shop = 18;
     SetBasketItemAmount set_basket_item_amount = 19;
+    SetShopLocation set_shop_location = 20;
   }
 }
 
@@ -50,6 +51,18 @@ message DeleteShop {
 message RenameShop {
   string shop_id = 1;
   string name = 2;
+  int64 expected_version = 3;
+}
+
+message ShopLocation {
+  double latitude = 1;
+  double longitude = 2;
+}
+
+message SetShopLocation {
+  string shop_id = 1;
+  // Absent clears the location.
+  ShopLocation location = 2;
   int64 expected_version = 3;
 }
 
@@ -189,4 +202,5 @@ message ShopSnapshot {
   repeated string ordered_canonical_item_ids = 4;
   // How many users the shop is shared with (1 = only you).
   int32 member_count = 5;
+  ShopLocation location = 6;
 }

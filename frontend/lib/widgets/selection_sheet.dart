@@ -21,6 +21,8 @@ class SelectionSheet<T> extends StatefulWidget {
   final Future<bool> Function(T)? onDelete;
   final void Function(T item, String name)? onRename;
   final void Function(T)? onShare;
+  final void Function(T)? onLocation;
+  final bool Function(T)? hasLocation;
 
   final bool Function(T)? isShared;
   final void Function(String name)? onCreate;
@@ -40,6 +42,8 @@ class SelectionSheet<T> extends StatefulWidget {
     this.onDelete,
     this.onRename,
     this.onShare,
+    this.onLocation,
+    this.hasLocation,
     this.isShared,
     this.onCreate,
     super.key,
@@ -177,6 +181,18 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
                                           style: const TextStyle(fontSize: 18),
                                         ),
                                       ),
+                                      if (widget.onLocation != null)
+                                        IconButton(
+                                          icon: Icon(
+                                            widget.hasLocation?.call(item) ??
+                                                    false
+                                                ? Icons.location_on
+                                                : Icons.location_off_outlined,
+                                          ),
+                                          tooltip: context.l10n.shopLocation,
+                                          onPressed: () =>
+                                              widget.onLocation!(item),
+                                        ),
                                       if (widget.onShare != null)
                                         IconButton(
                                           icon: Icon(

@@ -1,0 +1,38 @@
+http:
+  routers:
+    api:
+      rule: PathPrefix(`/api/`) || PathPrefix(`/.well-known/`)
+      service: backend
+    map:
+      rule: PathPrefix(`/map/`)
+      service: map
+    tiles:
+      rule: PathPrefix(`/tiles/`)
+      middlewares: [tiles-strip, tiles-cache]
+      service: tiles
+    web:
+      rule: PathPrefix(`/`)
+      service: web
+
+  middlewares:
+    tiles-strip:
+      stripPrefix:
+        prefixes: [/tiles]
+    tiles-cache:
+      headers:
+        customResponseHeaders:
+          Cache-Control: public, max-age=86400
+
+  services:
+    backend:
+      loadBalancer:
+        servers: [{ url: http://localhost:3000 }]
+    web:
+      loadBalancer:
+        servers: [{ url: http://localhost:8080 }]
+    map:
+      loadBalancer:
+        servers: [{ url: http://localhost:8091 }]
+    tiles:
+      loadBalancer:
+        servers: [{ url: http://localhost:8092 }]

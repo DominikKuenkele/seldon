@@ -13,7 +13,7 @@ use crate::{
         basket::BasketSnapshot,
         command::{Command, CommandOutcome, RejectionCode},
         membership::SharedEntity,
-        shop::ShopSnapshot,
+        shop::{ShopLocation, ShopSnapshot},
         sync::ChangedEntity,
     },
     libs::{text::canonical_name, time::now_ms},
@@ -61,6 +61,15 @@ pub(super) async fn apply(
         } => {
             applying
                 .rename_shop(*shop_id, name, *expected_version)
+                .await
+        }
+        Command::SetShopLocation {
+            shop_id,
+            location,
+            expected_version,
+        } => {
+            applying
+                .set_shop_location(*shop_id, *location, *expected_version)
                 .await
         }
         Command::AddBasketItem {
@@ -212,6 +221,7 @@ impl Applying<'_> {
             version: 1,
             ordered_item_ids: vec![],
             member_count: 1,
+            location: None,
         };
         self.append(&shop_upsert(snapshot)).await
     }
@@ -240,6 +250,23 @@ impl Applying<'_> {
         }
         let shops = self.unit.shops();
         shops.rename(shop_id, self.user_id, name).await?;
+        shops.increment_version(shop_id, self.user_id).await?;
+        let current = shops.current_state(shop_id).await?;
+        self.append(&current).await
+    }
+
+    async fn set_shop_location(
+        &mut self,
+        shop_id: Uuid,
+        location: Option<ShopLocation>,
+        expected_version: i64,
+    ) -> Applied {
+        let current = self.unit.shops().version(shop_id, self.user_id).await?;
+        if let Some(rejection) = check_version(current, expected_version, shop_not_found) {
+            return Ok(rejection);
+        }
+        let shops = self.unit.shops();
+        shops.set_location(shop_id, self.user_id, location).await?;
         shops.increment_version(shop_id, self.user_id).await?;
         let current = shops.current_state(shop_id).await?;
         self.append(&current).await
@@ -471,15 +498,16 @@ async fn resolve_shop_order(
     })
     .await?;
 
-    let version = unit.shops().increment_version(shop_id, user_id).await?;
+    let shop = unit.shops().increment_version(shop_id, user_id).await?;
     let member_count = i32::try_from(unit.members().ids(SharedEntity::Shop(shop_id)).await?.len())
         .unwrap_or(i32::MAX);
     let snapshot = ShopSnapshot {
         id: shop_id,
-        name: unit.shops().name(shop_id).await?,
-        version,
+        name: shop.name,
+        version: shop.version,
         ordered_item_ids,
         member_count,
+        location: shop.location,
     };
     append_for_members(unit, command_id, &shop_upsert(snapshot), recipients).await
 }

@@ -17,7 +17,7 @@ use crate::{
     domain::{command::ChangeLog, error::StorageError},
     entities::{
         basket::{BasketItemSnapshot, BasketSnapshot},
-        shop::ShopSnapshot,
+        shop::{ShopLocation, ShopSnapshot},
         sync::{Change, ChangedEntity},
     },
     infrastructure::postgres::enums::{ChangeOperation, EntityType},
@@ -154,6 +154,14 @@ pub(super) struct SnapshotJson {
     #[serde(skip_serializing_if = "Option::is_none")]
     ordered_canonical_item_ids: Option<Vec<Uuid>>,
     member_count: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    location: Option<LocationJson>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct LocationJson {
+    latitude: f64,
+    longitude: f64,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -185,6 +193,7 @@ impl SnapshotJson {
             ),
             ordered_canonical_item_ids: None,
             member_count: snapshot.member_count,
+            location: None,
         }
     }
 
@@ -196,6 +205,10 @@ impl SnapshotJson {
             items: None,
             ordered_canonical_item_ids: Some(snapshot.ordered_item_ids.clone()),
             member_count: snapshot.member_count,
+            location: snapshot.location.map(|location| LocationJson {
+                latitude: location.latitude,
+                longitude: location.longitude,
+            }),
         }
     }
 
@@ -226,6 +239,10 @@ impl SnapshotJson {
             version: self.version,
             ordered_item_ids: self.ordered_canonical_item_ids.unwrap_or_default(),
             member_count: self.member_count,
+            location: self.location.map(|location| ShopLocation {
+                latitude: location.latitude,
+                longitude: location.longitude,
+            }),
         }
     }
 }
@@ -265,6 +282,7 @@ mod tests {
             .into_shop(id);
 
         assert!(shop.ordered_item_ids.is_empty());
+        assert_eq!(shop.location, None);
     }
 
     #[test]
@@ -276,6 +294,10 @@ mod tests {
             version: 4,
             ordered_item_ids: vec![Uuid::new_v4(), Uuid::new_v4()],
             member_count: 2,
+            location: Some(crate::entities::shop::ShopLocation {
+                latitude: 52.52,
+                longitude: 13.405,
+            }),
         };
 
         let stored = serde_json::to_value(SnapshotJson::from_shop(&shop)).unwrap();

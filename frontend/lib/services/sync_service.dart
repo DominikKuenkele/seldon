@@ -57,7 +57,7 @@ class SyncService {
   static const Duration _outboxRetention = Duration(days: 7);
 
   final String? _baseUrl;
-  String get baseUrl => _baseUrl ?? ServerConfig.url;
+  String get baseUrl => _baseUrl ?? ServerConfig.apiUrl;
   final DatabaseService _database;
   final OnlineStatus _connectivity;
   final AuthService _authService;
@@ -457,6 +457,8 @@ class SyncService {
         return _rebuildRenameBasket(transaction, original);
       case CommandEnvelope_Command.renameShop:
         return _rebuildRenameShop(transaction, original);
+      case CommandEnvelope_Command.setShopLocation:
+        return _rebuildSetShopLocation(transaction, original);
       case CommandEnvelope_Command.createBasket:
       case CommandEnvelope_Command.createShop:
       case CommandEnvelope_Command.notSet:
@@ -826,6 +828,45 @@ class SyncService {
     );
   }
 
+  Future<_RetryOutcome> _rebuildSetShopLocation(
+    Transaction transaction,
+    CommandEnvelope original,
+  ) async {
+    final set = original.setShopLocation;
+    final shopRows = await transaction.query(
+      'shops',
+      columns: ['version'],
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [set.shopId],
+    );
+    if (shopRows.isEmpty) return const _RetryOutcome.abandoned();
+
+    final expectedVersion = shopRows.first['version'] as int;
+    await transaction.update(
+      'shops',
+      {
+        'latitude': set.hasLocation() ? set.location.latitude : null,
+        'longitude': set.hasLocation() ? set.location.longitude : null,
+        'version': expectedVersion + 1,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      where: 'id = ?',
+      whereArgs: [set.shopId],
+    );
+    return _RetryOutcome.rebuilt(
+      CommandEnvelope(
+        commandId: _uuid.v4(),
+        deviceId: original.deviceId,
+        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+        setShopLocation: SetShopLocation(
+          shopId: set.shopId,
+          location: set.hasLocation() ? set.location : null,
+          expectedVersion: Int64(expectedVersion),
+        ),
+      ),
+    );
+  }
+
   Future<void> _revertInFlight(Database db) async {
     await db.update('outbox_commands', {
       'state': 'pending',
@@ -1033,6 +1074,8 @@ class SyncService {
       'ordered_item_ids': jsonEncode(snapshot.orderedCanonicalItemIds),
       'last_synced_cursor': snapshot.version.toInt(),
       'member_count': _memberCount(snapshot.memberCount),
+      'latitude': snapshot.hasLocation() ? snapshot.location.latitude : null,
+      'longitude': snapshot.hasLocation() ? snapshot.location.longitude : null,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 

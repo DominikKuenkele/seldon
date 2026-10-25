@@ -3,7 +3,8 @@ ARG FLUTTER_IMAGE
 
 FROM ${FLUTTER_IMAGE} AS builder
 
-ARG API_URL
+# Empty: the web app calls the server it is served from.
+ARG API_URL=
 
 WORKDIR /app
 COPY pubspec.yaml pubspec.lock ./
@@ -11,7 +12,11 @@ RUN flutter pub get
 
 COPY . .
 RUN dart run sqflite_common_ffi_web:setup \
-    && flutter build web --release --no-web-resources-cdn --dart-define=API_URL=${API_URL:?build arg API_URL is required}
+    && flutter build web --release --no-web-resources-cdn --dart-define=API_URL=${API_URL} \
+    && for reserved in api map tiles .well-known; do \
+         test ! -e "build/web/$reserved" \
+           || { echo "build/web/$reserved is unreachable: /$reserved/ goes to another service" >&2; exit 1; }; \
+       done
 
 FROM nginx:alpine
 

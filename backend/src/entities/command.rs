@@ -1,5 +1,7 @@
 use uuid::Uuid;
 
+use crate::entities::shop::ShopLocation;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     CreateBasket {
@@ -26,6 +28,11 @@ pub enum Command {
     RenameShop {
         shop_id: Uuid,
         name: String,
+        expected_version: i64,
+    },
+    SetShopLocation {
+        shop_id: Uuid,
+        location: Option<ShopLocation>,
         expected_version: i64,
     },
     AddBasketItem {
@@ -65,6 +72,7 @@ impl Command {
             Self::CreateShop { .. } => "create_shop",
             Self::DeleteShop { .. } => "delete_shop",
             Self::RenameShop { .. } => "rename_shop",
+            Self::SetShopLocation { .. } => "set_shop_location",
             Self::AddBasketItem { .. } => "add_basket_item",
             Self::SetBasketItemAmount { .. } => "set_basket_item_amount",
             Self::RemoveBasketItem { .. } => "remove_basket_item",
@@ -99,6 +107,7 @@ pub enum RejectionCode {
     InvalidItemName,
     InvalidName,
     InvalidAmount,
+    InvalidLocation,
     IdConflict,
     BasketNotFound,
     ShopNotFound,
@@ -117,6 +126,7 @@ impl RejectionCode {
             Self::InvalidItemName => "invalid_item_name",
             Self::InvalidName => "invalid_name",
             Self::InvalidAmount => "invalid_amount",
+            Self::InvalidLocation => "invalid_location",
             Self::IdConflict => "id_conflict",
             Self::BasketNotFound => "basket_not_found",
             Self::ShopNotFound => "shop_not_found",
@@ -135,6 +145,7 @@ impl RejectionCode {
             Self::InvalidItemName,
             Self::InvalidName,
             Self::InvalidAmount,
+            Self::InvalidLocation,
             Self::IdConflict,
             Self::BasketNotFound,
             Self::ShopNotFound,

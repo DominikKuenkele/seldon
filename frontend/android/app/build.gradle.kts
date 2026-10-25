@@ -15,6 +15,9 @@ val releaseSigning = Properties().apply {
     if (file.exists()) file.inputStream().use(::load)
 }
 
+// The merge request test app (`build_test_app` in .gitlab-ci.yml), beside the store app.
+val testApp = System.getenv("SELDON_TEST_APP") == "1"
+
 android {
     namespace = "de.dominikkuenkele.seldon"
     compileSdk = flutter.compileSdkVersion
@@ -53,6 +56,10 @@ android {
         release {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             vcsInfo.include = false
+            if (testApp) {
+                applicationIdSuffix = ".test"
+                manifestPlaceholders["appLabel"] = "Seldon Test"
+            }
         }
     }
 
@@ -88,6 +95,12 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// The maplibre plugin asks for 13.5.+, which would change with every MapLibre release and
+// break reproducible builds.
+configurations.configureEach {
+    resolutionStrategy.force("org.maplibre.gl:android-sdk-opengl:13.5.3")
 }
 
 dependencies {

@@ -38,6 +38,10 @@ We store your lists, shops and items, and when you ticked off which item in whic
 From this purchase history, the app works out the order in which items are usually bought
 in a shop and sorts the list accordingly. This is the app's core feature.
 
+A shop can have a location (latitude and longitude, set by you from your current position).
+It is stored with the shop and visible to the shop's members only; the app compares it with
+your position on your device, which is never sent to us. You can remove it at any time.
+
 ### Sharing
 
 When you share a list or a shop, all members see its contents and the other members'

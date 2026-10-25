@@ -176,7 +176,7 @@ class SyncEventsService {
   }
 
   Uri _eventsUri() {
-    final base = Uri.parse(ServerConfig.url);
+    final base = Uri.parse(ServerConfig.apiUrl);
     return base.replace(
       scheme: base.scheme == 'https' ? 'wss' : 'ws',
       path: '${base.path}/sync/events',

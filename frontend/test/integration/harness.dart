@@ -3,10 +3,12 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:http/http.dart' as http;
+import 'package:seldon/models/shop_metadata.dart';
 import 'package:seldon/services/auth_service.dart';
 import 'package:seldon/services/database.dart';
 import 'package:seldon/services/local_command_repository.dart';
 import 'package:seldon/services/replica_repository.dart';
+import 'package:seldon/services/server_config.dart';
 import 'package:seldon/services/sync_service.dart';
 
 import '../support/fakes.dart';
@@ -14,7 +16,10 @@ import '../support/faulty_client.dart';
 import '../support/totp.dart';
 
 /// Set by `task test:e2e`; the integration tests skip without it.
-final String? backendUrl = Platform.environment['BACKEND_URL'];
+final String? backendUrl = switch (Platform.environment['BACKEND_URL']) {
+  final url? => ServerConfig.apiUrlOf(url),
+  null => null,
+};
 
 /// Set by `task test:e2e`: Mailpit's API, where the backend's emails land.
 final String? mailUrl = Platform.environment['MAIL_URL'];
@@ -258,6 +263,15 @@ class Device {
 
   Future<void> renameShop(String shopId, String name) =>
       commands.renameShop(shopId: shopId, name: name, deviceId: deviceId);
+
+  Future<void> setShopLocation(String shopId, GeoPoint? location) => commands
+      .setShopLocation(shopId: shopId, location: location, deviceId: deviceId);
+
+  Future<GeoPoint?> shopLocation(String shopId) async =>
+      (await replica.listShops())
+          .where((shop) => shop.id == shopId)
+          .firstOrNull
+          ?.location;
 
   Future<void> removeItem(String basketId, String itemName) async {
     await commands.removeBasketItem(

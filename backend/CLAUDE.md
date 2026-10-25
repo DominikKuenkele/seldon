@@ -55,6 +55,10 @@ follows this split.
   same `REPEATABLE READ` snapshot as the page. Clients compare their replica with it,
   and on any difference reload it from `GET /sync/state`, built from the tables. So a
   wrong log can't keep a client diverged.
+- A shop may have a location (two nullable columns, both set or both null). It is a plain
+  shop attribute like the name: set by `SetShopLocation`, shared with every member, kept
+  by purchases. The server only stores it; matching a position against it (a fixed radius)
+  happens in the app, so a user's position never reaches the server.
 - Basket, shop and basket item ids are client-generated UUIDs, so they can be created
   offline. An id that exists anywhere is rejected as `id_conflict`, checked under the lock.
 - Limits keep anonymous guests from bloating the shared catalog: names 1–200 characters,
@@ -206,6 +210,13 @@ Traces, logs and metrics go over OTLP to `tracing.otlp_endpoint`; unset exports 
 - Logs: auth request bodies are logged at `debug` with secrets redacted.
 
 ## Deployment
+
+One host on 443, routed by the reverse proxy alone: `/api/` and `/.well-known/` to the
+backend, `/map/` to the map image, `/tiles/` to pmtiles, the rest to the web app (whose
+build must not contain those paths; `frontend/Dockerfile` checks). One prefix per
+service, none nested, so no router can shadow another's routes. `backend/proxy/routes.yaml`
+does the same in development. The backend also serves its routes at the root for
+released apps, which call `:5050` without `/api`, until they are gone.
 
 `backend/Dockerfile` builds with the repository root as context, since `build.rs` needs
 `contracts/`. Production config starts from `config/prod.yaml`; `SELDON__SECTION__KEY`

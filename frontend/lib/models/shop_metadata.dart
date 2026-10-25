@@ -1,3 +1,19 @@
+class GeoPoint {
+  final double latitude;
+  final double longitude;
+
+  const GeoPoint(this.latitude, this.longitude);
+
+  @override
+  bool operator ==(Object other) =>
+      other is GeoPoint &&
+      other.latitude == latitude &&
+      other.longitude == longitude;
+
+  @override
+  int get hashCode => Object.hash(latitude, longitude);
+}
+
 class ShopMetadata {
   final String id;
   final String name;
@@ -6,6 +22,7 @@ class ShopMetadata {
   final int? deletedAt;
 
   final int memberCount;
+  final GeoPoint? location;
 
   bool get isShared => memberCount > 1;
 
@@ -16,6 +33,7 @@ class ShopMetadata {
     this.updatedAt = 0,
     this.deletedAt,
     this.memberCount = 1,
+    this.location,
   });
 
   factory ShopMetadata.fromJson(Map<String, dynamic> json) {

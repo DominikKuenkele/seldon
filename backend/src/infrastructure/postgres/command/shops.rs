@@ -6,7 +6,10 @@ use sqlx::types::Json;
 
 use crate::{
     domain::{command::ShopRepository, error::StorageError},
-    entities::{shop::ShopSnapshot, sync::ChangedEntity},
+    entities::{
+        shop::{BumpedShop, ShopLocation, ShopSnapshot},
+        sync::ChangedEntity,
+    },
 };
 
 #[async_trait]
@@ -81,31 +84,59 @@ impl ShopRepository for PgCommandUnitOfWork {
         &mut self,
         shop_id: Uuid,
         user_id: Uuid,
-    ) -> Result<i64, StorageError> {
-        Ok(sqlx::query_scalar(
-            "UPDATE shops SET version = version + 1, updated_at = NOW() \
+    ) -> Result<BumpedShop, StorageError> {
+        let (version, name, latitude, longitude): (i64, String, Option<f64>, Option<f64>) =
+            sqlx::query_as(
+                "UPDATE shops SET version = version + 1, updated_at = NOW() \
+                 WHERE id = $1 AND deleted_at IS NULL \
+                 AND EXISTS (SELECT 1 FROM shop_members m WHERE m.shop_id = $1 AND m.user_id = $2) \
+                 RETURNING version, name, latitude, longitude",
+            )
+            .bind(shop_id)
+            .bind(user_id)
+            .fetch_one(&mut *self.transaction)
+            .await?;
+        Ok(BumpedShop {
+            version,
+            name,
+            location: location_of((latitude, longitude)),
+        })
+    }
+
+    #[tracing::instrument(skip_all, name = "db.shops.set_location")]
+    async fn set_location(
+        &mut self,
+        shop_id: Uuid,
+        user_id: Uuid,
+        location: Option<ShopLocation>,
+    ) -> Result<(), StorageError> {
+        sqlx::query(
+            "UPDATE shops SET latitude = $3, longitude = $4, updated_at = NOW() \
              WHERE id = $1 AND deleted_at IS NULL \
-             AND EXISTS (SELECT 1 FROM shop_members m WHERE m.shop_id = $1 AND m.user_id = $2) RETURNING version",
+             AND EXISTS (SELECT 1 FROM shop_members m WHERE m.shop_id = $1 AND m.user_id = $2)",
         )
         .bind(shop_id)
         .bind(user_id)
-        .fetch_one(&mut *self.transaction)
-        .await?)
-    }
-
-    #[tracing::instrument(skip_all, name = "db.shops.name")]
-    async fn name(&mut self, shop_id: Uuid) -> Result<String, StorageError> {
-        Ok(sqlx::query_scalar("SELECT name FROM shops WHERE id = $1")
-            .bind(shop_id)
-            .fetch_one(&mut *self.transaction)
-            .await?)
+        .bind(location.map(|location| location.latitude))
+        .bind(location.map(|location| location.longitude))
+        .execute(&mut *self.transaction)
+        .await?;
+        Ok(())
     }
 
     #[tracing::instrument(skip_all, name = "db.shops.current_state")]
     async fn current_state(&mut self, shop_id: Uuid) -> Result<ChangedEntity, StorageError> {
-        let (name, version, deleted, member_count): (String, i64, bool, i32) = sqlx::query_as(
+        let (name, version, deleted, member_count, latitude, longitude): (
+            String,
+            i64,
+            bool,
+            i32,
+            Option<f64>,
+            Option<f64>,
+        ) = sqlx::query_as(
             "SELECT name, version, deleted_at IS NOT NULL, \
-             (SELECT COUNT(*)::INT FROM shop_members m WHERE m.shop_id = s.id) \
+             (SELECT COUNT(*)::INT FROM shop_members m WHERE m.shop_id = s.id), \
+             latitude, longitude \
              FROM shops s WHERE id = $1",
         )
         .bind(shop_id)
@@ -135,7 +166,15 @@ impl ShopRepository for PgCommandUnitOfWork {
                 version,
                 ordered_item_ids: order.and_then(|Json(order)| order).unwrap_or_default(),
                 member_count,
+                location: location_of((latitude, longitude)),
             }),
         })
     }
+}
+
+fn location_of((latitude, longitude): (Option<f64>, Option<f64>)) -> Option<ShopLocation> {
+    Some(ShopLocation {
+        latitude: latitude?,
+        longitude: longitude?,
+    })
 }

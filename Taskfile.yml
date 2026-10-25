@@ -1,7 +1,7 @@
 version: "3"
 
-# Not in git: API_URL=http://<this machine's LAN IP>:3000, the dev backend as a phone
-# reaches it. Required for mobile runs; the web dev server defaults to localhost:3000.
+# Not in git: API_URL=http://<this machine's LAN IP>:8000, the dev proxy as a phone
+# reaches it. Required for mobile runs; the web app uses the proxy it is opened through.
 dotenv: [".env"]
 
 includes:
@@ -15,12 +15,35 @@ includes:
 tasks:
   deps:up:
     desc: >
-      Start every dev container: Postgres, Mailpit (http://localhost:8025), Authentik
+      Start every dev container: the reverse proxy (http://localhost:8000, routing like
+      production), the map, Postgres, Mailpit (http://localhost:8025), Authentik
       (http://localhost:9000, akadmin/akadmin) and the observability stack (Grafana on
       http://localhost:3001)
     dir: backend
     cmds:
-      - docker compose --profile auth --profile observability up -d --wait
+      # Docker would create a missing mount as root, which `map:setup` then can't write to.
+      - mkdir -p map/data/tiles
+      - docker compose --profile auth --profile observability up -d --build --wait
+
+  map:setup:
+    desc: >
+      Download the map tiles for development: Leipzig in full detail as germany.pmtiles and
+      the world up to zoom 6 (about 60 MB). Without them the map stays empty. Re-run for
+      newer map data.
+    dir: backend/map
+    vars:
+      LEIPZIG: 12.23,51.24,12.55,51.45
+      PMTILES: docker run --rm -u {{.UID}}:{{.GID}} -v {{.ROOT_DIR}}/backend/map/data/tiles:/data protomaps/go-pmtiles:v1.31.2
+      UID:
+        sh: id -u
+      GID:
+        sh: id -g
+    cmds:
+      - mkdir -p data/tiles
+      - |
+        build="https://build.protomaps.com/$(curl -sf https://build-metadata.protomaps.dev/builds.json | jq -r '.[-1].key')"
+        {{.PMTILES}} extract "$build" /data/germany.pmtiles --bbox={{.LEIPZIG}}
+        {{.PMTILES}} extract "$build" /data/planet-z6.pmtiles --maxzoom=6
 
   deps:down:
     desc: Stop every dev container, keeping their data

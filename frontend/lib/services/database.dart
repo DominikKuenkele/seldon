@@ -57,7 +57,7 @@ class DatabaseService {
     );
   }
 
-  static const _schemaVersion = 2;
+  static const _schemaVersion = 3;
 
   static Future<void> _upgradeSchema(
     Database db,
@@ -68,6 +68,13 @@ class DatabaseService {
       await db.execute(
         "ALTER TABLE basket_items ADD COLUMN amount TEXT NOT NULL DEFAULT ''",
       );
+    }
+    if (oldVersion < 3) {
+      await db.execute('ALTER TABLE shops ADD COLUMN latitude REAL');
+      await db.execute('ALTER TABLE shops ADD COLUMN longitude REAL');
+      // Locations this app already pulled were dropped before it knew them; the
+      // log replayed from the start brings them back.
+      await db.update('sync_state', {'value': 0});
     }
   }
 
@@ -118,7 +125,9 @@ class DatabaseService {
         deleted_at INTEGER,
         ordered_item_ids TEXT NOT NULL DEFAULT '[]',
         last_synced_cursor INTEGER NOT NULL DEFAULT 0,
-        member_count INTEGER NOT NULL DEFAULT 1
+        member_count INTEGER NOT NULL DEFAULT 1,
+        latitude REAL,
+        longitude REAL
       )
     ''');
 

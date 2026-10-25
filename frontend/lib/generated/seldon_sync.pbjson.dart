@@ -163,6 +163,15 @@ const CommandEnvelope$json = {
       '9': 0,
       '10': 'setBasketItemAmount'
     },
+    {
+      '1': 'set_shop_location',
+      '3': 20,
+      '4': 1,
+      '5': 11,
+      '6': '.seldon.sync.v1.SetShopLocation',
+      '9': 0,
+      '10': 'setShopLocation'
+    },
   ],
   '8': [
     {'1': 'command'},
@@ -186,7 +195,9 @@ final $typed_data.Uint8List commandEnvelopeDescriptor = $convert.base64Decode(
     'LnYxLlJlbmFtZUJhc2tldEgAUgxyZW5hbWVCYXNrZXQSPQoLcmVuYW1lX3Nob3AYEiABKAsyGi'
     '5zZWxkb24uc3luYy52MS5SZW5hbWVTaG9wSABSCnJlbmFtZVNob3ASWgoWc2V0X2Jhc2tldF9p'
     'dGVtX2Ftb3VudBgTIAEoCzIjLnNlbGRvbi5zeW5jLnYxLlNldEJhc2tldEl0ZW1BbW91bnRIAF'
-    'ITc2V0QmFza2V0SXRlbUFtb3VudEIJCgdjb21tYW5k');
+    'ITc2V0QmFza2V0SXRlbUFtb3VudBJNChFzZXRfc2hvcF9sb2NhdGlvbhgUIAEoCzIfLnNlbGRv'
+    'bi5zeW5jLnYxLlNldFNob3BMb2NhdGlvbkgAUg9zZXRTaG9wTG9jYXRpb25CCQoHY29tbWFuZA'
+    '==');
 
 @$core.Deprecated('Use createBasketDescriptor instead')
 const CreateBasket$json = {
@@ -273,6 +284,43 @@ const RenameShop$json = {
 final $typed_data.Uint8List renameShopDescriptor = $convert.base64Decode(
     'CgpSZW5hbWVTaG9wEhcKB3Nob3BfaWQYASABKAlSBnNob3BJZBISCgRuYW1lGAIgASgJUgRuYW'
     '1lEikKEGV4cGVjdGVkX3ZlcnNpb24YAyABKANSD2V4cGVjdGVkVmVyc2lvbg==');
+
+@$core.Deprecated('Use shopLocationDescriptor instead')
+const ShopLocation$json = {
+  '1': 'ShopLocation',
+  '2': [
+    {'1': 'latitude', '3': 1, '4': 1, '5': 1, '10': 'latitude'},
+    {'1': 'longitude', '3': 2, '4': 1, '5': 1, '10': 'longitude'},
+  ],
+};
+
+/// Descriptor for `ShopLocation`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List shopLocationDescriptor = $convert.base64Decode(
+    'CgxTaG9wTG9jYXRpb24SGgoIbGF0aXR1ZGUYASABKAFSCGxhdGl0dWRlEhwKCWxvbmdpdHVkZR'
+    'gCIAEoAVIJbG9uZ2l0dWRl');
+
+@$core.Deprecated('Use setShopLocationDescriptor instead')
+const SetShopLocation$json = {
+  '1': 'SetShopLocation',
+  '2': [
+    {'1': 'shop_id', '3': 1, '4': 1, '5': 9, '10': 'shopId'},
+    {
+      '1': 'location',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.seldon.sync.v1.ShopLocation',
+      '10': 'location'
+    },
+    {'1': 'expected_version', '3': 3, '4': 1, '5': 3, '10': 'expectedVersion'},
+  ],
+};
+
+/// Descriptor for `SetShopLocation`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List setShopLocationDescriptor = $convert.base64Decode(
+    'Cg9TZXRTaG9wTG9jYXRpb24SFwoHc2hvcF9pZBgBIAEoCVIGc2hvcElkEjgKCGxvY2F0aW9uGA'
+    'IgASgLMhwuc2VsZG9uLnN5bmMudjEuU2hvcExvY2F0aW9uUghsb2NhdGlvbhIpChBleHBlY3Rl'
+    'ZF92ZXJzaW9uGAMgASgDUg9leHBlY3RlZFZlcnNpb24=');
 
 @$core.Deprecated('Use addBasketItemDescriptor instead')
 const AddBasketItem$json = {
@@ -719,6 +767,14 @@ const ShopSnapshot$json = {
       '10': 'orderedCanonicalItemIds'
     },
     {'1': 'member_count', '3': 5, '4': 1, '5': 5, '10': 'memberCount'},
+    {
+      '1': 'location',
+      '3': 6,
+      '4': 1,
+      '5': 11,
+      '6': '.seldon.sync.v1.ShopLocation',
+      '10': 'location'
+    },
   ],
 };
 
@@ -727,4 +783,5 @@ final $typed_data.Uint8List shopSnapshotDescriptor = $convert.base64Decode(
     'CgxTaG9wU25hcHNob3QSDgoCaWQYASABKAlSAmlkEhIKBG5hbWUYAiABKAlSBG5hbWUSGAoHdm'
     'Vyc2lvbhgDIAEoA1IHdmVyc2lvbhI7ChpvcmRlcmVkX2Nhbm9uaWNhbF9pdGVtX2lkcxgEIAMo'
     'CVIXb3JkZXJlZENhbm9uaWNhbEl0ZW1JZHMSIQoMbWVtYmVyX2NvdW50GAUgASgFUgttZW1iZX'
-    'JDb3VudA==');
+    'JDb3VudBI4Cghsb2NhdGlvbhgGIAEoCzIcLnNlbGRvbi5zeW5jLnYxLlNob3BMb2NhdGlvblII'
+    'bG9jYXRpb24=');

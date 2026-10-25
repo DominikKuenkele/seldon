@@ -16,7 +16,9 @@ import '../services/auth_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/debug_service.dart';
 import '../services/locale_service.dart';
+import '../services/location_source.dart';
 import '../services/profile_service.dart';
+import '../services/shop_location_service.dart';
 import '../services/shopping_lists.dart';
 import '../services/sync_service.dart';
 import '../widgets/amount_pill.dart';
@@ -34,6 +36,7 @@ import '../widgets/settings_panel.dart';
 import '../widgets/morphing_fab.dart';
 import '../widgets/pull_up_to_refresh.dart';
 import '../widgets/share_sheet.dart';
+import '../widgets/shop_location_sheet.dart';
 import '../widgets/shopping_item_card.dart';
 import '../widgets/toast.dart';
 import '../widgets/vertical_swipe_detector.dart';
@@ -59,6 +62,12 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   StreamSubscription<void>? _authenticationFailureSubscription;
 
   final ShoppingLists _lists = ShoppingLists();
+  final LocationSource _locationSource = PlatformLocationSource();
+  late final ShopLocationService _shopLocation = ShopLocationService(
+    _lists,
+    source: _locationSource,
+  );
+  Timer? _locationTimer;
   late final Onboarding _onboarding = Onboarding(
     language: () => Localizations.localeOf(context).languageCode,
   );
@@ -89,7 +98,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       onShow: () {
         _syncService.sync(force: true);
         refreshProfile();
+        _startLocationChecks();
       },
+      onHide: _stopLocationChecks,
     );
   }
 
@@ -135,6 +146,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
   @override
   void dispose() {
+    _stopLocationChecks();
     _lists.dispose();
     _onboarding.dispose();
     _dataRefreshSubscription?.cancel();
@@ -204,9 +216,25 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
   Future<void> _initialLoad() async {
     await _reload();
+    if (mounted) _startLocationChecks();
     if (mounted) {
       _onboarding.onFirstLoad(hasBaskets: _lists.baskets.isNotEmpty);
     }
+  }
+
+  // Only while the app is open: no background location.
+  void _startLocationChecks() {
+    _locationTimer?.cancel();
+    _shopLocation.check();
+    _locationTimer = Timer.periodic(
+      AppConstants.locationCheckInterval,
+      (_) => _shopLocation.check(),
+    );
+  }
+
+  void _stopLocationChecks() {
+    _locationTimer?.cancel();
+    _locationTimer = null;
   }
 
   Future<void> _reload() async {
@@ -528,8 +556,41 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             ? (shop) => _showShareSheet('shops', shop.id, shop.name)
             : null,
         isShared: (shop) => shop.isShared,
+        onLocation: _showLocationSheet,
+        hasLocation: (shop) => shop.location != null,
         onCreate: _createShop,
       );
+    }
+  }
+
+  void _showLocationSheet(ShopMetadata shop) {
+    Navigator.of(context).pop();
+    showAppSheet<void>(
+      context,
+      (context) => ListenableBuilder(
+        listenable: _lists,
+        builder: (context, _) {
+          final current = _lists.shops
+              .where((s) => s.id == shop.id)
+              .firstOrNull;
+          return ShopLocationSheet(
+            shopName: current?.name ?? shop.name,
+            location: current?.location,
+            locationSource: _locationSource,
+            onUseCurrent: (position) => _changeShopLocation(shop.id, position),
+            onPick: (pin) => _changeShopLocation(shop.id, pin),
+            onRemove: () => _changeShopLocation(shop.id, null),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _changeShopLocation(String shopId, GeoPoint? location) async {
+    try {
+      await _lists.setShopLocation(shopId, location);
+    } catch (_) {
+      if (mounted) showToast(context, context.l10n.errorGeneric);
     }
   }
 

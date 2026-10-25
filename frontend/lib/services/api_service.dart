@@ -33,7 +33,7 @@ class ApiService {
       _commands = LocalCommandRepository(),
       _deviceId = DeviceIdService();
 
-  String get baseUrl => _baseUrl ?? ServerConfig.url;
+  String get baseUrl => _baseUrl ?? ServerConfig.apiUrl;
 
   Future<Map<String, String>> _getHeaders([
     Map<String, String>? additionalHeaders,
@@ -287,6 +287,16 @@ class ApiService {
   Future<void> renameShop(String shopId, String name) async {
     final deviceId = await _deviceId.getDeviceId();
     await _commands.renameShop(shopId: shopId, name: name, deviceId: deviceId);
+    unawaited(_syncService.sync());
+  }
+
+  Future<void> setShopLocation(String shopId, GeoPoint? location) async {
+    final deviceId = await _deviceId.getDeviceId();
+    await _commands.setShopLocation(
+      shopId: shopId,
+      location: location,
+      deviceId: deviceId,
+    );
     unawaited(_syncService.sync());
   }
 

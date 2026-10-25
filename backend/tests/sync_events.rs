@@ -41,7 +41,7 @@ async fn account(di: &DIContainer) -> Account {
 }
 
 async fn open(address: SocketAddr, session: &str) -> Socket {
-    let (mut socket, _) = connect_async(format!("ws://{address}/sync/events"))
+    let (mut socket, _) = connect_async(format!("ws://{address}/api/sync/events"))
         .await
         .unwrap();
     socket

@@ -86,9 +86,17 @@ class ReplicaRepository {
             updatedAt: row['updated_at'] as int? ?? 0,
             deletedAt: row['deleted_at'] as int?,
             memberCount: row['member_count'] as int? ?? 1,
+            location: _locationOf(row),
           ),
         )
         .toList();
+  }
+
+  static GeoPoint? _locationOf(Map<String, Object?> row) {
+    final latitude = row['latitude'] as double?;
+    final longitude = row['longitude'] as double?;
+    if (latitude == null || longitude == null) return null;
+    return GeoPoint(latitude, longitude);
   }
 
   Future<List<String>> shopItemOrder(String shopId) async {

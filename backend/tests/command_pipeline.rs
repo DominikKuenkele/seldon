@@ -1,9 +1,10 @@
 mod common;
 
-use common::{add_item, command_handler, create_basket, create_shop, execute, setup};
+use common::{add_item, command_handler, consume, create_basket, create_shop, execute, setup};
 use seldon::entities::{
     command::{Command, CommandOutcome, RejectionCode},
     membership::SharedEntity,
+    shop::ShopLocation,
     sync::LiveEntity,
 };
 use uuid::Uuid;
@@ -585,4 +586,85 @@ async fn set_amount_rejects_stale_versions_unknown_items_and_long_amounts() {
         .await
         .unwrap();
     assert_eq!(amount, "");
+}
+
+#[tokio::test]
+async fn shop_location_is_set_cleared_and_survives_purchases() {
+    let (pool, user_id) = setup().await;
+    let handler = command_handler(&pool);
+    let (basket, shop, milk) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    create_shop(&handler, user_id, shop).await;
+    create_basket(&handler, user_id, basket).await;
+    add_item(&handler, user_id, basket, milk, "Milk", 1).await;
+    let location = ShopLocation {
+        latitude: 52.52,
+        longitude: 13.405,
+    };
+
+    let conflicting = execute(
+        &handler,
+        user_id,
+        Command::SetShopLocation {
+            shop_id: shop,
+            location: Some(location),
+            expected_version: 999,
+        },
+    )
+    .await;
+    let set = execute(
+        &handler,
+        user_id,
+        Command::SetShopLocation {
+            shop_id: shop,
+            location: Some(location),
+            expected_version: 1,
+        },
+    )
+    .await;
+    let after_set = handler.sync_state(user_id).await.unwrap();
+    consume(&handler, user_id, basket, milk, shop, 2).await;
+    let after_purchase = handler.sync_state(user_id).await.unwrap();
+    let cleared = execute(
+        &handler,
+        user_id,
+        Command::SetShopLocation {
+            shop_id: shop,
+            location: None,
+            expected_version: after_purchase.shops[0].version,
+        },
+    )
+    .await;
+    let after_clear = handler.sync_state(user_id).await.unwrap();
+
+    assert_eq!(
+        rejection_code(&conflicting),
+        Some(RejectionCode::VersionConflict)
+    );
+    assert_eq!(set, CommandOutcome::Accepted);
+    assert_eq!(after_set.shops[0].location, Some(location));
+    assert_eq!(after_set.shops[0].version, 2);
+    assert_eq!(after_purchase.shops[0].location, Some(location));
+    assert_eq!(after_purchase.shops[0].ordered_item_ids.len(), 1);
+    assert_eq!(cleared, CommandOutcome::Accepted);
+    assert_eq!(after_clear.shops[0].location, None);
+    assert_eq!(after_clear.shops[0].ordered_item_ids.len(), 1);
+}
+
+#[tokio::test]
+async fn shop_location_of_an_unknown_shop_is_rejected() {
+    let (pool, user_id) = setup().await;
+    let handler = command_handler(&pool);
+
+    let outcome = execute(
+        &handler,
+        user_id,
+        Command::SetShopLocation {
+            shop_id: Uuid::new_v4(),
+            location: None,
+            expected_version: 1,
+        },
+    )
+    .await;
+
+    assert_eq!(rejection_code(&outcome), Some(RejectionCode::ShopNotFound));
 }

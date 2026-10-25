@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seldon/generated/seldon_sync.pb.dart';
+import 'package:seldon/models/shop_metadata.dart';
 import 'package:seldon/services/database.dart';
 import 'package:seldon/services/local_command_repository.dart';
 import 'package:seldon/services/replica_repository.dart';
@@ -122,6 +123,35 @@ void main() {
 
     final names = (await replica.getBasket(basket))!.items.map((i) => i.name);
     expect(names, ['Bread', 'Milk']);
+  });
+
+  test('a shop'
+      's location is set and cleared offline like a rename', () async {
+    final shop = await commands.createShop('Corner', deviceId: device);
+
+    await commands.setShopLocation(
+      shopId: shop,
+      location: const GeoPoint(52.52, 13.405),
+      deviceId: device,
+    );
+    expect(
+      (await replica.listShops()).single.location,
+      const GeoPoint(52.52, 13.405),
+    );
+    await commands.setShopLocation(
+      shopId: shop,
+      location: null,
+      deviceId: device,
+    );
+
+    expect((await replica.listShops()).single.location, isNull);
+    final sent = [
+      for (final command in await outbox())
+        if (command.hasSetShopLocation()) command.setShopLocation,
+    ];
+    expect(sent.map((set) => set.hasLocation()), [true, false]);
+    expect(sent.first.location.latitude, 52.52);
+    expect(sent.map((set) => set.expectedVersion.toInt()), [1, 2]);
   });
 
   test(

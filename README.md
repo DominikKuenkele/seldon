@@ -12,9 +12,10 @@ things in each shop and sorts the list accordingly.
 Requires Docker, Rust, Flutter, `protoc` and [Task](https://taskfile.dev).
 
 ```sh
-task deps:up   # dev containers: Postgres, Mailpit, Authentik, Grafana stack (deps:reset wipes them)
-task be:up     # backend on :3000 (config/dev.yaml)
-task fe:web:up # Flutter web dev server on :8080 (fe:up for Android)
+task map:setup # once: the dev map's tiles (about 60 MB)
+task deps:up   # dev containers: the proxy on :8000, the map, Postgres, Mailpit, Authentik, Grafana stack (deps:reset wipes them)
+task be:up     # backend on :3000 (config/dev.yaml), under /api through the proxy
+task fe:web:up # Flutter web dev server, opened on http://localhost:8000 (fe:up for Android)
 task check     # everything before a commit: lint, all tests, security (alias: pc)
 task test      # backend, Flutter unit and end-to-end tests
 task lint      # formatting, clippy, cargo-deny and the Dart analyzer
@@ -24,8 +25,12 @@ task security  # advisories, secrets, no Google code or requests (needs osv-scan
 For your own deployment, start from `backend/config/prod.yaml` and fill in every
 `CHANGE_ME`; `SELDON__SECTION__KEY` environment variables override single values, e.g.
 secrets. `backend/Dockerfile` builds the server image
-(`docker build -f backend/Dockerfile .` from the repository root), and `frontend/Dockerfile`
-the web app, served by nginx without loading anything from Google's CDNs.
+(`docker build -f backend/Dockerfile .` from the repository root), `frontend/Dockerfile`
+the web app, served by nginx without loading anything from Google's CDNs, and
+`map/Dockerfile` the map's fonts and icons. The tiles come from a
+[pmtiles](https://docs.protomaps.com/pmtiles/) server. Put all of it behind one host, as
+`backend/proxy/routes.yaml` does: `/api/` and `/.well-known/` to the backend, `/map/` to
+the map image, `/tiles/` (prefix stripped) to pmtiles, everything else to the web app.
 
 Running a public instance in Germany (or the EU) needs an Impressum and a privacy policy.
 Fill in `legal.operator` in your config and the backend serves both, generated from your
@@ -45,7 +50,9 @@ Licensed under either of
 at your option.
 
 The bundled Prata font (`frontend/assets/fonts`) is licensed under the SIL Open Font
-License 1.1 ([OFL.txt](frontend/assets/fonts/OFL.txt)). Third-party dependencies keep
+License 1.1 ([OFL.txt](frontend/assets/fonts/OFL.txt)), as are the map's Noto Sans glyphs
+([map/assets/fonts/OFL.txt](map/assets/fonts/OFL.txt)); its icons are MIT
+([map/assets/sprites/LICENSE.md](map/assets/sprites/LICENSE.md)). Third-party dependencies keep
 their own licenses; the app lists them under Settings → About → View licenses.
 
 ### Contribution

@@ -58,7 +58,7 @@ sed -e "s/port: 3000/port: $api_port/" \
 backend_pid=$!
 
 for _ in $(seq 100); do
-  curl -s -o /dev/null "http://localhost:$api_port/auth/me" && break
+  curl -s -o /dev/null "http://localhost:$api_port/api/auth/me" && break
   sleep 0.2
 done
 

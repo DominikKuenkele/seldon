@@ -127,6 +127,30 @@ services:
       - loki
       - prometheus
 
+  # Host network: the backend and the web dev server run on the host.
+  proxy:
+    image: traefik:v3
+    network_mode: host
+    command:
+      - --entrypoints.web.address=:8000
+      - --providers.file.filename=/etc/traefik/routes.yaml
+      - --providers.file.watch=true
+    volumes:
+      - ./proxy/routes.yaml:/etc/traefik/routes.yaml:ro
+
+  tiles:
+    image: protomaps/go-pmtiles:v1.31.2
+    command: ["serve", "/data"]
+    volumes:
+      - ./map/data/tiles:/data:ro
+    ports:
+      - "127.0.0.1:8092:8080"
+
+  map:
+    build: ../map
+    ports:
+      - "127.0.0.1:8091:80"
+
 volumes:
   postgres-data:
   authentik-db:

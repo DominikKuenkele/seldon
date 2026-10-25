@@ -19,6 +19,8 @@ class AppStyles {
   static const Color brandTeal = Color(0xFF3DC7BD);
   static const Color brandTealDeep = Color(0xFF22A9A8);
 
+  static const Color userLocation = Color(0xFF1A73E8);
+
   static const double pillButtonRadius = 34.0;
   static const double sheetRadius = 16.0;
   static const double fabSize = 80.0;

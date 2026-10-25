@@ -32,6 +32,7 @@ enum CommandEnvelope_Command {
   renameBasket,
   renameShop,
   setBasketItemAmount,
+  setShopLocation,
   notSet
 }
 
@@ -50,6 +51,7 @@ class CommandEnvelope extends $pb.GeneratedMessage {
     RenameBasket? renameBasket,
     RenameShop? renameShop,
     SetBasketItemAmount? setBasketItemAmount,
+    SetShopLocation? setShopLocation,
   }) {
     final result = CommandEnvelope._();
     if (commandId != null) result.commandId = commandId;
@@ -66,6 +68,7 @@ class CommandEnvelope extends $pb.GeneratedMessage {
     if (renameShop != null) result.renameShop = renameShop;
     if (setBasketItemAmount != null)
       result.setBasketItemAmount = setBasketItemAmount;
+    if (setShopLocation != null) result.setShopLocation = setShopLocation;
     return result;
   }
 
@@ -90,13 +93,14 @@ class CommandEnvelope extends $pb.GeneratedMessage {
     17: CommandEnvelope_Command.renameBasket,
     18: CommandEnvelope_Command.renameShop,
     19: CommandEnvelope_Command.setBasketItemAmount,
+    20: CommandEnvelope_Command.setShopLocation,
     0: CommandEnvelope_Command.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CommandEnvelope',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'seldon.sync.v1'),
       createEmptyInstance: CommandEnvelope.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOS(2, _omitFieldNames ? '' : 'deviceId')
     ..aInt64(3, _omitFieldNames ? '' : 'clientTimestampMs')
@@ -120,6 +124,8 @@ class CommandEnvelope extends $pb.GeneratedMessage {
         subBuilder: RenameShop.$_createMessage)
     ..aOM<SetBasketItemAmount>(19, _omitFieldNames ? '' : 'setBasketItemAmount',
         subBuilder: SetBasketItemAmount.$_createMessage)
+    ..aOM<SetShopLocation>(20, _omitFieldNames ? '' : 'setShopLocation',
+        subBuilder: SetShopLocation.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -154,6 +160,7 @@ class CommandEnvelope extends $pb.GeneratedMessage {
   @$pb.TagNumber(17)
   @$pb.TagNumber(18)
   @$pb.TagNumber(19)
+  @$pb.TagNumber(20)
   CommandEnvelope_Command whichCommand() =>
       _CommandEnvelope_CommandByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
@@ -166,6 +173,7 @@ class CommandEnvelope extends $pb.GeneratedMessage {
   @$pb.TagNumber(17)
   @$pb.TagNumber(18)
   @$pb.TagNumber(19)
+  @$pb.TagNumber(20)
   void clearCommand() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -304,6 +312,17 @@ class CommandEnvelope extends $pb.GeneratedMessage {
   void clearSetBasketItemAmount() => $_clearField(19);
   @$pb.TagNumber(19)
   SetBasketItemAmount ensureSetBasketItemAmount() => $_ensure(12);
+
+  @$pb.TagNumber(20)
+  SetShopLocation get setShopLocation => $_getN(13);
+  @$pb.TagNumber(20)
+  set setShopLocation(SetShopLocation value) => $_setField(20, value);
+  @$pb.TagNumber(20)
+  $core.bool hasSetShopLocation() => $_has(13);
+  @$pb.TagNumber(20)
+  void clearSetShopLocation() => $_clearField(20);
+  @$pb.TagNumber(20)
+  SetShopLocation ensureSetShopLocation() => $_ensure(13);
 }
 
 class CreateBasket extends $pb.GeneratedMessage {
@@ -727,6 +746,160 @@ class RenameShop extends $pb.GeneratedMessage {
   $core.bool hasName() => $_has(1);
   @$pb.TagNumber(2)
   void clearName() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get expectedVersion => $_getI64(2);
+  @$pb.TagNumber(3)
+  set expectedVersion($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasExpectedVersion() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearExpectedVersion() => $_clearField(3);
+}
+
+class ShopLocation extends $pb.GeneratedMessage {
+  factory ShopLocation({
+    $core.double? latitude,
+    $core.double? longitude,
+  }) {
+    final result = ShopLocation._();
+    if (latitude != null) result.latitude = latitude;
+    if (longitude != null) result.longitude = longitude;
+    return result;
+  }
+
+  ShopLocation._();
+
+  factory ShopLocation.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ShopLocation()..mergeFromBuffer(data, registry);
+  factory ShopLocation.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      ShopLocation()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ShopLocation',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'seldon.sync.v1'),
+      createEmptyInstance: ShopLocation.$_createMessage)
+    ..aD(1, _omitFieldNames ? '' : 'latitude')
+    ..aD(2, _omitFieldNames ? '' : 'longitude')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ShopLocation clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ShopLocation copyWith(void Function(ShopLocation) updates) =>
+      super.copyWith((message) => updates(message as ShopLocation))
+          as ShopLocation;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ShopLocation() / ShopLocation.new instead')
+  static ShopLocation create() => ShopLocation._();
+  static $pb.GeneratedMessage $_createMessage() => ShopLocation._();
+  @$core.override
+  ShopLocation createEmptyInstance() => ShopLocation._();
+  @$core.pragma('dart2js:noInline')
+  static ShopLocation getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ShopLocation>(
+          ShopLocation.$_createMessage);
+  static ShopLocation? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.double get latitude => $_getN(0);
+  @$pb.TagNumber(1)
+  set latitude($core.double value) => $_setDouble(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasLatitude() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLatitude() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.double get longitude => $_getN(1);
+  @$pb.TagNumber(2)
+  set longitude($core.double value) => $_setDouble(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasLongitude() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearLongitude() => $_clearField(2);
+}
+
+class SetShopLocation extends $pb.GeneratedMessage {
+  factory SetShopLocation({
+    $core.String? shopId,
+    ShopLocation? location,
+    $fixnum.Int64? expectedVersion,
+  }) {
+    final result = SetShopLocation._();
+    if (shopId != null) result.shopId = shopId;
+    if (location != null) result.location = location;
+    if (expectedVersion != null) result.expectedVersion = expectedVersion;
+    return result;
+  }
+
+  SetShopLocation._();
+
+  factory SetShopLocation.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetShopLocation()..mergeFromBuffer(data, registry);
+  factory SetShopLocation.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SetShopLocation()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SetShopLocation',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'seldon.sync.v1'),
+      createEmptyInstance: SetShopLocation.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'shopId')
+    ..aOM<ShopLocation>(2, _omitFieldNames ? '' : 'location',
+        subBuilder: ShopLocation.$_createMessage)
+    ..aInt64(3, _omitFieldNames ? '' : 'expectedVersion')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetShopLocation clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SetShopLocation copyWith(void Function(SetShopLocation) updates) =>
+      super.copyWith((message) => updates(message as SetShopLocation))
+          as SetShopLocation;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetShopLocation() / SetShopLocation.new instead')
+  static SetShopLocation create() => SetShopLocation._();
+  static $pb.GeneratedMessage $_createMessage() => SetShopLocation._();
+  @$core.override
+  SetShopLocation createEmptyInstance() => SetShopLocation._();
+  @$core.pragma('dart2js:noInline')
+  static SetShopLocation getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SetShopLocation>(
+          SetShopLocation.$_createMessage);
+  static SetShopLocation? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get shopId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set shopId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasShopId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearShopId() => $_clearField(1);
+
+  /// Absent clears the location.
+  @$pb.TagNumber(2)
+  ShopLocation get location => $_getN(1);
+  @$pb.TagNumber(2)
+  set location(ShopLocation value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasLocation() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearLocation() => $_clearField(2);
+  @$pb.TagNumber(2)
+  ShopLocation ensureLocation() => $_ensure(1);
 
   @$pb.TagNumber(3)
   $fixnum.Int64 get expectedVersion => $_getI64(2);
@@ -2200,6 +2373,7 @@ class ShopSnapshot extends $pb.GeneratedMessage {
     $fixnum.Int64? version,
     $core.Iterable<$core.String>? orderedCanonicalItemIds,
     $core.int? memberCount,
+    ShopLocation? location,
   }) {
     final result = ShopSnapshot._();
     if (id != null) result.id = id;
@@ -2208,6 +2382,7 @@ class ShopSnapshot extends $pb.GeneratedMessage {
     if (orderedCanonicalItemIds != null)
       result.orderedCanonicalItemIds.addAll(orderedCanonicalItemIds);
     if (memberCount != null) result.memberCount = memberCount;
+    if (location != null) result.location = location;
     return result;
   }
 
@@ -2229,6 +2404,8 @@ class ShopSnapshot extends $pb.GeneratedMessage {
     ..aInt64(3, _omitFieldNames ? '' : 'version')
     ..pPS(4, _omitFieldNames ? '' : 'orderedCanonicalItemIds')
     ..aI(5, _omitFieldNames ? '' : 'memberCount')
+    ..aOM<ShopLocation>(6, _omitFieldNames ? '' : 'location',
+        subBuilder: ShopLocation.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2292,6 +2469,17 @@ class ShopSnapshot extends $pb.GeneratedMessage {
   $core.bool hasMemberCount() => $_has(4);
   @$pb.TagNumber(5)
   void clearMemberCount() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  ShopLocation get location => $_getN(5);
+  @$pb.TagNumber(6)
+  set location(ShopLocation value) => $_setField(6, value);
+  @$pb.TagNumber(6)
+  $core.bool hasLocation() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearLocation() => $_clearField(6);
+  @$pb.TagNumber(6)
+  ShopLocation ensureLocation() => $_ensure(5);
 }
 
 const $core.bool _omitFieldNames =

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:seldon/models/shop_metadata.dart';
 
 import '../support/faulty_client.dart';
 import 'harness.dart';
@@ -300,6 +301,35 @@ void main() {
     });
 
     test(
+      'a shop location reaches every member and can be removed again',
+      () async {
+        final (alice, alicePhone) = await registered('alice');
+        final aliceTablet = await secondDevice(alice);
+        final (bob, bobPhone) = await registered('bob');
+        final shop = await alicePhone.createShop('Corner');
+        await alicePhone.settle();
+        await alicePhone.share('shops', shop, bob);
+        await settleAll([alicePhone, aliceTablet, bobPhone]);
+
+        await alicePhone.setShopLocation(shop, const GeoPoint(52.52, 13.405));
+        await settleAll([alicePhone, aliceTablet, bobPhone]);
+        for (final device in [alicePhone, aliceTablet, bobPhone]) {
+          expect(
+            await device.shopLocation(shop),
+            const GeoPoint(52.52, 13.405),
+          );
+        }
+
+        await bobPhone.setShopLocation(shop, null);
+        await settleAll([bobPhone, alicePhone, aliceTablet]);
+        for (final device in [alicePhone, aliceTablet, bobPhone]) {
+          expect(await device.shopLocation(shop), isNull);
+          expect(await device.pendingCommands(), 0);
+        }
+      },
+    );
+
+    test(
       'a member removed while offline loses the basket and their queued edits',
       () async {
         final (_, alicePhone) = await registered('alice');
@@ -408,7 +438,7 @@ void main() {
         await phone.addItem(basket, 'Milk');
         await phone.addItem(basket, 'Bread');
 
-        phone.network.failNext('/sync', fault());
+        phone.network.failNext('/api/sync', fault());
         expect(await phone.sync.sync(force: true), isFalse);
         expect(await phone.outboxStates(), everyElement('pending'));
 
@@ -433,7 +463,7 @@ void main() {
         await phone.addItem(basket, 'Milk');
         await phone.settle();
 
-        tablet.network.failNext('/sync/changes', fault());
+        tablet.network.failNext('/api/sync/changes', fault());
         expect(await tablet.sync.sync(force: true), isFalse);
         expect(await tablet.serverCursor(), cursor);
         expect(await tablet.itemsOf(basket), isNull);
@@ -449,7 +479,7 @@ void main() {
       final basket = await phone.createBasket('Weekly');
       await phone.addItem(basket, 'Milk');
       final held = Held();
-      phone.network.failNext('/sync', held);
+      phone.network.failNext('/api/sync', held);
 
       final running = phone.sync.sync(force: true);
       await held.reached;
@@ -495,7 +525,7 @@ void main() {
         await phone.settle();
         await phone.addItem(basket, 'Milk');
 
-        phone.network.failNext('/sync', ServerAnswers(401));
+        phone.network.failNext('/api/sync', ServerAnswers(401));
         expect(await phone.sync.sync(force: true), isFalse);
         expect(await phone.auth.needsSignInAgain(), isTrue);
         expect(await phone.pendingCommands(), 1);
