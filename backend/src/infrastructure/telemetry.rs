@@ -16,11 +16,11 @@ const SERVICE_NAME: &str = "seldon-backend";
 /// default leaves rate windows without two samples.
 const METRIC_EXPORT_INTERVAL: Duration = Duration::from_secs(15);
 
-/// The delivery version CI builds in (`<date>-<pipeline>`); Cargo.toml's for local builds.
+/// The delivery version CI builds in (`<date>-<pipeline>`).
 fn service_version() -> &'static str {
     match option_env!("SELDON_VERSION") {
         Some(version) if !version.is_empty() => version,
-        _ => env!("CARGO_PKG_VERSION"),
+        _ => "dev",
     }
 }
 
