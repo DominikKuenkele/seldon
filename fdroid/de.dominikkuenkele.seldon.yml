@@ -30,7 +30,7 @@ Builds:
       - frontend/.pub-cache
     build:
       - export PUB_CACHE=$(pwd)/.pub-cache
-      - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform android-arm --dart-define=API_URL=https://seldon.dominik-kuenkele.de:5050
+      - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform android-arm --dart-define=API_URL=https://seldon.dominik-kuenkele.de
     ndk: 28.2.13676358
 
   - versionName: CHANGE_ME
@@ -52,7 +52,7 @@ Builds:
       - frontend/.pub-cache
     build:
       - export PUB_CACHE=$(pwd)/.pub-cache
-      - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=API_URL=https://seldon.dominik-kuenkele.de:5050
+      - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=API_URL=https://seldon.dominik-kuenkele.de
     ndk: 28.2.13676358
 
   - versionName: CHANGE_ME
@@ -74,7 +74,7 @@ Builds:
       - frontend/.pub-cache
     build:
       - export PUB_CACHE=$(pwd)/.pub-cache
-      - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform android-x64 --dart-define=API_URL=https://seldon.dominik-kuenkele.de:5050
+      - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform android-x64 --dart-define=API_URL=https://seldon.dominik-kuenkele.de
     ndk: 28.2.13676358
 
 AllowedAPKSigningKeys: 596604532ed35a62aeef5a7c45604d174ebad017245265622742666717ae3a8b
