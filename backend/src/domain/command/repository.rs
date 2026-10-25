@@ -9,7 +9,7 @@ use crate::{
         command::CommandOutcome,
         membership::{Member, SharedEntity},
         ordering::ShopConsumption,
-        shop::ShopLocation,
+        shop::{BumpedShop, ShopLocation},
         sync::{Change, ChangedEntity, LiveEntity},
     },
 };
@@ -138,9 +138,7 @@ pub trait ShopRepository: Send {
         &mut self,
         shop_id: Uuid,
         user_id: Uuid,
-    ) -> Result<i64, StorageError>;
-    async fn name(&mut self, shop_id: Uuid) -> Result<String, StorageError>;
-    async fn location(&mut self, shop_id: Uuid) -> Result<Option<ShopLocation>, StorageError>;
+    ) -> Result<BumpedShop, StorageError>;
     async fn set_location(
         &mut self,
         shop_id: Uuid,

@@ -7,7 +7,7 @@ use sqlx::types::Json;
 use crate::{
     domain::{command::ShopRepository, error::StorageError},
     entities::{
-        shop::{ShopLocation, ShopSnapshot},
+        shop::{BumpedShop, ShopLocation, ShopSnapshot},
         sync::ChangedEntity,
     },
 };
@@ -84,34 +84,23 @@ impl ShopRepository for PgCommandUnitOfWork {
         &mut self,
         shop_id: Uuid,
         user_id: Uuid,
-    ) -> Result<i64, StorageError> {
-        Ok(sqlx::query_scalar(
-            "UPDATE shops SET version = version + 1, updated_at = NOW() \
-             WHERE id = $1 AND deleted_at IS NULL \
-             AND EXISTS (SELECT 1 FROM shop_members m WHERE m.shop_id = $1 AND m.user_id = $2) RETURNING version",
-        )
-        .bind(shop_id)
-        .bind(user_id)
-        .fetch_one(&mut *self.transaction)
-        .await?)
-    }
-
-    #[tracing::instrument(skip_all, name = "db.shops.name")]
-    async fn name(&mut self, shop_id: Uuid) -> Result<String, StorageError> {
-        Ok(sqlx::query_scalar("SELECT name FROM shops WHERE id = $1")
+    ) -> Result<BumpedShop, StorageError> {
+        let (version, name, latitude, longitude): (i64, String, Option<f64>, Option<f64>) =
+            sqlx::query_as(
+                "UPDATE shops SET version = version + 1, updated_at = NOW() \
+                 WHERE id = $1 AND deleted_at IS NULL \
+                 AND EXISTS (SELECT 1 FROM shop_members m WHERE m.shop_id = $1 AND m.user_id = $2) \
+                 RETURNING version, name, latitude, longitude",
+            )
             .bind(shop_id)
+            .bind(user_id)
             .fetch_one(&mut *self.transaction)
-            .await?)
-    }
-
-    #[tracing::instrument(skip_all, name = "db.shops.location")]
-    async fn location(&mut self, shop_id: Uuid) -> Result<Option<ShopLocation>, StorageError> {
-        let coordinates: (Option<f64>, Option<f64>) =
-            sqlx::query_as("SELECT latitude, longitude FROM shops WHERE id = $1")
-                .bind(shop_id)
-                .fetch_one(&mut *self.transaction)
-                .await?;
-        Ok(location_of(coordinates))
+            .await?;
+        Ok(BumpedShop {
+            version,
+            name,
+            location: location_of((latitude, longitude)),
+        })
     }
 
     #[tracing::instrument(skip_all, name = "db.shops.set_location")]

@@ -10,6 +10,13 @@ pub struct ShopLocation {
 impl Eq for ShopLocation {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BumpedShop {
+    pub version: i64,
+    pub name: String,
+    pub location: Option<ShopLocation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShopSnapshot {
     pub id: Uuid,
     pub name: String,

@@ -498,16 +498,16 @@ async fn resolve_shop_order(
     })
     .await?;
 
-    let version = unit.shops().increment_version(shop_id, user_id).await?;
+    let shop = unit.shops().increment_version(shop_id, user_id).await?;
     let member_count = i32::try_from(unit.members().ids(SharedEntity::Shop(shop_id)).await?.len())
         .unwrap_or(i32::MAX);
     let snapshot = ShopSnapshot {
         id: shop_id,
-        name: unit.shops().name(shop_id).await?,
-        version,
+        name: shop.name,
+        version: shop.version,
         ordered_item_ids,
         member_count,
-        location: unit.shops().location(shop_id).await?,
+        location: shop.location,
     };
     append_for_members(unit, command_id, &shop_upsert(snapshot), recipients).await
 }
