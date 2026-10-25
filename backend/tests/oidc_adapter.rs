@@ -61,6 +61,7 @@ struct Issuer {
     url: String,
     published: Mutex<Key>,
     signing: Mutex<Option<Key>>,
+    shared_secret: Mutex<Option<Vec<u8>>>,
     audience: Mutex<String>,
     refuse_grants: Mutex<bool>,
     email_verified: Mutex<bool>,
@@ -81,6 +82,11 @@ impl Issuer {
             "email": "Alice@Example.test",
             "email_verified": *self.email_verified.lock().unwrap(),
         });
+        if let Some(secret) = &*self.shared_secret.lock().unwrap() {
+            let mut header = Header::new(Algorithm::HS256);
+            header.kid = Some("shared".to_string());
+            return encode(&header, &claims, &EncodingKey::from_secret(secret)).unwrap();
+        }
         match &*self.signing.lock().unwrap() {
             Some(other) => other.sign(&claims),
             None => self.published.lock().unwrap().sign(&claims),
@@ -98,7 +104,16 @@ async fn discovery(State(issuer): State<Arc<Issuer>>) -> Json<Value> {
 }
 
 async fn jwks(State(issuer): State<Arc<Issuer>>) -> Json<Value> {
-    Json(json!({ "keys": [issuer.published.lock().unwrap().jwk()] }))
+    let mut keys = vec![issuer.published.lock().unwrap().jwk()];
+    if let Some(secret) = &*issuer.shared_secret.lock().unwrap() {
+        keys.push(json!({
+            "kty": "oct",
+            "alg": "HS256",
+            "kid": "shared",
+            "k": URL_SAFE_NO_PAD.encode(secret),
+        }));
+    }
+    Json(json!({ "keys": keys }))
 }
 
 async fn token(
@@ -134,6 +149,7 @@ async fn start_issuer() -> Arc<Issuer> {
         url: format!("http://{}", listener.local_addr().unwrap()),
         published: Mutex::new(Key::new("first")),
         signing: Mutex::new(None),
+        shared_secret: Mutex::new(None),
         audience: Mutex::new(CLIENT_ID.to_string()),
         refuse_grants: Mutex::new(false),
         email_verified: Mutex::new(true),
@@ -197,6 +213,17 @@ async fn a_redeemed_code_yields_the_verified_identity() {
 async fn an_id_token_not_signed_by_the_issuer_is_rejected() {
     let issuer = start_issuer().await;
     *issuer.signing.lock().unwrap() = Some(Key::new("first"));
+
+    assert!(matches!(
+        redeem(&provider_for(&issuer.url)).await,
+        Err(OidcError::Rejected)
+    ));
+}
+
+#[tokio::test]
+async fn an_id_token_signed_with_a_published_symmetric_key_is_rejected() {
+    let issuer = start_issuer().await;
+    *issuer.shared_secret.lock().unwrap() = Some(rand::random::<[u8; 32]>().to_vec());
 
     assert!(matches!(
         redeem(&provider_for(&issuer.url)).await,

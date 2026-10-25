@@ -1,7 +1,9 @@
 [[IgnoredVulns]]
 id = "RUSTSEC-2023-0071"
+ignoreUntil = 2027-01-25
 reason = "rsa only verifies OIDC ID token signatures with public keys; the timing leak needs private-key operations (same as deny.toml)"
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0387"
+ignoreUntil = 2027-01-25
 reason = "crypto-bigint 0.5 is pinned by jsonwebtoken's p256/p384 with no patched release; they only verify OIDC ID token signatures with public keys (same as deny.toml)"

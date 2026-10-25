@@ -1,7 +1,10 @@
 use std::time::Instant;
 
 use async_trait::async_trait;
-use jsonwebtoken::{DecodingKey, Validation, decode, decode_header, jwk::JwkSet};
+use jsonwebtoken::{
+    Algorithm, DecodingKey, Validation, decode, decode_header,
+    jwk::{AlgorithmParameters, JwkSet},
+};
 use opentelemetry::KeyValue;
 use reqwest::StatusCode;
 use serde::Deserialize;
@@ -146,7 +149,7 @@ impl HttpOidcProvider {
     async fn verify_id_token(&self, id_token: &str) -> Result<OidcClaims, OidcError> {
         let header = decode_header(id_token).map_err(rejected)?;
         let kid = header.kid.clone().unwrap_or_default();
-        let key = match self.key(&kid).await {
+        let (key, key_algorithm) = match self.key(&kid).await {
             Some(key) => key,
             None => {
                 self.refresh_keys().await?;
@@ -154,7 +157,7 @@ impl HttpOidcProvider {
             }
         };
         let discovery = self.discovery().await?;
-        let mut validation = Validation::new(header.alg);
+        let mut validation = Validation::new(key_algorithm.unwrap_or(header.alg));
         validation.set_issuer(&[&discovery.issuer]);
         validation.set_audience(&[&self.config.client_id]);
         let claims = decode::<IdTokenClaims>(id_token, &key, &validation)
@@ -169,14 +172,24 @@ impl HttpOidcProvider {
         })
     }
 
-    async fn key(&self, kid: &str) -> Option<DecodingKey> {
+    async fn key(&self, kid: &str) -> Option<(DecodingKey, Option<Algorithm>)> {
         let keys = self.keys.read().await;
         let jwk = if kid.is_empty() {
             keys.keys.first()
         } else {
             keys.find(kid)
         }?;
-        DecodingKey::from_jwk(jwk).ok()
+        // A symmetric key in a public JWKS would let anyone sign ID tokens.
+        if matches!(jwk.algorithm, AlgorithmParameters::OctetKey(_)) {
+            return None;
+        }
+        let algorithm = jwk
+            .common
+            .key_algorithm
+            .map(Algorithm::try_from)
+            .transpose()
+            .ok()?;
+        Some((DecodingKey::from_jwk(jwk).ok()?, algorithm))
     }
 
     async fn refresh_keys(&self) -> Result<(), OidcError> {
