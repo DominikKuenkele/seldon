@@ -5,7 +5,7 @@ metadata:
     blueprints.goauthentik.io/instantiate: "true"
     blueprints.goauthentik.io/description: |
       Public OIDC client for local development (client id seldon-local-dev).
-      Redirects: the Flutter web dev server and the Android app scheme.
+      Redirects: the web app through the dev proxy and the Android app scheme.
 
 entries:
   - model: authentik_providers_oauth2.oauth2provider
@@ -21,7 +21,7 @@ entries:
       client_type: public
       redirect_uris:
         - matching_mode: strict
-          url: http://localhost:8080/auth.html
+          url: http://localhost:8000/auth.html
         - matching_mode: strict
           url: de.dominikkuenkele.seldon://auth
         - matching_mode: strict

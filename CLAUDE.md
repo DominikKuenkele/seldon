@@ -7,10 +7,13 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
 
 ## Running it
 
-- `task deps:up` / `deps:down` / `deps:reset`: all dev containers (Postgres, Mailpit on
-  :8025, Authentik on :9000, Grafana on :3001).
-- `task be:up`: backend on :3000. `task fe:up` (Android) / `task fe:web:up` (web on :8080);
-  the backend address comes from `API_URL` in the git-ignored root `.env`.
+- `task deps:up` / `deps:down` / `deps:reset`: all dev containers (the reverse proxy on
+  :8000, the map, Postgres, Mailpit on :8025, Authentik on :9000, Grafana on :3001).
+  `task map:setup` downloads the map's tiles once. The proxy's routes
+  (`backend/proxy/routes.yaml`) must match the server repo's routers.
+- `task be:up`: backend on :3000. `task fe:up` (Android) / `task fe:web:up` (web, opened
+  on http://localhost:8000); the server address comes from `API_URL` in the git-ignored
+  root `.env`: the proxy, as the phone reaches it.
 - `task check` (alias `pc`): lint, all tests, then security. Run it before committing; CI
   runs it on merge requests and before every delivery (see below).
 - `task lint`: rustfmt, pedantic clippy, cargo-deny, dart format, the Dart analyzer. Keep
@@ -21,10 +24,11 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
 
 ## Releasing
 
-- Backend and web are delivered on every merge to `master`: its pipeline runs `task check`, builds
-  both images as `<date>-<pipeline>` and `:latest`, publishes the Grafana dashboards and records
+- Backend, web and map (`map/`) are delivered on every
+  merge to `master`: its pipeline runs `task check`, builds the three images as
+  `<date>-<pipeline>` and `:latest`, publishes the Grafana dashboards and records
   a GitLab release `deploy-<version>` with the merged MRs. To roll back, revert on `master`.
-- A merge request's `deploy_test` (manual) builds its backend and web images and runs them on
+- A merge request's `deploy_test` (manual) builds its images and runs them on
   `test.dominik-kuenkele.de`, a slot shared with other projects (`test-slot.yml` in the `ci-templates`
   repo; the server repo holds the slot's compose file and config). Changes to env vars, config or
   services must be deployed there first.

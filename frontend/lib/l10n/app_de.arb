@@ -55,7 +55,7 @@
   "shopLocationMapHint": "Verschiebe die Karte, bis die Nadel auf dem Laden liegt. Eine türkise Nadel zeigt den gespeicherten Standort.",
   "shopLocationRemove": "Standort entfernen",
   "shopLocationPermissionDenied": "Der Zugriff auf den Standort wurde nicht erlaubt",
-  "shopLocationUnavailable": "Deine Position konnte nicht bestimmt werden",
+  "mapShowMyPosition": "Meine Position zeigen",
   "offlineShowingLastSynced": "Offline – zeige den zuletzt synchronisierten Stand",
   "selectShopBeforeConsuming": "Erstelle oder wähle einen Laden, bevor du Artikel abhakst",
   "selectBasketBeforeAdding": "Erstelle oder wähle einen Korb, bevor du Artikel hinzufügst",

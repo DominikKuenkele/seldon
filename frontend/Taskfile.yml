@@ -5,7 +5,7 @@ tasks:
     desc: Fetch dependencies and run the Flutter app on Android
     cmds:
       - flutter pub get
-      - flutter run --dart-define=API_URL=${API_URL:?set API_URL in the root .env, e.g. http://<LAN IP>:3000} --dart-define=MAP_URL=${MAP_URL:-}
+      - flutter run --dart-define=API_URL=${API_URL:?set API_URL in the root .env, e.g. http://<LAN IP>:8000}
 
   web:setup-sqlite:
     desc: >
@@ -18,10 +18,12 @@ tasks:
       - dart run sqflite_common_ffi_web:setup
 
   web:up:
-    desc: Fetch dependencies and run the Flutter app in a web dev server
+    desc: >
+      Fetch dependencies and run the Flutter app in a web dev server on :8080, opened
+      through the dev proxy on http://localhost:8000 (`task deps:up`), like production
     cmds:
       - flutter pub get
-      - flutter run -d web-server --web-port 8080 --dart-define=API_URL=${API_URL:-http://localhost:3000} --dart-define=MAP_URL=${MAP_URL:-}
+      - flutter run -d web-server --web-port 8080
 
   web:build:
     desc: Build the web app for deployment, served without any Google CDN
@@ -79,8 +81,8 @@ tasks:
   gen-map-style:
     desc: >
       Generate the map styles assets/map/style_<lang>.json from @protomaps/basemaps. The
-      output is checked in; run this when upgrading basemaps (keep it in step with
-      MAP_ASSETS_COMMIT in the Dockerfile). Needs Node.
+      output is checked in; run this when upgrading basemaps (the fonts and sprites it
+      needs go into map/assets, see frontend/CLAUDE.md). Needs Node.
     vars:
       SCRIPT: "{{.ROOT_DIR}}/scripts/generate_map_style.cjs"
     cmds:

@@ -35,5 +35,22 @@
     async currentPosition() {
       return read();
     },
+    // maximumAge 0: a cached fix can be tens of metres off.
+    watchPosition(onFix) {
+      if (!navigator.geolocation) return -1;
+      return navigator.geolocation.watchPosition(
+        (position) =>
+          onFix({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            accuracy: position.coords.accuracy,
+          }),
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 0 },
+      );
+    },
+    clearWatch(watch) {
+      if (watch >= 0) navigator.geolocation.clearWatch(watch);
+    },
   };
 })();

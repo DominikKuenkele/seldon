@@ -4,6 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- MapLibre's HTTP client follows Android's policy against plain http, which the dev map server uses. -->
+    <!-- MapLibre's HTTP client follows Android's policy against plain http, which the dev proxy uses. -->
     <application android:usesCleartextTraffic="true"/>
 </manifest>

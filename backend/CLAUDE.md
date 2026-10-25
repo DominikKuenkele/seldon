@@ -211,6 +211,13 @@ Traces, logs and metrics go over OTLP to `tracing.otlp_endpoint`; unset exports 
 
 ## Deployment
 
+One host on 443, routed by the reverse proxy alone: `/api/` and `/.well-known/` to the
+backend, `/map/` to the map image, `/tiles/` to pmtiles, the rest to the web app (whose
+build must not contain those paths; `frontend/Dockerfile` checks). One prefix per
+service, none nested, so no router can shadow another's routes. `backend/proxy/routes.yaml`
+does the same in development. The backend also serves its routes at the root for
+released apps, which call `:5050` without `/api`, until they are gone.
+
 `backend/Dockerfile` builds with the repository root as context, since `build.rs` needs
 `contracts/`. Production config starts from `config/prod.yaml`; `SELDON__SECTION__KEY`
 environment variables override it, so secrets can stay out of the file.

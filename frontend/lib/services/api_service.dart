@@ -33,7 +33,7 @@ class ApiService {
       _commands = LocalCommandRepository(),
       _deviceId = DeviceIdService();
 
-  String get baseUrl => _baseUrl ?? ServerConfig.url;
+  String get baseUrl => _baseUrl ?? ServerConfig.apiUrl;
 
   Future<Map<String, String>> _getHeaders([
     Map<String, String>? additionalHeaders,

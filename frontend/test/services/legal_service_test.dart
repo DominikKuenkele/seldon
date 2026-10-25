@@ -17,13 +17,13 @@ void main() {
 
   test('the server\'s own pages resolve against its address, others stay', () {
     expect(
-      legalPageUri('/legal/imprint', serverUrl: 'https://example.test/api'),
+      legalPageUri('/legal/imprint', apiUrl: 'https://example.test/api'),
       Uri.parse('https://example.test/api/legal/imprint'),
     );
     expect(
       legalPageUri(
         'https://operator.test/impressum',
-        serverUrl: 'https://x.test',
+        apiUrl: 'https://x.test/api',
       ),
       Uri.parse('https://operator.test/impressum'),
     );

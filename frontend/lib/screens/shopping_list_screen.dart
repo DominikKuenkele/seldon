@@ -576,30 +576,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
           return ShopLocationSheet(
             shopName: current?.name ?? shop.name,
             location: current?.location,
-            onUseCurrent: () => _useCurrentPosition(shop.id),
+            locationSource: _locationSource,
+            onUseCurrent: (position) => _changeShopLocation(shop.id, position),
             onPick: (pin) => _changeShopLocation(shop.id, pin),
             onRemove: () => _changeShopLocation(shop.id, null),
           );
         },
       ),
     );
-  }
-
-  Future<void> _useCurrentPosition(String shopId) async {
-    if (!await _locationSource.hasPermission() &&
-        !await _locationSource.requestPermission()) {
-      if (mounted) {
-        showToast(context, context.l10n.shopLocationPermissionDenied);
-      }
-      return;
-    }
-    final position = await _locationSource.currentPosition();
-    if (!mounted) return;
-    if (position == null) {
-      showToast(context, context.l10n.shopLocationUnavailable);
-      return;
-    }
-    await _changeShopLocation(shopId, position);
   }
 
   Future<void> _changeShopLocation(String shopId, GeoPoint? location) async {

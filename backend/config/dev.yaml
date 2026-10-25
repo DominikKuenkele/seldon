@@ -2,7 +2,7 @@
 application:
   port: 3000
   web_origins:
-    - "http://localhost:8080"
+    - "http://localhost:8000"
 
 postgres:
   database_url: "postgres://seldon:seldon@localhost:5433/seldon"
@@ -17,14 +17,14 @@ tracing:
   environment: "dev"
 
 legal:
-  # Fictional, so the pages can be viewed in dev: http://localhost:3000/legal/imprint
+  # Fictional, so the pages can be viewed in dev: http://localhost:8000/api/legal/imprint
   operator:
     name: "Erika Mustermann"
     address:
       - "Musterstraße 1"
       - "12345 Musterstadt"
     email: "erika@example.test"
-    contact_form: "http://localhost:8080"
+    contact_form: "http://localhost:8000"
     log_retention_days: 14
     supervisory_authority: "der zuständigen Landesdatenschutzbehörde"
     last_updated: "dev"
@@ -40,7 +40,7 @@ auth:
     rp_id: "localhost"
     rp_name: "Seldon (dev)"
     origins:
-      - "http://localhost:8080"
+      - "http://localhost:8000"
   oidc_providers:
     - id: authentik
       display_name: Authentik

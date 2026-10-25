@@ -40,7 +40,7 @@ class LegalService extends ChangeNotifier {
   Future<void> refresh() async {
     try {
       final response = await http
-          .get(Uri.parse('${ServerConfig.url}/legal'))
+          .get(Uri.parse('${ServerConfig.apiUrl}/legal'))
           .timeout(const Duration(seconds: 5));
       if (response.statusCode != 200) return;
       _apply(json.decode(response.body) as Map<String, dynamic>);
@@ -104,6 +104,6 @@ String? pickLegalUrl(Map<String, String> urls, String language) =>
 /// Paths are the server's own generated pages; full URLs are the operator's own.
 bool isOwnLegalPage(String url) => url.startsWith('/');
 
-Uri legalPageUri(String url, {String? serverUrl}) => Uri.parse(
-  isOwnLegalPage(url) ? '${serverUrl ?? ServerConfig.url}$url' : url,
+Uri legalPageUri(String url, {String? apiUrl}) => Uri.parse(
+  isOwnLegalPage(url) ? '${apiUrl ?? ServerConfig.apiUrl}$url' : url,
 );

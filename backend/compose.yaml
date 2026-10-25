@@ -127,24 +127,29 @@ services:
       - loki
       - prometheus
 
-  # The map as the server repo serves it, on http://localhost:8090 (data from `task map:setup`).
-  map-tiles:
-    profiles: ["map"]
+  # Host network: the backend and the web dev server run on the host.
+  proxy:
+    image: traefik:v3
+    network_mode: host
+    command:
+      - --entrypoints.web.address=:8000
+      - --providers.file.filename=/etc/traefik/routes.yaml
+      - --providers.file.watch=true
+    volumes:
+      - ./proxy/routes.yaml:/etc/traefik/routes.yaml:ro
+
+  tiles:
     image: protomaps/go-pmtiles:v1.31.2
     command: ["serve", "/data"]
     volumes:
       - ./map/data/tiles:/data:ro
+    ports:
+      - "127.0.0.1:8092:8080"
 
   map:
-    profiles: ["map"]
-    image: nginx:alpine
-    volumes:
-      - ./map/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./map/data/assets:/usr/share/nginx/html/map:ro
+    build: ../map
     ports:
-      - "8090:80"
-    depends_on:
-      - map-tiles
+      - "127.0.0.1:8091:80"
 
 volumes:
   postgres-data:

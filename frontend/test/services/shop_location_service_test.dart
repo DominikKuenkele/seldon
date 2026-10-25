@@ -31,6 +31,9 @@ class FakeSource implements LocationSource {
     reads++;
     return position;
   }
+
+  @override
+  Stream<PositionFix> watchPosition() => const Stream.empty();
 }
 
 class ListsApi implements ApiService {

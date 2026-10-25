@@ -8,6 +8,7 @@ import 'package:seldon/services/auth_service.dart';
 import 'package:seldon/services/database.dart';
 import 'package:seldon/services/local_command_repository.dart';
 import 'package:seldon/services/replica_repository.dart';
+import 'package:seldon/services/server_config.dart';
 import 'package:seldon/services/sync_service.dart';
 
 import '../support/fakes.dart';
@@ -15,7 +16,10 @@ import '../support/faulty_client.dart';
 import '../support/totp.dart';
 
 /// Set by `task test:e2e`; the integration tests skip without it.
-final String? backendUrl = Platform.environment['BACKEND_URL'];
+final String? backendUrl = switch (Platform.environment['BACKEND_URL']) {
+  final url? => ServerConfig.apiUrlOf(url),
+  null => null,
+};
 
 /// Set by `task test:e2e`: Mailpit's API, where the backend's emails land.
 final String? mailUrl = Platform.environment['MAIL_URL'];

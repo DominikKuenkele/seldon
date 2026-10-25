@@ -1,15 +1,20 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../constants/app_styles.dart';
 import '../l10n/l10n.dart';
 import '../models/shop_metadata.dart';
+import '../services/location_source.dart';
 import 'sheet_handle.dart';
 import 'shop_location_map.dart';
+import 'toast.dart';
 
 class ShopLocationSheet extends StatefulWidget {
   final String shopName;
   final GeoPoint? location;
-  final VoidCallback onUseCurrent;
+  final LocationSource locationSource;
+  final ValueChanged<GeoPoint> onUseCurrent;
   final ValueChanged<GeoPoint> onPick;
   final VoidCallback onRemove;
   final ShopMapBuilder mapBuilder;
@@ -17,6 +22,7 @@ class ShopLocationSheet extends StatefulWidget {
   const ShopLocationSheet({
     required this.shopName,
     required this.location,
+    required this.locationSource,
     required this.onUseCurrent,
     required this.onPick,
     required this.onRemove,
@@ -28,12 +34,77 @@ class ShopLocationSheet extends StatefulWidget {
   State<ShopLocationSheet> createState() => _ShopLocationSheetState();
 }
 
-class _ShopLocationSheetState extends State<ShopLocationSheet> {
+class _ShopLocationSheetState extends State<ShopLocationSheet>
+    with WidgetsBindingObserver {
   GeoPoint? _pin;
+  PositionFix? _position;
+  StreamSubscription<PositionFix>? _watching;
+  late bool _following = widget.location == null;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_watchIfPermitted(ask: true));
+  }
+
+  @override
+  void didUpdateWidget(ShopLocationSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.location != null && widget.location != oldWidget.location) {
+      _following = false;
+    }
+  }
+
+  void _stopFollowing() {
+    if (_following) setState(() => _following = false);
+  }
+
+  Future<void> _locate() async {
+    final permitted = await _watchIfPermitted(ask: true);
+    if (!mounted) return;
+    if (!permitted) {
+      showToast(context, context.l10n.shopLocationPermissionDenied);
+      return;
+    }
+    setState(() => _following = true);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_watching?.cancel());
+    super.dispose();
+  }
+
+  // Not on `inactive`: the permission dialog makes the app inactive.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_watchIfPermitted(ask: false));
+    } else if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      unawaited(_watching?.cancel());
+      _watching = null;
+    }
+  }
+
+  Future<bool> _watchIfPermitted({required bool ask}) async {
+    final source = widget.locationSource;
+    final permitted =
+        await source.hasPermission() ||
+        (ask && await source.requestPermission());
+    if (!permitted || !mounted) return permitted;
+    _watching ??= source.watchPosition().listen(
+      (fix) => setState(() => _position = preferredFix(_position, fix)),
+    );
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) {
     final pin = _pin;
+    final position = _position;
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -63,8 +134,12 @@ class _ShopLocationSheetState extends State<ShopLocationSheet> {
               SizedBox(
                 height: 240,
                 child: widget.mapBuilder(
-                  widget.location,
-                  (centre) => setState(() => _pin = centre),
+                  location: widget.location,
+                  position: _position,
+                  following: _following,
+                  onCentreChanged: (centre) => setState(() => _pin = centre),
+                  onGesture: _stopFollowing,
+                  onLocate: _locate,
                 ),
               ),
               const SizedBox(height: 8),
@@ -73,27 +148,29 @@ class _ShopLocationSheetState extends State<ShopLocationSheet> {
                 style: const TextStyle(color: AppStyles.textGray),
               ),
               const SizedBox(height: 20),
-              if (pin != null && !isAtLocation(pin, widget.location)) ...[
+              // Always these two buttons: a changing height makes the map jump.
+              if (_following)
                 FilledButton.icon(
-                  onPressed: () => widget.onPick(pin),
+                  onPressed: position == null
+                      ? null
+                      : () => widget.onUseCurrent(position.point),
+                  icon: const Icon(Icons.my_location),
+                  label: Text(context.l10n.shopLocationUseCurrent),
+                )
+              else
+                FilledButton.icon(
+                  onPressed: pin == null || isAtLocation(pin, widget.location)
+                      ? null
+                      : () => widget.onPick(pin),
                   icon: const Icon(Icons.location_on),
                   label: Text(context.l10n.shopLocationPick),
                 ),
-                const SizedBox(height: 12),
-              ],
+              const SizedBox(height: 12),
               OutlinedButton.icon(
-                onPressed: widget.onUseCurrent,
-                icon: const Icon(Icons.my_location),
-                label: Text(context.l10n.shopLocationUseCurrent),
+                onPressed: widget.location == null ? null : widget.onRemove,
+                icon: const Icon(Icons.location_off_outlined),
+                label: Text(context.l10n.shopLocationRemove),
               ),
-              if (widget.location != null) ...[
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: widget.onRemove,
-                  icon: const Icon(Icons.location_off_outlined),
-                  label: Text(context.l10n.shopLocationRemove),
-                ),
-              ],
             ],
           ),
         ),

@@ -120,7 +120,13 @@ build_frontend:
   stage: build
   script:
     - ci/build-image.sh frontend frontend "$CI_REGISTRY_IMAGE/frontend:$VERSION,$CI_REGISTRY_IMAGE/frontend:latest"
-      FLUTTER_IMAGE="$FLUTTER_IMAGE" API_URL="$SELDON_API_URL"
+      FLUTTER_IMAGE="$FLUTTER_IMAGE"
+
+build_map:
+  extends: [.delivery, .docker]
+  stage: build
+  script:
+    - ci/build-image.sh map map "$CI_REGISTRY_IMAGE/map:$VERSION,$CI_REGISTRY_IMAGE/map:latest"
 
 deploy_test:
   extends: .test_slot_deploy
@@ -128,7 +134,8 @@ deploy_test:
     - ci/build-image.sh . backend "$CI_REGISTRY_IMAGE/backend:$TEST_SLOT_TAG"
       RUST_VERSION="$RUST_VERSION" VERSION="$TEST_SLOT_TAG"
     - ci/build-image.sh frontend frontend "$CI_REGISTRY_IMAGE/frontend:$TEST_SLOT_TAG"
-      FLUTTER_IMAGE="$FLUTTER_IMAGE" API_URL="https://test.dominik-kuenkele.de:5050"
+      FLUTTER_IMAGE="$FLUTTER_IMAGE"
+    - ci/build-image.sh map map "$CI_REGISTRY_IMAGE/map:$TEST_SLOT_TAG"
     - !reference [.test_slot_deploy, script]
 
 build_android:

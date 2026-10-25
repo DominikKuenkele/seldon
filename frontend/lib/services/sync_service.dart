@@ -57,7 +57,7 @@ class SyncService {
   static const Duration _outboxRetention = Duration(days: 7);
 
   final String? _baseUrl;
-  String get baseUrl => _baseUrl ?? ServerConfig.url;
+  String get baseUrl => _baseUrl ?? ServerConfig.apiUrl;
   final DatabaseService _database;
   final OnlineStatus _connectivity;
   final AuthService _authService;

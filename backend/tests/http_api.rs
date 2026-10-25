@@ -71,12 +71,12 @@ async fn register(app: &Router) -> (String, String) {
 /// Signs up with a password and an authenticator app over HTTP.
 async fn register_with_recovery_codes(app: &Router) -> (String, String, Vec<String>) {
     let email = common::new_email("http");
-    let (status, started) = post_json(app, "/auth/register", json!({"email": email})).await;
+    let (status, started) = post_json(app, "/api/auth/register", json!({"email": email})).await;
     assert_eq!(status, StatusCode::ACCEPTED);
     let code = common::mailer().last_code_for(&email).unwrap();
     let (status, _) = post_json(
         app,
-        "/auth/register/email",
+        "/api/auth/register/email",
         json!({
             "registration_id": started["registration_id"],
             "code": code,
@@ -87,14 +87,14 @@ async fn register_with_recovery_codes(app: &Router) -> (String, String, Vec<Stri
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, setup) = post_json(
         app,
-        "/auth/register/authenticator",
+        "/api/auth/register/authenticator",
         json!({"registration_id": started["registration_id"]}),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     let (status, registered) = post_json(
         app,
-        "/auth/register/confirm",
+        "/api/auth/register/confirm",
         json!({
             "registration_id": started["registration_id"],
             "code": common::totp_code(setup["secret"].as_str().unwrap(), 0),
@@ -145,7 +145,7 @@ async fn create_basket(app: &Router, session: &str) -> String {
             }),
         )],
     };
-    let (status, _) = send(app, protobuf("/sync", session, push)).await;
+    let (status, _) = send(app, protobuf("/api/sync", session, push)).await;
     assert_eq!(status, StatusCode::OK);
     basket_id
 }
@@ -155,9 +155,9 @@ async fn protected_routes_reject_missing_and_unknown_sessions() {
     let (app, _) = app().await;
     let basket = Uuid::new_v4();
     for uri in [
-        "/auth/me".to_string(),
-        "/items/search?q=milk".to_string(),
-        format!("/baskets/{basket}/members"),
+        "/api/auth/me".to_string(),
+        "/api/items/search?q=milk".to_string(),
+        format!("/api/baskets/{basket}/members"),
     ] {
         for session in [None, Some("not-a-session")] {
             let (status, _) = send(&app, get(&uri, session)).await;
@@ -182,8 +182,8 @@ async fn debug_views_are_hidden_from_regular_users_and_other_peoples_shops() {
             }),
         )],
     };
-    send(&app, protobuf("/sync", &alice, push)).await;
-    let graph = format!("/debug/shops/{shop}/graph");
+    send(&app, protobuf("/api/sync", &alice, push)).await;
+    let graph = format!("/api/debug/shops/{shop}/graph");
 
     let (status, _) = send(&app, get(&graph, Some(&alice))).await;
     assert_eq!(
@@ -222,7 +222,7 @@ async fn only_members_can_manage_members() {
     let (_, alice) = register(&app).await;
     let (bob_email, bob) = register(&app).await;
     let basket = create_basket(&app, &alice).await;
-    let members = format!("/baskets/{basket}/members");
+    let members = format!("/api/baskets/{basket}/members");
 
     let (status, _) = send(&app, get(&members, Some(&bob))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -296,7 +296,7 @@ async fn a_push_batch_reports_each_command_and_keeps_going_after_rejections() {
         ],
     };
 
-    let (status, body) = send(&app, protobuf("/sync", &session, push)).await;
+    let (status, body) = send(&app, protobuf("/api/sync", &session, push)).await;
     assert_eq!(status, StatusCode::OK);
     let results = PushCommandsResponse::decode(body.as_slice())
         .unwrap()
@@ -322,7 +322,7 @@ async fn a_push_batch_reports_each_command_and_keeps_going_after_rejections() {
         after_cursor: 0,
         limit: 100,
     };
-    let (status, body) = send(&app, protobuf("/sync/changes", &session, pull)).await;
+    let (status, body) = send(&app, protobuf("/api/sync/changes", &session, pull)).await;
     assert_eq!(status, StatusCode::OK);
     let changes = PullChangesResponse::decode(body.as_slice())
         .unwrap()
@@ -347,7 +347,7 @@ async fn sign_in_attempts_are_rate_limited() {
     let attempt = || {
         json_request(
             "POST",
-            "/auth/login",
+            "/api/auth/login",
             None,
             json!({"email": "nobody@http.test", "password": "wrong password"}),
         )
@@ -362,7 +362,7 @@ async fn sign_in_attempts_are_rate_limited() {
 fn preflight(origin: &str) -> Request<Body> {
     Request::builder()
         .method("OPTIONS")
-        .uri("/auth/me")
+        .uri("/api/auth/me")
         .header(header::ORIGIN, origin)
         .header(header::ACCESS_CONTROL_REQUEST_METHOD, "GET")
         .header(header::ACCESS_CONTROL_REQUEST_HEADERS, "authorization")
@@ -415,6 +415,17 @@ async fn health_answers_without_a_session() {
 }
 
 #[tokio::test]
+async fn released_apps_still_reach_the_api_without_its_prefix() {
+    let (app, _) = app().await;
+    let (_, session) = register(&app).await;
+
+    let (status, me) = send(&app, get("/auth/me", Some(&session))).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(me, send(&app, get("/api/auth/me", Some(&session))).await.1);
+}
+
+#[tokio::test]
 async fn legal_pages_of_the_operator_are_public() {
     let (pool, _) = common::setup().await;
     let mut config = common::test_config();
@@ -424,7 +435,7 @@ async fn legal_pages_of_the_operator_are_public() {
     );
     let app = seldon::webserver::router(&common::di_with(pool, config, common::mailer()));
 
-    let (status, body) = send(&app, get("/legal", None)).await;
+    let (status, body) = send(&app, get("/api/legal", None)).await;
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
@@ -441,7 +452,7 @@ async fn the_email_is_changed_with_a_proof_and_the_emailed_code() {
 
     let (status, started) = post_authenticated(
         &app,
-        "/auth/me/email",
+        "/api/auth/me/email",
         &session,
         json!({
             "proof": {"password": common::PASSWORD, "code": recovery_codes[0]},
@@ -453,14 +464,14 @@ async fn the_email_is_changed_with_a_proof_and_the_emailed_code() {
     let code = common::mailer().last_code_for(&new_email).unwrap();
     let (status, _) = post_authenticated(
         &app,
-        "/auth/me/email/confirm",
+        "/api/auth/me/email/confirm",
         &session,
         json!({"change_id": started["change_id"], "code": code}),
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 
-    let (status, me) = send(&app, get("/auth/me", Some(&session))).await;
+    let (status, me) = send(&app, get("/api/auth/me", Some(&session))).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         serde_json::from_slice::<Value>(&me).unwrap()["email"],
@@ -473,20 +484,20 @@ async fn an_account_is_deleted_only_with_a_proof() {
     let (app, _) = app().await;
     let (_, session, recovery_codes) = register_with_recovery_codes(&app).await;
 
-    let (status, body) = post_authenticated(&app, "/auth/me/delete", &session, json!({})).await;
+    let (status, body) = post_authenticated(&app, "/api/auth/me/delete", &session, json!({})).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body, json!({"error": "not_allowed"}));
 
     let (status, _) = post_authenticated(
         &app,
-        "/auth/me/delete",
+        "/api/auth/me/delete",
         &session,
         json!({"proof": {"password": common::PASSWORD, "code": recovery_codes[0]}}),
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(
-        send(&app, get("/auth/me", Some(&session))).await.0,
+        send(&app, get("/api/auth/me", Some(&session))).await.0,
         StatusCode::UNAUTHORIZED
     );
 }
@@ -494,16 +505,16 @@ async fn an_account_is_deleted_only_with_a_proof() {
 #[tokio::test]
 async fn a_guest_deletes_itself_without_a_proof() {
     let (app, _) = app().await;
-    let (status, guest) = post_json(&app, "/auth/guest", json!({"device_name": "phone"})).await;
+    let (status, guest) = post_json(&app, "/api/auth/guest", json!({"device_name": "phone"})).await;
     assert_eq!(status, StatusCode::CREATED);
     let session = guest["token"].as_str().unwrap();
 
     let (status, _) =
-        post_authenticated(&app, "/auth/me/delete", session, json!({"proof": null})).await;
+        post_authenticated(&app, "/api/auth/me/delete", session, json!({"proof": null})).await;
 
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(
-        send(&app, get("/auth/me", Some(session))).await.0,
+        send(&app, get("/api/auth/me", Some(session))).await.0,
         StatusCode::UNAUTHORIZED
     );
 }
@@ -526,7 +537,7 @@ async fn an_oversized_push_is_refused_as_a_whole() {
 
     let (status, _) = send(
         &app,
-        protobuf("/sync", &session, PushCommandsRequest { commands }),
+        protobuf("/api/sync", &session, PushCommandsRequest { commands }),
     )
     .await;
 
@@ -539,7 +550,7 @@ async fn every_response_carries_a_reference_and_errors_only_a_code() {
 
     let response = app
         .clone()
-        .oneshot(get("/auth/me", Some("unknown")))
+        .oneshot(get("/api/auth/me", Some("unknown")))
         .await
         .unwrap();
     let reference = response.headers()["x-trace-id"]
@@ -555,7 +566,7 @@ async fn every_response_carries_a_reference_and_errors_only_a_code() {
         serde_json::from_slice::<Value>(&body).unwrap(),
         json!({"error": "unauthorized"})
     );
-    let ok = app.oneshot(get("/legal", None)).await.unwrap();
+    let ok = app.oneshot(get("/api/legal", None)).await.unwrap();
     assert!(ok.headers().contains_key("x-trace-id"));
 }
 
@@ -591,16 +602,16 @@ async fn app_with_operator(operator: seldon::config::LegalOperator) -> Router {
 async fn the_operators_pages_are_served_and_linked() {
     let app = app_with_operator(operator("Erika <b>Mustermann</b>")).await;
 
-    let (_, links) = send(&app, get("/legal", None)).await;
+    let (_, links) = send(&app, get("/api/legal", None)).await;
     assert_eq!(
         serde_json::from_slice::<Value>(&links).unwrap(),
         json!({
-            "imprint_urls": {"de": "/legal/imprint"},
-            "privacy_urls": {"de": "/legal/privacy?lang=de", "en": "/legal/privacy?lang=en"},
+            "imprint_urls": {"de": "/api/legal/imprint"},
+            "privacy_urls": {"de": "/api/legal/privacy?lang=de", "en": "/api/legal/privacy?lang=en"},
         })
     );
 
-    let (status, imprint) = send(&app, get("/legal/imprint", None)).await;
+    let (status, imprint) = send(&app, get("/api/legal/imprint", None)).await;
     let imprint = String::from_utf8(imprint).unwrap();
     assert_eq!(status, StatusCode::OK);
     assert!(imprint.contains("Erika &lt;b&gt;Mustermann&lt;/b&gt;"));
@@ -610,7 +621,7 @@ async fn the_operators_pages_are_served_and_linked() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/legal/imprint")
+                .uri("/api/legal/imprint")
                 .header(header::ACCEPT, "text/markdown")
                 .body(Body::empty())
                 .unwrap(),
@@ -630,13 +641,13 @@ async fn the_operators_pages_are_served_and_linked() {
             .contains("Erika \\<b\\>Mustermann")
     );
 
-    let (_, english) = send(&app, get("/legal/privacy?lang=fr", None)).await;
+    let (_, english) = send(&app, get("/api/legal/privacy?lang=fr", None)).await;
     assert!(
         String::from_utf8(english)
             .unwrap()
             .contains("Privacy policy")
     );
-    let (_, german) = send(&app, get("/legal/privacy?lang=de", None)).await;
+    let (_, german) = send(&app, get("/api/legal/privacy?lang=de", None)).await;
     assert!(
         String::from_utf8(german)
             .unwrap()
@@ -649,11 +660,11 @@ async fn without_an_operator_there_are_no_pages() {
     let (app, _) = app().await;
 
     assert_eq!(
-        send(&app, get("/legal/imprint", None)).await.0,
+        send(&app, get("/api/legal/imprint", None)).await.0,
         StatusCode::NOT_FOUND
     );
     assert_eq!(
-        send(&app, get("/legal/privacy", None)).await.0,
+        send(&app, get("/api/legal/privacy", None)).await.0,
         StatusCode::NOT_FOUND
     );
 }

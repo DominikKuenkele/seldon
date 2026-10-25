@@ -85,7 +85,7 @@ class AuthService {
   }) : _storage = storage ?? const SecureKeyValueStore(),
        _database = database ?? DatabaseService();
 
-  String get baseUrl => _baseUrl ?? ServerConfig.url;
+  String get baseUrl => _baseUrl ?? ServerConfig.apiUrl;
 
   Future<void> startGuest() async {
     final body = await _post('/auth/guest', {'device_name': deviceName()});

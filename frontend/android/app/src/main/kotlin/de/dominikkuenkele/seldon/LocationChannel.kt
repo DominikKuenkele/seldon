@@ -13,21 +13,60 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * One position fix at a time from the system's `LocationManager`, without Google Play
- * Services. Nothing runs in the background: every read is a single request made while
- * the app is open, and only with the runtime permission.
+ * Position fixes from the system's `LocationManager`, without Google Play Services.
+ * Nothing runs in the background: the app only listens while in the foreground, and
+ * only with the runtime permission.
  */
-class LocationChannel(private val activity: Activity) : MethodChannel.MethodCallHandler {
+class LocationChannel(private val activity: Activity) :
+    MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
     private val locationManager = activity.getSystemService(LocationManager::class.java)
     private val mainThread = ContextCompat.getMainExecutor(activity)
     private var pendingPermission: MethodChannel.Result? = null
+    private var updates: LocationListener? = null
 
     fun attach(messenger: BinaryMessenger) {
         MethodChannel(messenger, "seldon/location").setMethodCallHandler(this)
+        EventChannel(messenger, "seldon/location/updates").setStreamHandler(this)
+    }
+
+    // Both providers: network answers fast but roughly, GPS later and precisely.
+    override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+        onCancel(null)
+        if (!hasPermission()) return
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) = events.success(fix(location))
+
+            @Deprecated("Deprecated in Java")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+
+            override fun onProviderEnabled(provider: String) {}
+
+            override fun onProviderDisabled(provider: String) {}
+        }
+        try {
+            for (provider in enabledProviders()) {
+                locationManager.requestLocationUpdates(
+                    provider,
+                    UPDATE_INTERVAL_MS,
+                    0f,
+                    listener,
+                    Looper.getMainLooper(),
+                )
+            }
+            updates = listener
+        } catch (_: SecurityException) {
+            locationManager.removeUpdates(listener)
+        }
+    }
+
+    override fun onCancel(arguments: Any?) {
+        updates?.let { locationManager.removeUpdates(it) }
+        updates = null
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -102,17 +141,23 @@ class LocationChannel(private val activity: Activity) : MethodChannel.MethodCall
         }
     }
 
-    // GPS only with fine permission; the network provider otherwise.
-    private fun enabledProvider(): String? {
-        val candidates = buildList {
-            if (isGranted(Manifest.permission.ACCESS_FINE_LOCATION)) add(LocationManager.GPS_PROVIDER)
-            add(LocationManager.NETWORK_PROVIDER)
-        }
-        return candidates.firstOrNull { locationManager.isProviderEnabled(it) }
-    }
+    private fun fix(location: Location) = mapOf(
+        "latitude" to location.latitude,
+        "longitude" to location.longitude,
+        "accuracy" to if (location.hasAccuracy()) location.accuracy.toDouble() else null,
+    )
+
+    // GPS first, only with fine permission; then the network provider.
+    private fun enabledProviders(): List<String> = buildList {
+        if (isGranted(Manifest.permission.ACCESS_FINE_LOCATION)) add(LocationManager.GPS_PROVIDER)
+        add(LocationManager.NETWORK_PROVIDER)
+    }.filter { locationManager.isProviderEnabled(it) }
+
+    private fun enabledProvider(): String? = enabledProviders().firstOrNull()
 
     private companion object {
         const val PERMISSION_REQUEST = 7301
         const val FIX_TIMEOUT_MS = 15_000L
+        const val UPDATE_INTERVAL_MS = 1_000L
     }
 }

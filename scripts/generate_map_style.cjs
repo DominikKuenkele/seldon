@@ -1,6 +1,6 @@
 // Writes frontend/assets/map/style_<lang>.json from @protomaps/basemaps (`task fe:gen-map-style`).
 // The whole world comes at low zoom without labels; Germany draws on top in full.
-// `{map}` stands for the map server's address, which the app fills in.
+// `{map}` stands for the server's address, which the app fills in.
 const fs = require("fs");
 const path = require("path");
 const { createRequire } = require("module");

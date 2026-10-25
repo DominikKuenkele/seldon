@@ -266,14 +266,19 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
         .route("/legal/privacy", get(api::legal::privacy))
         .with_state(api::legal::LegalState::new(&di_container.config));
 
-    Router::new()
-        .nest("/.well-known", well_known_router)
+    let api_router = Router::new()
         .merge(legal_router)
         .nest("/auth", public_auth_router.merge(me_router))
         .nest("/sync", sync_router.merge(sync_events_router))
         .nest("/items", items_router)
         .nest("/debug", debug_router)
-        .merge(sharing_router)
+        .merge(sharing_router);
+
+    // Released apps call the API without the prefix; it stays until they are gone.
+    Router::new()
+        .nest("/api", api_router.clone())
+        .merge(api_router)
+        .nest("/.well-known", well_known_router)
         .layer(DefaultBodyLimit::max(api::MAX_REQUEST_BYTES))
         .layer(middleware::from_fn(
             crate::api::middleware::telemetry::trace_request,

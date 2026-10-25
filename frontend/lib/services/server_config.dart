@@ -20,6 +20,10 @@ class ServerConfig {
 
   static String get url => _chosen ?? defaultUrl;
 
+  static String get apiUrl => apiUrlOf(url);
+
+  static String apiUrlOf(String serverUrl) => '$serverUrl/api';
+
   static Future<void> load() async {
     if (!isChoosable) return;
     if (_builtIn.isEmpty) {
@@ -38,7 +42,7 @@ class ServerConfig {
   static Future<bool> isReachable(String url) async {
     try {
       final response = await http
-          .get(Uri.parse('$url/legal'))
+          .get(Uri.parse('${apiUrlOf(url)}/legal'))
           .timeout(const Duration(seconds: 5));
       return response.statusCode == 200 &&
           json.decode(response.body) is Map<String, dynamic>;

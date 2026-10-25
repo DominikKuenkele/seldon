@@ -17,7 +17,8 @@ search, sharing, account settings).
 ## Server
 
 Mobile builds must set `--dart-define=API_URL=…` (the app refuses to start without it);
-web uses the page's own origin. Users can switch to a self-hosted server in the settings,
+web uses the page's own origin. It is the server's address: the backend is under `/api`,
+the map under `/map` and `/tiles` (see `backend/CLAUDE.md`). Users can switch to a self-hosted server in the settings,
 which signs out, wipes local data and forgets the old operator's legal links.
 
 ## Android
@@ -109,26 +110,35 @@ which signs out, wipes local data and forgets the old operator's legal links.
 - A shop may carry a location (synced like its name, shared with its members). The radius
   is a fixed 100 m (`shopRadiusMeters`); only the app matches positions, so the server never
   sees where a user is.
-- Position is read only while the app is open (on start, on resume, every 60 s), never in
-  the background (no `ACCESS_BACKGROUND_LOCATION`), and only if the permission is already
-  granted. It is asked for only when the user taps "Use current position" on a shop;
+- Position is read only in the foreground, never in the background (no
+  `ACCESS_BACKGROUND_LOCATION`), and only with the permission: single reads for
+  auto-selection (on start, on resume, every 60 s), continuous updates while a shop's
+  location sheet is open. The permission is asked for only by the location sheet;
   without it auto-selection is simply off. Android uses the system `LocationManager`
   through a channel (`LocationChannel.kt`), no Play Services; web uses
   `navigator.geolocation` (`web/location.js`).
 - The location sheet shows a map with a fixed pin in its centre; moving the map and
   confirming sets the shop there. There is no "set / not set" label: pin and area are teal
   on the saved location (within 3 m, as the camera drifts) and grey elsewhere, with the
-  saved area still drawn in teal, and the confirm button only shows when there's
+  saved area still drawn in teal, and the confirm button is only enabled when there's
   something to save. The map is MapLibre (the `maplibre` package): MapLibre
   Native on Android, pinned in `app/build.gradle.kts` because the plugin asks for a
   version range; maplibre-gl JS 5.24.0 on web, copied from npm into `web/maplibre/`.
   Everything comes from the app's own server, never a third party: vector tiles under
-  `/tiles` (Protomaps extracts served by the server repo: Germany in full, the world up
-  to zoom 6 below it), fonts and icons under `/map` (from protomaps/basemaps-assets,
-  fetched by the `Dockerfile`). Self-hosted servers need the same paths, or the map stays
-  empty. For development, `task map:setup` and `task map:up` run the same on :8090
-  (Leipzig in full); `MAP_URL` in the root `.env` points the app at it. Debug builds
-  allow plain http for it.
+  `/tiles` (Protomaps extracts from a pmtiles server: Germany in full, the world up to
+  zoom 6 below it), fonts and icons under `/map` (the `map/` image). Self-hosted servers
+  need the same paths, or the map stays empty. Debug builds allow plain http for the dev
+  proxy.
+- The map shows the device's position as a blue dot in its accuracy circle, and "Use
+  current position" takes exactly that fix: a single read can return a cached or rough
+  fix next to the actual spot, so the user waits for the circle to shrink. The camera
+  follows the position only for a shop without a location (the user is most likely in
+  it) or after the locate button, until the user's first gesture.
+- The fonts and icons are vendored in `map/assets/` from protomaps/basemaps-assets
+  (commit `028c18f`), which has no releases; its versions are paths (`sprites/vN` per
+  major of `@protomaps/basemaps`). After `task fe:gen-map-style`, copy in whatever new
+  fonts or `sprites/vN` the styles need (`map_style_test.dart` fails until then), and
+  only ever add: installed apps keep asking for the old files.
 - Inside a shop's area that shop is selected (the closest centre wins on overlap); outside
   every area nothing changes, with no nearest-shop fallback. A manual pick wins until a
   fix is outside every area (or the app restarts); arriving afterwards selects again.
