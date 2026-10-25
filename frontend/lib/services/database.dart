@@ -72,6 +72,9 @@ class DatabaseService {
     if (oldVersion < 3) {
       await db.execute('ALTER TABLE shops ADD COLUMN latitude REAL');
       await db.execute('ALTER TABLE shops ADD COLUMN longitude REAL');
+      // Locations this app already pulled were dropped before it knew them; the
+      // log replayed from the start brings them back.
+      await db.update('sync_state', {'value': 0});
     }
   }
 
