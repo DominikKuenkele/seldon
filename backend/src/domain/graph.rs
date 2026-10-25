@@ -448,7 +448,7 @@ mod tests {
 
     #[test]
     fn a_consistent_history_of_sparse_trips_has_no_conflicts() {
-        use rand::{Rng, SeedableRng, rngs::SmallRng};
+        use rand::{RngExt, SeedableRng, rngs::SmallRng};
 
         for seed in 0..10 {
             let mut rng = SmallRng::seed_from_u64(seed);

@@ -1,4 +1,4 @@
-use minijinja::{Environment, context};
+use minijinja::{Environment, Value, context, syntax::SyntaxConfig, value::Serde};
 use serde::Serialize;
 
 use crate::{config::LegalOperator, domain::auth::EMAIL_CODE_TTL};
@@ -29,7 +29,12 @@ pub(super) struct MailTexts {
 impl MailTexts {
     pub(super) fn new(operator: Option<&LegalOperator>) -> Self {
         let mut templates = Environment::new();
-        templates.set_trim_blocks(true);
+        templates.set_syntax(
+            SyntaxConfig::builder()
+                .trim_blocks(true)
+                .build()
+                .expect("the default delimiters are valid"),
+        );
         for (name, source) in templates![
             "de" / "layout",
             "de" / "signup_code",
@@ -75,7 +80,7 @@ impl MailTexts {
                 template.render(context! {
                     code,
                     code_minutes => EMAIL_CODE_TTL.as_secs() / 60,
-                    operator => &self.operator,
+                    operator => Value::from(Serde(&self.operator)),
                 })
             })
             .expect("mail templates render");
