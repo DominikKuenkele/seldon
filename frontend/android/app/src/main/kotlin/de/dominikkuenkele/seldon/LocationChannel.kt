@@ -38,16 +38,7 @@ class LocationChannel(private val activity: Activity) :
     override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
         onCancel(null)
         if (!hasPermission()) return
-        val listener = object : LocationListener {
-            override fun onLocationChanged(location: Location) = events.success(fix(location))
-
-            @Deprecated("Deprecated in Java")
-            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-
-            override fun onProviderEnabled(provider: String) {}
-
-            override fun onProviderDisabled(provider: String) {}
-        }
+        val listener = listener { events.success(fix(it)) }
         try {
             for (provider in enabledProviders()) {
                 locationManager.requestLocationUpdates(
@@ -104,41 +95,55 @@ class LocationChannel(private val activity: Activity) :
         )
     }
 
+    // Every provider at once: indoors GPS often finds nothing, while the network does.
     private fun currentPosition(result: MethodChannel.Result) {
-        val provider = enabledProvider()
-        if (!hasPermission() || provider == null) return result.success(null)
+        val providers = enabledProviders()
+        if (!hasPermission() || providers.isEmpty()) return result.success(null)
 
         var answered = false
+        var pending = providers.size
         val cancellation = CancellationSignal()
         val handler = Handler(Looper.getMainLooper())
+        val singleUpdates = mutableListOf<LocationListener>()
         fun answer(location: Location?) {
             if (answered) return
             answered = true
             handler.removeCallbacksAndMessages(null)
             cancellation.cancel()
-            result.success(location?.let { mapOf("latitude" to it.latitude, "longitude" to it.longitude) })
+            singleUpdates.forEach { locationManager.removeUpdates(it) }
+            result.success(location?.let { fix(it) })
+        }
+        fun received(location: Location?) {
+            pending--
+            if (location != null || pending == 0) answer(location)
         }
         handler.postDelayed({ answer(null) }, FIX_TIMEOUT_MS)
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                locationManager.getCurrentLocation(provider, cancellation, mainThread) { answer(it) }
-            } else {
-                @Suppress("DEPRECATION")
-                locationManager.requestSingleUpdate(provider, object : LocationListener {
-                    override fun onLocationChanged(location: Location) = answer(location)
-
-                    // Abstract before API 30.
-                    @Deprecated("Deprecated in Java")
-                    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-
-                    override fun onProviderEnabled(provider: String) {}
-
-                    override fun onProviderDisabled(provider: String) {}
-                }, Looper.getMainLooper())
+            for (provider in providers) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    locationManager.getCurrentLocation(provider, cancellation, mainThread, ::received)
+                } else {
+                    val listener = listener(::received)
+                    singleUpdates += listener
+                    @Suppress("DEPRECATION")
+                    locationManager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+                }
             }
         } catch (_: SecurityException) {
             answer(null)
         }
+    }
+
+    private fun listener(onFix: (Location) -> Unit) = object : LocationListener {
+        override fun onLocationChanged(location: Location) = onFix(location)
+
+        // Abstract before API 30.
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+
+        override fun onProviderEnabled(provider: String) {}
+
+        override fun onProviderDisabled(provider: String) {}
     }
 
     private fun fix(location: Location) = mapOf(
@@ -152,8 +157,6 @@ class LocationChannel(private val activity: Activity) :
         if (isGranted(Manifest.permission.ACCESS_FINE_LOCATION)) add(LocationManager.GPS_PROVIDER)
         add(LocationManager.NETWORK_PROVIDER)
     }.filter { locationManager.isProviderEnabled(it) }
-
-    private fun enabledProvider(): String? = enabledProviders().firstOrNull()
 
     private companion object {
         const val PERMISSION_REQUEST = 7301
