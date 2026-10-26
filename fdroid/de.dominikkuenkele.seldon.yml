@@ -11,9 +11,9 @@ Repo: https://gitlab.dominik-kuenkele.de/Dominik/seldon.git
 Binaries: https://gitlab.dominik-kuenkele.de/api/v4/projects/Dominik%2Fseldon/packages/generic/seldon/%v/seldon-%v-%c.apk
 
 Builds:
-  - versionName: CHANGE_ME
-    versionCode: CHANGE_ME
-    commit: CHANGE_ME
+  - versionName: 1.1.0
+    versionCode: 31
+    commit: app-1.1.0
     subdir: frontend
     output: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
     srclibs:
@@ -33,9 +33,9 @@ Builds:
       - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform android-arm --dart-define=API_URL=https://seldon.dominik-kuenkele.de
     ndk: 28.2.13676358
 
-  - versionName: CHANGE_ME
-    versionCode: CHANGE_ME
-    commit: CHANGE_ME
+  - versionName: 1.1.0
+    versionCode: 32
+    commit: app-1.1.0
     subdir: frontend
     output: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
     srclibs:
@@ -55,9 +55,9 @@ Builds:
       - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=API_URL=https://seldon.dominik-kuenkele.de
     ndk: 28.2.13676358
 
-  - versionName: CHANGE_ME
-    versionCode: CHANGE_ME
-    commit: CHANGE_ME
+  - versionName: 1.1.0
+    versionCode: 34
+    commit: app-1.1.0
     subdir: frontend
     output: build/app/outputs/flutter-apk/app-x86_64-release.apk
     srclibs:
@@ -88,5 +88,5 @@ VercodeOperation:
   - 10 * %c + 4
 UpdateCheckMode: Tags ^app-
 UpdateCheckData: frontend/pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
-CurrentVersion: CHANGE_ME
-CurrentVersionCode: CHANGE_ME
+CurrentVersion: 1.1.0
+CurrentVersionCode: 34
