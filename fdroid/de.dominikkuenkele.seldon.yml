@@ -1,12 +1,12 @@
 Categories:
   - Shopping List
 License: Apache-2.0
+AuthorName: Dominik Künkele
+AuthorEmail: seldon@dominik-kuenkele.de
 SourceCode: https://gitlab.dominik-kuenkele.de/Dominik/seldon
 IssueTracker: https://gitlab.dominik-kuenkele.de/Dominik/seldon/-/issues
 
 AutoName: Seldon
-AuthorName: Dominik Künkele
-AuthorEmail: seldon@dominik-kuenkele.de
 
 RepoType: git
 Repo: https://gitlab.dominik-kuenkele.de/Dominik/seldon.git
