@@ -39,9 +39,10 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
   `frontend/pubspec.yaml` (code + 1) with the store changelogs
   `fastlane/metadata/android/{en-US,de-DE}/changelogs/<code>.txt` (at most 500
   characters) and their copies for the APKs' versionCodes, `<code × 10 + 1, 2, 4, 9>.txt`:
-  both stores look release notes up by versionCode. Merging it makes
-  `release_app` create the GitLab release `app-X.Y.Z` with its tag, whose pipeline builds one APK per ABI for F-Droid and the
-  AAB for Play. Never tag by hand.
+  both stores look release notes up by versionCode. Merging it makes that `master`
+  pipeline build one APK per ABI for F-Droid and the AAB for Play, upload them, and only
+  then create the GitLab release `app-X.Y.Z` with its tag (`publish_apk`), so a failed
+  build leaves no release behind. Tags start no pipeline. Never tag by hand.
 - So the server must always accept older apps: protocol changes ship in a
   backward-compatible backend release first, then the app.
 - The app version is `frontend/pubspec.yaml`'s, because F-Droid reads it from source.

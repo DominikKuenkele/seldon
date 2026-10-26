@@ -61,7 +61,7 @@ tasks:
   release:app:
     desc: >
       Open the merge request for an app release (`task release:app -- 1.2.3`): bumps version and
-      version code; merging it tags app-X.Y.Z, which builds the Android app for both stores
+      version code; merging it builds the Android app for both stores and releases app-X.Y.Z
     vars:
       VERSION: "{{.CLI_ARGS}}"
       CODE:

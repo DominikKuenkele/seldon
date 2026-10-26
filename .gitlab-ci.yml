@@ -17,10 +17,9 @@ variables:
   CHECK_IMAGE: $CI_REGISTRY_IMAGE/ci/check:flutter-$FLUTTER_VERSION-rust-$RUST_VERSION
   ANDROID_PACKAGE: de.dominikkuenkele.seldon
 
-.main_or_app_release:
+.main:
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_COMMIT_TAG =~ /^app-\d+\.\d+\.\d+$/
 
 # Backend and web are delivered on every merge to main.
 .delivery:
@@ -30,15 +29,38 @@ variables:
     # From the pipeline's creation time, so all its jobs agree even across midnight
     - export VERSION="$(echo "${CI_PIPELINE_CREATED_AT%%T*}" | tr - .)-$CI_PIPELINE_IID"
 
+# A merged release MR (task release:app, or an agent-release issue) bumped pubspec.yaml: the
+# same main pipeline builds the app and, once everything is uploaded, creates the release with
+# its tag (publish_apk). Jobs end early when that version is already released. A pipeline run
+# by hand on main releases the current version again if its release was deleted.
 .app_release:
   rules:
-    - if: $CI_COMMIT_TAG =~ /^app-\d+\.\d+\.\d+$/
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [frontend/pubspec.yaml]
   before_script:
-    - export VERSION="${CI_COMMIT_TAG#app-}"
     - |
-      grep -Eq "^version: $VERSION\+[0-9]+$" frontend/pubspec.yaml || { echo "frontend/pubspec.yaml is not at $VERSION" >&2; exit 1; }
+      [ "${APP_RELEASE:-}" = 1 ] || { echo "No new app version"; exit 0; }
+
+app_release_check:
+  extends: .app_release
+  stage: prepare
+  image: alpine:3.24
+  before_script: []
+  script:
+    - apk add --no-cache git
     - |
-      export BUILD_NUMBER="$(sed -n -E 's/^version: .*\+([0-9]+)$/\1/p' frontend/pubspec.yaml)"
+      version="$(sed -n -E 's/^version: ([0-9.]+)\+[0-9]+$/\1/p' frontend/pubspec.yaml)"
+      build="$(sed -n -E 's/^version: .*\+([0-9]+)$/\1/p' frontend/pubspec.yaml)"
+      release=1
+      if git ls-remote --exit-code --tags origin "app-$version" > /dev/null; then
+        echo "app-$version is already released"
+        release=0
+      fi
+      printf 'APP_RELEASE=%s\nAPP_VERSION=%s\nAPP_BUILD=%s\n' "$release" "$version" "$build" > app.env
+  artifacts:
+    reports:
+      dotenv: app.env
 
 # The runner mounts the socket of its own rootless daemon, which only runs CI.
 .docker:
@@ -47,13 +69,13 @@ variables:
 # Built on every main and app pipeline, but unchanged layers come from the daemon's build cache,
 # so this is quick unless its Dockerfile or FLUTTER_VERSION changed.
 build_flutter_image:
-  extends: [.main_or_app_release, .docker]
+  extends: [.main, .docker]
   stage: prepare
   script:
     - ci/build-image.sh ci/flutter-android ci/flutter-android "$FLUTTER_IMAGE" FLUTTER_VERSION="$FLUTTER_VERSION"
 
 build_check_image:
-  extends: [.main_or_app_release, .docker]
+  extends: [.main, .docker]
   stage: prepare
   needs: [build_flutter_image]
   script:
@@ -64,7 +86,7 @@ build_check_image:
 check:
   stage: check
   rules:
-    - !reference [.main_or_app_release, rules]
+    - !reference [.main, rules]
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   image: $CHECK_IMAGE
   services:
@@ -193,45 +215,55 @@ build_android:
       for target in android-arm:armeabi-v7a android-arm64:arm64-v8a android-x64:x86_64; do
         abi="${target#*:}"
         flutter build apk --release --split-per-abi --target-platform "${target%:*}" --dart-define=API_URL="$SELDON_API_URL"
-        cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "$CI_PROJECT_DIR/dist/seldon-$VERSION-$abi.apk"
+        cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "$CI_PROJECT_DIR/dist/seldon-$APP_VERSION-$abi.apk"
       done
     - flutter build appbundle --release --dart-define=API_URL="$SELDON_API_URL"
-    - cp build/app/outputs/bundle/release/app-release.aab "$CI_PROJECT_DIR/dist/seldon-$VERSION.aab"
+    - cp build/app/outputs/bundle/release/app-release.aab "$CI_PROJECT_DIR/dist/seldon-$APP_VERSION.aab"
   artifacts:
     paths: [dist/]
     expire_in: 1 week
 
+# Creating the release creates its tag, which F-Droid builds: only once the APKs it compares
+# against are uploaded.
 publish_apk:
   extends: .app_release
   stage: publish
   image: alpine:3.24
-  needs: [build_android]
+  needs: [app_release_check, build_android]
   script:
-    - apk add --no-cache curl
+    - apk add --no-cache curl jq
     # Stored under each ABI's versionCode (see app/build.gradle.kts), because that is all
     # the F-Droid recipe's Binaries URL can tell them apart by.
     - |
+      links='[]'
       for abi in armeabi-v7a:1 arm64-v8a:2 x86_64:4; do
-        name="seldon-$VERSION-${abi%:*}.apk"
-        url="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/seldon/$VERSION/seldon-$VERSION-$(( BUILD_NUMBER * 10 + ${abi#*:} )).apk"
+        name="seldon-$APP_VERSION-${abi%:*}.apk"
+        url="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/seldon/$APP_VERSION/seldon-$APP_VERSION-$(( APP_BUILD * 10 + ${abi#*:} )).apk"
         curl -sf -H "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "dist/$name" "$url"
-        curl -sf -X POST -H "JOB-TOKEN: $CI_JOB_TOKEN" --data-urlencode "name=$name" --data-urlencode "url=$url" \
-          --data-urlencode "link_type=package" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases/$CI_COMMIT_TAG/assets/links" > /dev/null
+        links=$(echo "$links" | jq --arg name "$name" --arg url "$url" '. + [{name: $name, url: $url, link_type: "package"}]')
       done
+      jq -n --arg tag "app-$APP_VERSION" --arg ref "$CI_COMMIT_SHA" --arg name "Seldon $APP_VERSION" \
+        --rawfile notes "fastlane/metadata/android/en-US/changelogs/$APP_BUILD.txt" --argjson links "$links" \
+        '{tag_name: $tag, ref: $ref, name: $name, description: $notes, assets: {links: $links}}' \
+        | curl -sf -X POST -H "JOB-TOKEN: $CI_JOB_TOKEN" -H 'Content-Type: application/json' \
+            "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases" -d @- > /dev/null
+    - echo "Released app-$APP_VERSION"
 
 publish_play:
   extends: .app_release
   stage: publish
   environment: play
   image: ruby:3.4-slim-trixie
-  needs: [build_android]
+  needs: [app_release_check, build_android]
   rules:
-    - if: $CI_COMMIT_TAG =~ /^app-\d+\.\d+\.\d+$/ && $PLAY_SERVICE_ACCOUNT_JSON
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $PLAY_SERVICE_ACCOUNT_JSON && $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $PLAY_SERVICE_ACCOUNT_JSON
+      changes: [frontend/pubspec.yaml]
   script:
     - gem install fastlane --version 2.240.1 --no-document
     # The listing is shared by all tracks, so an internal release must not overwrite it.
     - fastlane supply --package_name "$ANDROID_PACKAGE" --json_key "$PLAY_SERVICE_ACCOUNT_JSON"
-      --aab "dist/seldon-$VERSION.aab" --track internal --release_status "${PLAY_RELEASE_STATUS:-completed}"
+      --aab "dist/seldon-$APP_VERSION.aab" --track internal --release_status "${PLAY_RELEASE_STATUS:-completed}"
       --metadata_path fastlane/metadata/android
       --skip_upload_metadata --skip_upload_images --skip_upload_screenshots --skip_upload_apk
 
@@ -251,29 +283,3 @@ deliver:
         '{tag_name: $tag, ref: $ref, name: $tag, description: $notes}' \
         | curl -sf -X POST -H "JOB-TOKEN: $CI_JOB_TOKEN" -H 'Content-Type: application/json' \
             "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases" -d @-
-
-# A merged release MR (task release:app, or an agent-release issue) bumped pubspec.yaml. The
-# release creates its tag, whose pipeline builds the app and attaches the APKs (publish_apk).
-release_app:
-  stage: publish
-  image: alpine:3.24
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      changes: [frontend/pubspec.yaml]
-  script:
-    - apk add --no-cache git curl jq
-    - |
-      version="$(sed -n -E 's/^version: ([0-9.]+)\+[0-9]+$/\1/p' frontend/pubspec.yaml)"
-      code="$(sed -n -E 's/^version: .*\+([0-9]+)$/\1/p' frontend/pubspec.yaml)"
-    - |
-      if git ls-remote --exit-code --tags origin "app-$version" > /dev/null; then
-        echo "app-$version is already released"
-        exit 0
-      fi
-    - |
-      jq -n --arg tag "app-$version" --arg ref "$CI_COMMIT_SHA" --arg name "Seldon $version" \
-        --rawfile notes "fastlane/metadata/android/en-US/changelogs/$code.txt" \
-        '{tag_name: $tag, ref: $ref, name: $name, description: $notes}' \
-        | curl -sf -X POST -H "JOB-TOKEN: $CI_JOB_TOKEN" -H 'Content-Type: application/json' \
-            "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases" -d @- > /dev/null
-    - echo "Released app-$version"
