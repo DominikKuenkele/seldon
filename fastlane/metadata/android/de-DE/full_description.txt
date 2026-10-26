@@ -1,10 +1,13 @@
-Seldon ist eine Einkaufsliste für Familien, die sich selbst sortiert. Sie lernt, in welcher Reihenfolge du in jedem Laden einkaufst, und sortiert die Liste danach, sodass du einmal durch den Laden gehst, statt die Liste abzusuchen.
+Du stehst ganz hinten im Laden, und als Nächstes steht das Obst auf der Liste, das gleich am Eingang liegt. Genau das soll Seldon verhindern. Es merkt sich, in welcher Reihenfolge du in jedem Laden einkaufst, und sortiert die Liste genauso. Du gehst einmal durch und hast alles.
+
+Dabei lernt Seldon von allen, die mit der Liste einkaufen. Holt jemand aus der Familie immer erst den Kaffee und dann die Milch, merkt Seldon sich das auch.
 
 <ul>
-<li>Funktioniert offline: Deine Listen liegen auf dem Gerät und synchronisieren im Hintergrund.</li>
-<li>Eine Reihenfolge pro Laden, gelernt aus dem, was die ganze Familie dort kauft.</li>
-<li>Teile Listen und Läden mit deiner Familie.</li>
-<li>Leg sofort als Gast los, ein Konto ist optional.</li>
-<li>Anmelden mit Passwort und Authenticator-App, Passkey oder Single Sign-on.</li>
-<li>Keine Google-Dienste, keine Werbung, kein Tracking. Du kannst deinen eigenen Server betreiben.</li>
+<li>Deine Listen liegen auf dem Handy und funktionieren auch ohne Netz. Änderungen werden abgeglichen, sobald du wieder online bist.</li>
+<li>Jeder Laden bekommt seine eigene Reihenfolge.</li>
+<li>Teile Listen und Läden mit den Leuten, für die du einkaufst.</li>
+<li>Gib einem Laden einen Standort, dann wählt Seldon ihn für dich aus, wenn du dort bist.</li>
+<li>Mengen schreibst du einfach dazu, etwa <i>Mehl #500g</i>, ohne dass die Reihenfolge durcheinanderkommt.</li>
+<li>Du brauchst kein Konto, um loszulegen. Anmelden kannst du dich später mit Passwort und Authenticator-App, Passkey oder Single Sign-on.</li>
+<li>Keine Google-Dienste, keine Werbung, kein Tracking. Seldon ist Open Source, und du kannst deinen eigenen Server betreiben.</li>
 </ul>

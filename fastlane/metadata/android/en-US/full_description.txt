@@ -1,10 +1,13 @@
-Seldon is a shopping list for families that sorts itself. It learns the order in which you pick up items in each shop and sorts the list accordingly, so you walk through the shop once instead of searching the list.
+You're at the back of the shop, and the next thing on your list is the fruit by the entrance. Seldon is meant to stop that. It remembers the order in which you pick things up in each shop and sorts the list the same way, so you walk through once and have everything.
+
+It learns from everyone who shops with the list. If someone in your family always gets the coffee before the milk, Seldon notices that too.
 
 <ul>
-<li>Works offline: your lists live on the device and sync in the background.</li>
-<li>One order per shop, learned from what everyone in the family buys there.</li>
-<li>Share lists and shops with your family.</li>
-<li>Start right away as a guest; an account is optional.</li>
-<li>Sign in with a password and authenticator app, a passkey or single sign-on.</li>
-<li>No Google services, no ads, no tracking. You can run your own server.</li>
+<li>Your lists are on your phone and work without a connection. Changes sync once you're back online.</li>
+<li>Every shop gets its own order.</li>
+<li>Share lists and shops with the people you shop for.</li>
+<li>Give a shop a location, and Seldon picks it for you when you're there.</li>
+<li>Add amounts like <i>flour #500g</i> without throwing off the order.</li>
+<li>You don't need an account to start. Sign in later with a password and authenticator app, a passkey or single sign-on.</li>
+<li>No Google services, no ads, no tracking. Seldon is open source, and you can run your own server.</li>
 </ul>
