@@ -1,0 +1,1 @@
+Läden können einen Standort haben: Du legst ihn auf einer Karte fest, die deine Position zeigt, und bist du dort, wird der Laden automatisch ausgewählt. Außerdem: eine größere Fläche zum Abhaken, eine verständlichere Bezeichnung der Authenticator-App bei der Anmeldung, ein Tutorial-Schritt zum Wegwischen und ein Link zum Quellcode.
