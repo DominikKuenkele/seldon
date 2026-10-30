@@ -9,6 +9,7 @@ import '../models/member.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/sync_service.dart';
+import 'contact_suggestions.dart';
 import 'entry_field.dart';
 import 'sheet_handle.dart';
 
@@ -71,16 +72,8 @@ class _ShareSheetState extends State<ShareSheet> {
     });
   }
 
-  List<Member> get _suggestions {
-    final memberIds = {
-      for (final member in _members ?? <Member>[]) member.userId,
-    };
-    final typed = _emailController.text.trim().toLowerCase();
-    return _contacts
-        .where((contact) => !memberIds.contains(contact.userId))
-        .where((contact) => contact.email.toLowerCase().contains(typed))
-        .toList();
-  }
+  List<Member> get _suggestions =>
+      suggestedContacts(_contacts, _members ?? [], _emailController.text);
 
   Future<void> _add([String? chosenEmail]) async {
     final email = chosenEmail ?? _emailController.text.trim();
@@ -245,17 +238,9 @@ class _ShareSheetState extends State<ShareSheet> {
                 ),
               if (_suggestions.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    for (final contact in _suggestions)
-                      ActionChip(
-                        avatar: const Icon(Icons.person_add_alt, size: 18),
-                        label: Text(contact.email),
-                        onPressed: _busy ? null : () => _add(contact.email),
-                      ),
-                  ],
+                ContactSuggestions(
+                  contacts: _suggestions,
+                  onAdd: _busy ? null : _add,
                 ),
               ],
               const SizedBox(height: 8),
