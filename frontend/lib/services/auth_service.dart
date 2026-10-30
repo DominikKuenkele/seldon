@@ -4,8 +4,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../constants/app_version.dart';
 import '../models/auth.dart';
 import '../models/profile.dart';
+import 'app_update.dart';
 import 'database.dart';
 import 'key_value_store.dart';
 import 'passkey_client.dart';
@@ -57,8 +59,9 @@ const _authErrorCodes = {
   'invalid_language': AuthError.invalidLanguage,
 };
 
-Map<String, String> languageHeader() => {
+Map<String, String> clientHeaders() => {
   'Accept-Language': LocaleService().displayedLanguageTag,
+  'X-Seldon-Client': '${kIsWeb ? 'web' : 'android'}/$appVersion',
 };
 
 class AuthService {
@@ -430,7 +433,7 @@ class AuthService {
   Future<Map<String, String>> authHeaders() async {
     final token = await sessionToken();
     return {
-      ...languageHeader(),
+      ...clientHeaders(),
       if (token != null) 'Authorization': 'Bearer $token',
     };
   }
@@ -525,7 +528,7 @@ class AuthService {
   }) async {
     final headers = <String, String>{
       'Content-Type': 'application/json',
-      ...languageHeader(),
+      ...clientHeaders(),
       if (authenticated || (asGuest && await _isGuest()))
         ...await authHeaders(),
     };
@@ -548,6 +551,7 @@ class AuthService {
     } catch (_) {
       throw AuthException(AuthError.offline);
     }
+    AppUpdateService().observe(response);
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return response;
     }

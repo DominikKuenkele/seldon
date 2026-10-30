@@ -34,6 +34,16 @@ fn sample_everything() -> f64 {
     1.0
 }
 
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct Clients {
+    /// Like `1.2.0+4`; older apps are refused. Unset refuses none.
+    #[serde(default)]
+    pub min_app_version: Option<String>,
+    /// Older apps get a quiet hint; unset means the version this backend was built with.
+    #[serde(default)]
+    pub recommended_app_version: Option<String>,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Ordering {
     /// After how many newer trips a trip counts half; unset never forgets.
@@ -169,6 +179,8 @@ pub struct Config {
     pub postgres: Postgres,
     pub tracing: Tracing,
     pub ordering: Ordering,
+    #[serde(default)]
+    pub clients: Clients,
     #[serde(default)]
     pub legal: Legal,
     pub auth: Auth,

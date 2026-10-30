@@ -6,8 +6,11 @@ use uuid::Uuid;
 use super::{PgAuthRepository, seconds};
 use crate::{
     domain::{auth::SessionRepository, error::StorageError},
-    entities::user::{DeviceSession, SessionUser},
-    infrastructure::postgres::enums::UserKindColumn,
+    entities::{
+        client::Client,
+        user::{DeviceSession, SessionUser},
+    },
+    infrastructure::postgres::enums::{ClientPlatformColumn, UserKindColumn},
 };
 
 #[async_trait]
@@ -37,15 +40,21 @@ impl SessionRepository for PgAuthRepository {
         &self,
         token_hash: &[u8],
         idle_timeout: Duration,
+        client: Option<Client>,
     ) -> Result<Option<SessionUser>, StorageError> {
         let row: Option<(Uuid, Uuid, UserKindColumn, bool)> = sqlx::query_as(
-            "UPDATE sessions s SET last_used_at = NOW() FROM users u \
+            "UPDATE sessions s SET last_used_at = NOW(), \
+             client_platform = COALESCE($3, s.client_platform), \
+             app_version = COALESCE($4, s.app_version) \
+             FROM users u \
              WHERE s.token_hash = $1 AND u.id = s.user_id \
              AND s.last_used_at > NOW() - make_interval(secs => $2) \
              RETURNING s.id, u.id, u.kind, u.is_debug",
         )
         .bind(token_hash)
         .bind(seconds(idle_timeout))
+        .bind(client.map(|client| ClientPlatformColumn::from(client.platform)))
+        .bind(client.map(|client| client.version.to_string()))
         .fetch_optional(&self.pool)
         .await?;
         Ok(

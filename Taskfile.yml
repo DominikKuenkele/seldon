@@ -84,6 +84,7 @@ tasks:
       - git switch -c {{.BRANCH}}
       - |
         sed -i -E 's/^version: .*$/version: {{.VERSION}}+{{.CODE}}/' frontend/pubspec.yaml
+        sed -i -E "s/'.*'/'{{.VERSION}}+{{.CODE}}'/" frontend/lib/constants/app_version.dart
       # The stores look release notes up by versionCode: one per F-Droid APK and Play's
       # AAB (frontend/android/app/build.gradle.kts).
       - |
@@ -92,7 +93,7 @@ tasks:
             cp "$notes" "$(dirname "$notes")/$(( {{.CODE}} * 10 + abi_digit )).txt"
           done
         done
-      - git add frontend/pubspec.yaml fastlane/metadata/android
+      - git add frontend/pubspec.yaml frontend/lib/constants/app_version.dart fastlane/metadata/android
       - git commit -m "release app {{.VERSION}}"
       - git push -o merge_request.create -o merge_request.target=master -o "merge_request.title=Release app {{.VERSION}}" origin {{.BRANCH}}
 

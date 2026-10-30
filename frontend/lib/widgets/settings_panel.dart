@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -6,6 +7,7 @@ import '../constants/app_constants.dart';
 import '../constants/app_styles.dart';
 import '../l10n/l10n.dart';
 import '../models/profile.dart';
+import '../services/app_update.dart';
 import '../services/auth_service.dart';
 import '../services/locale_service.dart';
 import '../services/server_config.dart';
@@ -98,6 +100,7 @@ class _SettingsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final tiles = [
+      ?_updateTile(context),
       if (profile.isGuest)
         _tile(
           Icons.person_outline,
@@ -165,14 +168,37 @@ class _SettingsPanel extends StatelessWidget {
     );
   }
 
+  Widget? _updateTile(BuildContext context) {
+    final l10n = context.l10n;
+    return switch (AppUpdateService().value) {
+      AppUpdate.none => null,
+      AppUpdate.recommended => _tile(
+        Icons.system_update,
+        l10n.updateRecommended,
+        kIsWeb ? null : () => launchUrl(Uri.parse(AppConstants.releasesUrl)),
+        subtitle: kIsWeb
+            ? l10n.updateRecommendedWeb
+            : l10n.updateRecommendedApp,
+      ),
+      AppUpdate.required => _tile(
+        Icons.system_update,
+        l10n.updateRequired,
+        kIsWeb ? null : () => launchUrl(Uri.parse(AppConstants.releasesUrl)),
+        subtitle: l10n.updateRequiredHint,
+        color: AppStyles.danger,
+      ),
+    };
+  }
+
   Widget _tile(
     IconData icon,
     String title,
-    VoidCallback onTap, {
+    VoidCallback? onTap, {
     String? subtitle,
+    Color color = AppStyles.primaryBlack,
   }) => ListTile(
-    leading: Icon(icon, color: AppStyles.primaryBlack),
-    title: Text(title),
+    leading: Icon(icon, color: color),
+    title: Text(title, style: TextStyle(color: color)),
     subtitle: subtitle == null ? null : Text(subtitle),
     onTap: onTap,
   );

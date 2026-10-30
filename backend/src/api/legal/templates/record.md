@@ -44,7 +44,7 @@ neu erzeugen: `seldon --config-file <Datei> --legal-record`. Stand: {{ operator.
   TOTP-Geheimnis, Hashes der Wiederherstellungscodes, Passkey-Daten (öffentlicher
   Schlüssel, Name, letzte Nutzung){% if oidc_providers %}, OIDC-Kennung (Aussteller,
   Subject) und verschlüsseltes Refresh-Token{% endif %}, Sitzungen (Hash des Tokens,
-  Gerätename, erstellt, zuletzt genutzt), Anzeigesprache, Erstellungszeitpunkt.
+  Gerätename, App-Plattform und -Version, erstellt, zuletzt genutzt), Anzeigesprache, Erstellungszeitpunkt.
 - **Löschung:**
   - Sitzungen nach {{ session_days }} Tagen ohne Nutzung, sonst beim Abmelden oder
     Widerrufen.

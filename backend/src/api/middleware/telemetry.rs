@@ -37,6 +37,8 @@ pub async fn trace_request(request: Request, next: Next) -> Response {
         enduser.id = tracing::field::Empty,
         error.code = tracing::field::Empty,
         sync.commands = tracing::field::Empty,
+        client.platform = tracing::field::Empty,
+        client.version = tracing::field::Empty,
     );
     let reference = reference(&span);
     span.record("reference", &reference);

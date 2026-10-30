@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:protobuf/protobuf.dart';
 import 'package:seldon/generated/seldon_sync.pb.dart';
+import 'package:seldon/constants/app_version.dart';
+import 'package:seldon/services/app_update.dart';
 import 'package:seldon/services/auth_service.dart';
 import 'package:seldon/services/database.dart';
 import 'package:seldon/services/local_command_repository.dart';
@@ -219,6 +223,35 @@ Future<void> _syncUntilIdle(SyncService sync) async {
 }
 
 void main() {
+  test('every sync request names the app version, and the server\'s update '
+      'hint is kept', () async {
+    addTearDown(() => AppUpdateService().value = AppUpdate.none);
+    final database = newInMemoryDatabase();
+    final clients = <String?>[];
+    final sync = _syncService(database, (request) async {
+      clients.add(request.headers['X-Seldon-Client']);
+      return http.Response('', 426, headers: {'x-seldon-update': 'required'});
+    });
+
+    await sync.sync(force: true);
+
+    expect(clients, isNotEmpty);
+    expect(clients.toSet(), {'android/$appVersion'});
+    expect(AppUpdateService().value, AppUpdate.required);
+    sync.dispose();
+  });
+
+  test('starting does not wait for a server that never answers', () async {
+    final database = newInMemoryDatabase();
+    final hanging = Completer<http.Response>();
+    final sync = _syncService(database, (_) => hanging.future);
+
+    await sync.initialize().timeout(const Duration(seconds: 1));
+
+    expect((await sync.getSyncStatus()).isSyncing, isTrue);
+    sync.dispose();
+  });
+
   test('a command that keeps conflicting is rebased a bounded number of times, '
       'each time under a new id', () async {
     final database = newInMemoryDatabase();

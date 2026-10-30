@@ -9,6 +9,7 @@ RUN apt-get update \
 WORKDIR /app/backend
 
 COPY contracts /app/contracts
+COPY frontend/pubspec.yaml /app/frontend/pubspec.yaml
 COPY backend/Cargo.toml backend/Cargo.lock backend/build.rs ./
 COPY backend/src ./src
 COPY backend/migrations ./migrations

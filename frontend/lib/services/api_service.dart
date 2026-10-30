@@ -48,6 +48,8 @@ class ApiService {
   }
 
   Future<List<Item>> searchItems(String query, String basketId) async {
+    // A 401 without a session would clear the guest's local lists.
+    if (!await _authService.isLoggedIn()) return [];
     try {
       final uri = Uri.parse('$baseUrl/items/search')
           .replace(queryParameters: {'q': query, 'basket_id': basketId});

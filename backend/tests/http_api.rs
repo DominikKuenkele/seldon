@@ -679,3 +679,105 @@ async fn an_operator_copied_from_the_example_is_refused() {
 
     assert!(started.is_err());
 }
+
+fn from_app(uri: &str, session: &str, client: &str) -> Request<Body> {
+    Request::builder()
+        .uri(uri)
+        .header("authorization", format!("Bearer {session}"))
+        .header("x-seldon-client", client)
+        .body(Body::empty())
+        .unwrap()
+}
+
+async fn guest(app: &Router) -> String {
+    let (status, guest) = post_json(app, "/api/auth/guest", json!({"device_name": "phone"})).await;
+    assert_eq!(status, StatusCode::CREATED);
+    guest["token"].as_str().unwrap().to_owned()
+}
+
+async fn app_with_clients(clients: seldon::config::Clients) -> (Router, sqlx::PgPool) {
+    let (pool, _) = common::setup().await;
+    let mut config = common::test_config();
+    config.clients = clients;
+    (
+        seldon::webserver::router(&common::di_with(pool.clone(), config, common::mailer())),
+        pool,
+    )
+}
+
+#[tokio::test]
+async fn the_session_remembers_the_app_it_was_last_used_from() {
+    let (app, pool) = app().await;
+    let session = guest(&app).await;
+
+    let (status, _) = send(&app, from_app("/api/auth/me", &session, "android/1.1.0+3")).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = send(&app, get("/api/auth/me", Some(&session))).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (platform, version): (String, String) = sqlx::query_as(
+        "SELECT client_platform::TEXT, app_version FROM sessions \
+         WHERE token_hash = sha256(convert_to($1, 'UTF8'))",
+    )
+    .bind(&session)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (platform.as_str(), version.as_str()),
+        ("android", "1.1.0+3")
+    );
+}
+
+#[tokio::test]
+async fn older_apps_get_a_hint_and_apps_below_the_minimum_are_refused() {
+    let (app, _) = app_with_clients(seldon::config::Clients {
+        min_app_version: Some("1.1.0+3".to_owned()),
+        recommended_app_version: Some("1.2.0+4".to_owned()),
+    })
+    .await;
+    let session = guest(&app).await;
+    let update = |response: &axum::response::Response| {
+        response
+            .headers()
+            .get("x-seldon-update")
+            .map(|value| value.to_str().unwrap().to_owned())
+    };
+
+    let current = app
+        .clone()
+        .oneshot(from_app("/api/auth/me", &session, "android/1.2.0+4"))
+        .await
+        .unwrap();
+    assert_eq!(current.status(), StatusCode::OK);
+    assert_eq!(update(&current), None);
+
+    let older = app
+        .clone()
+        .oneshot(from_app("/api/auth/me", &session, "android/1.1.0+3"))
+        .await
+        .unwrap();
+    assert_eq!(older.status(), StatusCode::OK);
+    assert_eq!(update(&older).as_deref(), Some("recommended"));
+
+    let outdated = app
+        .clone()
+        .oneshot(from_app("/api/auth/me", &session, "android/1.0.0+2"))
+        .await
+        .unwrap();
+    assert_eq!(outdated.status(), StatusCode::UPGRADE_REQUIRED);
+    assert_eq!(update(&outdated).as_deref(), Some("required"));
+    let body = to_bytes(outdated.into_body(), usize::MAX).await.unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap()["error"],
+        "app_outdated"
+    );
+
+    let unlabelled = send(&app, get("/api/auth/me", Some(&session))).await.0;
+    assert_eq!(unlabelled, StatusCode::OK, "apps predating the header");
+    let legal = app
+        .oneshot(from_app("/api/legal", &session, "android/1.0.0+2"))
+        .await
+        .unwrap();
+    assert_ne!(legal.status(), StatusCode::UPGRADE_REQUIRED);
+}

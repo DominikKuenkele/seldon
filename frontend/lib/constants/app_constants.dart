@@ -6,6 +6,7 @@ class AppConstants {
 
   static const String sourceCodeUrl =
       'https://gitlab.dominik-kuenkele.de/Dominik/seldon';
+  static const String releasesUrl = '$sourceCodeUrl/-/releases';
 
   /// The backend rejects longer basket, shop and item names.
   static const int maxNameLength = 200;

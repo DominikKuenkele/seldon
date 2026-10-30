@@ -1,4 +1,4 @@
-use crate::entities::user::UserKind;
+use crate::entities::{client::ClientPlatform, user::UserKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(type_name = "entity_type", rename_all = "snake_case")]
@@ -12,6 +12,22 @@ pub(crate) enum EntityType {
 pub(crate) enum ChangeOperation {
     Upsert,
     Delete,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "client_platform", rename_all = "snake_case")]
+pub(crate) enum ClientPlatformColumn {
+    Android,
+    Web,
+}
+
+impl From<ClientPlatform> for ClientPlatformColumn {
+    fn from(platform: ClientPlatform) -> Self {
+        match platform {
+            ClientPlatform::Android => Self::Android,
+            ClientPlatform::Web => Self::Web,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]

@@ -100,6 +100,13 @@ pub static LIVE_MISSED: LazyLock<Counter<u64>> = LazyLock::new(|| {
     )
 });
 
+pub static CLIENT_REQUESTS: LazyLock<Counter<u64>> = LazyLock::new(|| {
+    counter(
+        "seldon.http.client.requests",
+        "Requests by app platform and version",
+    )
+});
+
 pub static MAINTENANCE_RUNS: LazyLock<Counter<u64>> =
     LazyLock::new(|| counter("seldon.maintenance.runs", "Maintenance runs by outcome"));
 
