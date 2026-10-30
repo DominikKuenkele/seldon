@@ -91,7 +91,8 @@ which signs out, wipes local data and forgets the old operator's legal links.
 - `ShoppingLists` is the single source of baskets, shops, the selection and the selected
   basket's items. Selection and loading are derived, so nothing can point at a deleted
   entry; only one load's result may apply when loads overlap. The screen keeps only UI
-  state.
+  state. The chosen basket and shop are stored on the device and restored on start; a
+  remembered entry that no longer exists falls back to the first one.
 - Sheets and dialogs are separate routes whose `builder` runs once: anything they show
   from the screen comes through a `ListenableBuilder`, never a captured value.
 - Styles come from the theme (`AppStyles`), so widgets don't style themselves: inputs
@@ -145,7 +146,8 @@ which signs out, wipes local data and forgets the old operator's legal links.
   only ever add: installed apps keep asking for the old files.
 - Inside a shop's area that shop is selected (the closest centre wins on overlap); outside
   every area nothing changes, with no nearest-shop fallback. A manual pick wins until a
-  fix is outside every area (or the app restarts); arriving afterwards selects again.
+  fix is outside every area (or the app restarts: the restored shop is no manual pick);
+  arriving afterwards selects again.
 
 ## Accounts
 

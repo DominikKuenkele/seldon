@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/basket.dart';
@@ -5,11 +7,18 @@ import '../models/basket_metadata.dart';
 import '../models/item_entry.dart';
 import '../models/shop_metadata.dart';
 import 'api_service.dart';
+import 'key_value_store.dart';
 
 class ShoppingLists extends ChangeNotifier {
   final ApiService _api;
+  final KeyValueStore _storage;
 
-  ShoppingLists({ApiService? api}) : _api = api ?? ApiService();
+  ShoppingLists({ApiService? api, KeyValueStore? storage})
+    : _api = api ?? ApiService(),
+      _storage = storage ?? const SecureKeyValueStore();
+
+  static const _basketKey = 'selected_basket_id';
+  static const _shopKey = 'selected_shop_id';
 
   List<BasketMetadata> _baskets = [];
   List<ShopMetadata> _shops = [];
@@ -53,6 +62,7 @@ class ShoppingLists extends ChangeNotifier {
 
   Future<void> reload() async {
     final load = ++_listsLoad;
+    if (!_listsLoaded) await _restoreChoice();
     final (baskets, shops) = await (_api.listBaskets(), _api.listShops()).wait;
     if (load != _listsLoad) return;
     _baskets = baskets;
@@ -62,8 +72,29 @@ class ShoppingLists extends ChangeNotifier {
     await _loadContents();
   }
 
-  void selectBasket(String id) {
+  // A restored shop is no manual choice, so arriving at another shop's
+  // location still selects that one.
+  Future<void> _restoreChoice() async {
+    final (basketId, shopId) = await (
+      _storage.read(_basketKey),
+      _storage.read(_shopKey),
+    ).wait;
+    _chosenBasketId ??= basketId;
+    _chosenShopId ??= shopId;
+  }
+
+  void _chooseBasketId(String id) {
     _chosenBasketId = id;
+    unawaited(_storage.write(_basketKey, id));
+  }
+
+  void _chooseShopId(String id) {
+    _chosenShopId = id;
+    unawaited(_storage.write(_shopKey, id));
+  }
+
+  void selectBasket(String id) {
+    _chooseBasketId(id);
     _notify();
     _loadContents();
   }
@@ -82,7 +113,7 @@ class ShoppingLists extends ChangeNotifier {
   void clearManualShopChoice() => _manualShopChoice = false;
 
   void _chooseShop(String id) {
-    _chosenShopId = id;
+    _chooseShopId(id);
     _notify();
     _loadContents();
   }
@@ -144,13 +175,13 @@ class ShoppingLists extends ChangeNotifier {
   }
 
   Future<void> createBasket(String name) async {
-    _chosenBasketId = await _api.createBasket(name);
+    _chooseBasketId(await _api.createBasket(name));
     await reload();
   }
 
   Future<void> createShop(String name) async {
     _manualShopChoice = true;
-    _chosenShopId = await _api.createShop(name);
+    _chooseShopId(await _api.createShop(name));
     await reload();
   }
 
