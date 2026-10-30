@@ -151,6 +151,15 @@ only data path**, so a lost message loses nothing.
   user's own spelling, from their `basket_items`.
 - Search and item deletion are scoped to baskets the user is a member of, never the
   global catalog. Deleting removes the user's history of it, never the `items` row.
+- Search matches in the domain, not in SQL: the repository returns the user's 2,000 most
+  recently used items with their purchase count, and `rank` filters them on `search_key`
+  (case, whitespace and diacritics folded, `ß` to `ss`; Unicode decomposition plus a few
+  letters it doesn't split). Names starting with the query come first, then a later word
+  starting with it, then a match inside a word; within a tier more purchases, then more
+  recent use, then the shorter name. That avoids Postgres extensions (`unaccent`,
+  `pg_trgm`) and keeps one folding; a stored search column with a trigram index is the
+  upgrade path if users ever have far more items. No typo tolerance yet: it would crowd
+  the five suggestions the app shows.
 - `basket_items` are soft-deleted. Re-adding reactivates the old row so its purchase
   history stays on one id; the row adopts the client's new id (the foreign key cascades
   on update), and `added_at` is reset.
