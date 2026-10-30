@@ -27,6 +27,8 @@ class SelectionSheet<T> extends StatefulWidget {
   final bool Function(T)? isShared;
   final void Function(String name)? onCreate;
 
+  static const rowHeight = 56.0;
+
   const SelectionSheet({
     required this.title,
     required this.emptyText,
@@ -163,9 +165,12 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
                               final row = InkWell(
                                 onTap: () => widget.onSelect(item),
                                 child: Container(
+                                  constraints: const BoxConstraints(
+                                    minHeight: SelectionSheet.rowHeight,
+                                  ),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 20,
-                                    vertical: 16,
+                                    vertical: 4,
                                   ),
                                   child: Row(
                                     children: [
