@@ -140,3 +140,11 @@ List<BasketItem> applyShopOrder(
 
   return [...ordered, ...unordered];
 }
+
+int countInShopOrder(
+  List<BasketItem> items,
+  List<String> orderedCanonicalItemIds,
+) {
+  final ordered = orderedCanonicalItemIds.toSet();
+  return items.where((item) => ordered.contains(item.canonicalItemId)).length;
+}

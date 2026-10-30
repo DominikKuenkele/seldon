@@ -71,6 +71,8 @@
   "updateRecommendedWeb": "Lade die Seite neu, um die neueste Version zu bekommen",
   "updateRequired": "Update zum Synchronisieren nötig",
   "updateRequiredHint": "Diese Version synchronisiert nicht mehr. Deine Listen bleiben bis zum Update auf diesem Gerät.",
+  "unsortedLabel": "Noch nicht sortiert",
+  "unsortedExplanation": "Seldon lernt, wo diese hingehören, sobald du sie hier kaufst",
   "sourceCode": "Quellcode",
   "tutorial": "Anleitung",
   "tutorialBasket": "Ein Korb ist eine Einkaufsliste, z. B. für den Wocheneinkauf. Hier wechselst du Körbe oder legst neue an.",

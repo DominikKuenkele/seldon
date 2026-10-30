@@ -105,6 +105,8 @@
   "updateRecommendedWeb": "Reload the page to get the latest version",
   "updateRequired": "Update needed to sync",
   "updateRequiredHint": "This version no longer syncs. Your lists stay on this device until you update.",
+  "unsortedLabel": "Not sorted yet",
+  "unsortedExplanation": "Seldon learns where these go once you buy them here",
   "sourceCode": "Source code",
   "tutorial": "Tutorial",
   "tutorialBasket": "A basket is a shopping list, e.g. for the weekly shop. Switch baskets or create new ones here.",
