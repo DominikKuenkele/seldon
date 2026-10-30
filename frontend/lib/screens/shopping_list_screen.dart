@@ -257,7 +257,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     await _reload();
   }
 
-  void _handleItemSelection(String itemName) async {
+  void _handleItemSelection(String itemName, {String? canonicalItemId}) async {
     // Keeps the keyboard open.
     if (!_focusNode.hasFocus) {
       _focusNode.requestFocus();
@@ -270,7 +270,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       suggestions = [];
     });
 
-    await _addItemToBasket(itemName, amount);
+    await _addItemToBasket(itemName, amount, canonicalItemId: canonicalItemId);
   }
 
   Future<void> _toggleItemConsumption(String itemId) async {
@@ -342,14 +342,22 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     }
   }
 
-  Future<void> _addItemToBasket(String itemName, String amount) async {
+  Future<void> _addItemToBasket(
+    String itemName,
+    String amount, {
+    String? canonicalItemId,
+  }) async {
     if (_lists.currentBasket == null) {
       showToast(context, context.l10n.selectBasketBeforeAdding);
       return;
     }
 
     try {
-      final replaced = await _lists.addItem(itemName, amount: amount);
+      final replaced = await _lists.addItem(
+        itemName,
+        amount: amount,
+        canonicalItemId: canonicalItemId,
+      );
       if (replaced != null && replaced.amount != amount && mounted) {
         showToast(
           context,
@@ -392,7 +400,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     if (itemName.isNotEmpty) {
       // Keeps the keyboard open.
       _focusNode.requestFocus();
-      _handleItemSelection(itemName);
+      _handleItemSelection(
+        itemName,
+        canonicalItemId: suggestionNamed(suggestions, itemName)?.id,
+      );
     }
   }
 
@@ -763,7 +774,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
                                   inputCenter -
                                   MorphingFab.expandedHeight / 2 -
                                   AppStyles.spacingSmall,
-                              onSelect: _handleItemSelection,
+                              onSelect: (item) => _handleItemSelection(
+                                item.name,
+                                canonicalItemId: item.id,
+                              ),
                               onDelete: _deleteSearchItem,
                             ),
                           ),

@@ -7,7 +7,7 @@ import '../constants/app_styles.dart';
 class SearchSuggestions extends StatelessWidget {
   final List<Item> items;
   final double availableHeight;
-  final void Function(String name) onSelect;
+  final void Function(Item item) onSelect;
   final void Function(String id) onDelete;
 
   const SearchSuggestions({
@@ -60,7 +60,7 @@ class SearchSuggestions extends StatelessWidget {
                           ),
                         ),
                         child: InkWell(
-                          onTapDown: (_) => onSelect(item.name),
+                          onTapDown: (_) => onSelect(item),
                           child: Column(
                             children: [
                               Container(

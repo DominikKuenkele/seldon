@@ -95,6 +95,7 @@ class FakeApi implements ApiService {
     String basketId,
     String itemName, {
     String amount = '',
+    String? canonicalItemId,
   }) async {
     (items[basketId] ??= []).add(itemName);
     amounts[itemName] = amount;

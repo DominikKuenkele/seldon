@@ -201,4 +201,79 @@ void main() {
       ]);
     },
   );
+
+  group('a new item already knows its catalog item', () {
+    Future<String> catalogIdOf(String basketId, String name) async =>
+        (await replica.getBasket(basketId))!.items
+            .firstWhere((item) => item.name == name)
+            .canonicalItemId;
+
+    test('from the picked suggestion', () async {
+      final basket = await commands.createBasket('Weekly', deviceId: device);
+      await commands.addBasketItem(
+        basketId: basket,
+        name: 'Milk',
+        canonicalItemId: 'catalog-milk',
+        deviceId: device,
+      );
+
+      expect(await catalogIdOf(basket, 'Milk'), 'catalog-milk');
+    });
+
+    test('from another entry with the same name on the device', () async {
+      final weekly = await commands.createBasket('Weekly', deviceId: device);
+      final party = await commands.createBasket('Party', deviceId: device);
+      await commands.addBasketItem(
+        basketId: weekly,
+        name: 'Hafer  Milch',
+        deviceId: device,
+      );
+      final db = await database.database;
+      await db.update('basket_items', {'canonical_item_id': 'catalog-oat'});
+
+      await commands.addBasketItem(
+        basketId: party,
+        name: ' hafer milch',
+        deviceId: device,
+      );
+      await commands.addBasketItem(
+        basketId: party,
+        name: 'Kerzen',
+        deviceId: device,
+      );
+
+      expect(await catalogIdOf(party, 'hafer milch'), 'catalog-oat');
+      expect(
+        await catalogIdOf(party, 'Kerzen'),
+        '',
+        reason: 'an unknown name waits for the server',
+      );
+    });
+
+    test('so it is sorted before the next sync', () async {
+      final basket = await commands.createBasket('Weekly', deviceId: device);
+      await commands.addBasketItem(
+        basketId: basket,
+        name: 'Bread',
+        canonicalItemId: 'catalog-bread',
+        deviceId: device,
+      );
+      await commands.addBasketItem(
+        basketId: basket,
+        name: 'Milk',
+        canonicalItemId: 'catalog-milk',
+        deviceId: device,
+      );
+      final items = (await replica.getBasket(basket))!.items;
+
+      expect(
+        applyShopOrder(items, [
+          'catalog-milk',
+          'catalog-bread',
+        ]).map((item) => item.name),
+        ['Milk', 'Bread'],
+      );
+      expect(countInShopOrder(items, ['catalog-milk', 'catalog-bread']), 2);
+    });
+  });
 }

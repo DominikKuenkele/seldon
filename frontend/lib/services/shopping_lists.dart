@@ -141,10 +141,19 @@ class ShoppingLists extends ChangeNotifier {
   }
 
   /// Returns the item already in the basket whose amount was replaced instead.
-  Future<BasketItem?> addItem(String name, {String amount = ''}) async {
+  Future<BasketItem?> addItem(
+    String name, {
+    String amount = '',
+    String? canonicalItemId,
+  }) async {
     final existing = amount.isEmpty ? null : _itemNamed(name);
     if (existing == null) {
-      await _api.addItemToBasket(currentBasket!.id, name, amount: amount);
+      await _api.addItemToBasket(
+        currentBasket!.id,
+        name,
+        amount: amount,
+        canonicalItemId: canonicalItemId,
+      );
     } else if (existing.amount != amount) {
       await _api.setItemAmount(currentBasket!.id, existing.itemId, amount);
     }
