@@ -9,6 +9,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 import '../generated/seldon_sync.pb.dart';
+import 'app_update.dart';
 import 'auth_service.dart';
 import 'connectivity_service.dart';
 import 'database.dart';
@@ -223,7 +224,7 @@ class SyncService {
               headers: {
                 'Content-Type': 'application/x-protobuf',
                 'Authorization': 'Bearer $sessionToken',
-                ...languageHeader(),
+                ...clientHeaders(),
               },
               body: request.writeToBuffer(),
             )
@@ -232,6 +233,7 @@ class SyncService {
         await _revertInFlight(db);
         return false;
       }
+      AppUpdateService().observe(response);
 
       if (response.statusCode != 200) {
         await _revertInFlight(db);
@@ -941,7 +943,7 @@ class SyncService {
   Map<String, String> _headers(String sessionToken) => {
     'Content-Type': 'application/x-protobuf',
     'Authorization': 'Bearer $sessionToken',
-    ...languageHeader(),
+    ...clientHeaders(),
   };
 
   Future<http.Response?> _send(Future<http.Response> request) async {
@@ -951,6 +953,7 @@ class SyncService {
     } catch (_) {
       return null;
     }
+    AppUpdateService().observe(response);
     if (response.statusCode != 200) {
       if (response.statusCode == 401) await _handleUnauthorized();
       return null;

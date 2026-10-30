@@ -1,5 +1,6 @@
 **
 !contracts/
+!frontend/pubspec.yaml
 !backend/Cargo.toml
 !backend/Cargo.lock
 !backend/build.rs

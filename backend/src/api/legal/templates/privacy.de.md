@@ -13,8 +13,8 @@ E-Mail: [{{ operator.email }}](mailto:{{ operator.email }})
 ### Nutzung ohne Konto (Gast)
 
 Beim ersten Start legt die App ein Gastkonto an, damit Listen gespeichert und
-synchronisiert werden können. Dabei speichern wir eine zufällige Kennung, den Gerätenamen
-und den Zeitpunkt der letzten Nutzung. Gastkonten löschen wir automatisch, wenn die App
+synchronisiert werden können. Dabei speichern wir eine zufällige Kennung, den Gerätenamen,
+die App-Version und den Zeitpunkt der letzten Nutzung. Gastkonten löschen wir automatisch, wenn die App
 {{ session_days }} Tage lang nicht genutzt wurde.
 
 ### Konto
@@ -28,8 +28,8 @@ Melden Sie sich über {{ oidc_providers | join(" oder ") }} an, erhalten wir von
 Kennung, Ihre E-Mail-Adresse und ein Token, mit dem wir täglich prüfen, ob die Anmeldung
 dort noch gültig ist.
 {% endif %}
-Für jedes angemeldete Gerät speichern wir den Gerätenamen sowie wann es angemeldet und
-zuletzt genutzt wurde; Sie sehen und beenden diese Sitzungen in den Kontoeinstellungen.
+Für jedes angemeldete Gerät speichern wir den Gerätenamen, die App-Version sowie wann es
+angemeldet und zuletzt genutzt wurde; Sie sehen und beenden diese Sitzungen in den Kontoeinstellungen.
 
 Zur Bestätigung Ihrer E-Mail-Adresse, beim Ändern der E-Mail-Adresse und zum Zurücksetzen
 des Zugangs senden wir Ihnen Codes per E-Mail; nach einer Änderung informieren wir die
@@ -66,7 +66,8 @@ und löscht diese Protokolle nach {{ operator.log_retention_days }} Tagen.
 
 Um den Dienst zu betreiben und Fehler zu finden, zeichnet die App auf dem Server technische
 Betriebsprotokolle und Ablaufverfolgungen (Traces) auf: Ihre Nutzerkennung (eine zufällige
-ID, keine E-Mail-Adresse), wann Sie welche Art von Aktion ausgeführt haben (z. B. „Artikel
+ID, keine E-Mail-Adresse), Plattform und Version Ihrer App, wann Sie welche Art von Aktion
+ausgeführt haben (z. B. „Artikel
 abgehakt“), Fehlercodes und Laufzeiten. Dazu gehört auch, über welchen Anmeldedienst Sie
 sich angemeldet haben, welche Art von E-Mail wir Ihnen geschickt haben (z. B. einen
 Registrierungscode), wann und wie lange Ihre Geräte für Live-Aktualisierungen verbunden

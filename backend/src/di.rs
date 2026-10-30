@@ -23,6 +23,7 @@ use crate::{
 
 pub struct DIContainer {
     pub config: Arc<Config>,
+    pub update_policy: Arc<domain::client::UpdatePolicy>,
     pub auth_handler: Arc<domain::auth::Handler>,
     pub command_sync_handler: Arc<domain::command::Handler>,
     pub item_handler: Arc<domain::item::Handler>,
@@ -96,8 +97,17 @@ impl DIContainer {
             decay_rate,
         ));
 
+        let update_policy = Arc::new(
+            domain::client::UpdatePolicy::new(
+                config.clients.min_app_version.as_deref(),
+                config.clients.recommended_app_version.as_deref(),
+            )
+            .map_err(|_| "clients.*_app_version must look like 1.2.0+4")?,
+        );
+
         Ok(Self {
             config: Arc::new(config),
+            update_policy,
             auth_handler,
             command_sync_handler,
             item_handler,

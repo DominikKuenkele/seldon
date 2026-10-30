@@ -8,9 +8,12 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::{
-    api::error::ApiError,
+    api::{error::ApiError, middleware::client::CLIENT_HEADER},
     domain::auth::Handler,
-    entities::user::{SessionUser, UserKind},
+    entities::{
+        client::Client,
+        user::{SessionUser, UserKind},
+    },
 };
 
 #[derive(Clone)]
@@ -31,8 +34,11 @@ pub fn bearer_token(headers: &HeaderMap) -> Option<&str> {
 
 /// A guest signing up or logging in keeps their data, so their session comes along.
 pub async fn guest_session(auth: &Handler, headers: &HeaderMap) -> Option<SessionUser> {
+    let client = headers
+        .get(CLIENT_HEADER)
+        .and_then(|value| value.to_str().ok()?.parse().ok());
     let session = auth
-        .verify_session(bearer_token(headers)?)
+        .verify_session_from(bearer_token(headers)?, client)
         .await
         .ok()
         .flatten()?;
@@ -46,8 +52,9 @@ pub async fn auth_middleware(
 ) -> Result<Response, ApiError> {
     let unauthorized = || ApiError::new(StatusCode::UNAUTHORIZED, "unauthorized");
     let token = bearer_token(request.headers()).ok_or_else(unauthorized)?;
+    let client = request.extensions().get::<Client>().copied();
     let session = auth_handler
-        .verify_session(token)
+        .verify_session_from(token, client)
         .await
         .map_err(ApiError::internal)?
         .ok_or_else(unauthorized)?;

@@ -46,6 +46,13 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
 - So the server must always accept older apps: protocol changes ship in a
   backward-compatible backend release first, then the app.
 - The app version is `frontend/pubspec.yaml`'s, because F-Droid reads it from source.
+  `lib/constants/app_version.dart` repeats it for the app (a test keeps them equal).
+- Apps send `X-Seldon-Client: android/X.Y.Z+code`; the `seldon.sessions.active` gauge shows
+  which versions are still in use. Apps older than the backend's built-in version (the
+  pubspec on `master`) get a quiet update hint; `clients.recommended_app_version`
+  overrides it, e.g. to wait for the stores, which deliver days after a release.
+  `clients.min_app_version` refuses older apps (`426 app_outdated`, they keep working
+  offline): only set it far behind the latest release.
 - F-Droid builds the app itself and only publishes it if it matches our signed APK byte
   for byte, so both stores ship our one signing key (uploaded to Play App Signing) and
   users can switch stores. CI builds the APK at F-Droid's build path with the same

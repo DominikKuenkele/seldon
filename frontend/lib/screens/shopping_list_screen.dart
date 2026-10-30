@@ -28,6 +28,7 @@ import '../widgets/bottom_action_bar.dart';
 import '../widgets/coach_marks.dart';
 import '../widgets/onboarding.dart';
 import '../widgets/debug_sheet.dart';
+import '../widgets/update_badge.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/search_suggestions.dart';
 import '../widgets/seldon_mark.dart';
@@ -828,11 +829,13 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
             padding: const EdgeInsets.only(top: 16, bottom: 8),
             child: Column(
               children: [
-                Text(
-                  AppConstants.appName,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.3,
+                UpdateBadge(
+                  child: Text(
+                    AppConstants.appName,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.3,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 4),

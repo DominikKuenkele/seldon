@@ -531,6 +531,7 @@ pub fn test_config() -> seldon::config::Config {
             trace_sample_ratio: 1.0,
         },
         legal: seldon::config::Legal::default(),
+        clients: seldon::config::Clients::default(),
         ordering: seldon::config::Ordering {
             half_life_trips: None,
         },

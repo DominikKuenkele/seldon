@@ -6,6 +6,7 @@ use webauthn_rs::prelude::Passkey;
 
 use crate::{
     domain::error::StorageError,
+    entities::client::Client,
     entities::passkey::{PasskeyCeremony, StoredPasskey},
     entities::user::{
         CredentialRemoval, DeviceSession, EmailChange, LoginChallenge, NewDirectAccount,
@@ -103,6 +104,7 @@ pub trait SessionRepository: Send + Sync {
         &self,
         token_hash: &[u8],
         idle_timeout: Duration,
+        client: Option<Client>,
     ) -> Result<Option<SessionUser>, StorageError>;
     async fn sessions(&self, user_id: Uuid) -> Result<Vec<DeviceSession>, StorageError>;
     async fn delete_session(&self, user_id: Uuid, session_id: Uuid) -> Result<bool, StorageError>;

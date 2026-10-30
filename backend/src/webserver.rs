@@ -267,12 +267,15 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
         .with_state(api::legal::LegalState::new(&di_container.config));
 
     let api_router = Router::new()
-        .merge(legal_router)
         .nest("/auth", public_auth_router.merge(me_router))
         .nest("/sync", sync_router.merge(sync_events_router))
         .nest("/items", items_router)
         .nest("/debug", debug_router)
-        .merge(sharing_router);
+        .merge(sharing_router)
+        .layer(middleware::from_fn(
+            crate::api::middleware::client::require_supported_app,
+        ))
+        .merge(legal_router);
 
     // Released apps call the API without the prefix; it stays until they are gone.
     Router::new()
@@ -280,6 +283,10 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
         .merge(api_router)
         .nest("/.well-known", well_known_router)
         .layer(DefaultBodyLimit::max(api::MAX_REQUEST_BYTES))
+        .layer(middleware::from_fn_with_state(
+            di_container.update_policy.clone(),
+            crate::api::middleware::client::identify_client,
+        ))
         .layer(middleware::from_fn(
             crate::api::middleware::telemetry::trace_request,
         ))
@@ -317,8 +324,14 @@ fn cors(web_origins: &[String]) -> CorsLayer {
     CorsLayer::new()
         .allow_origin(AllowOrigin::list(origins))
         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
-        .allow_headers([AUTHORIZATION, CONTENT_TYPE, ACCEPT_LANGUAGE])
-        .expose_headers([HeaderName::from_static(
-            crate::api::middleware::telemetry::TRACE_ID_HEADER,
-        )])
+        .allow_headers([
+            AUTHORIZATION,
+            CONTENT_TYPE,
+            ACCEPT_LANGUAGE,
+            crate::api::middleware::client::CLIENT_HEADER,
+        ])
+        .expose_headers([
+            HeaderName::from_static(crate::api::middleware::telemetry::TRACE_ID_HEADER),
+            crate::api::middleware::client::UPDATE_HEADER,
+        ])
 }

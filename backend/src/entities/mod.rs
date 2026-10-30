@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod basket;
+pub mod client;
 pub mod command;
 pub mod item;
 pub mod membership;

@@ -8,6 +8,7 @@ use crate::{
     domain::telemetry::MAINTENANCE_DELETED,
     domain::{account, error::StorageError, notification::ChangeNotifier},
     entities::auth::Session,
+    entities::client::Client,
     entities::notification::UserEvent,
     entities::user::{DeviceSession, SessionUser, UserProfile},
     libs::text::is_language_tag,
@@ -139,11 +140,23 @@ impl Handler {
         Ok(Session { token, user_id })
     }
 
-    #[tracing::instrument(skip_all, fields(user_id = tracing::field::Empty))]
     pub async fn verify_session(&self, token: &str) -> Result<Option<SessionUser>, AuthError> {
+        self.verify_session_from(token, None).await
+    }
+
+    #[tracing::instrument(skip_all, fields(user_id = tracing::field::Empty))]
+    pub async fn verify_session_from(
+        &self,
+        token: &str,
+        client: Option<Client>,
+    ) -> Result<Option<SessionUser>, AuthError> {
         let user = self
             .repository
-            .use_session(&credentials::hash_token(token), SESSION_IDLE_TIMEOUT)
+            .use_session(
+                &credentials::hash_token(token),
+                SESSION_IDLE_TIMEOUT,
+                client,
+            )
             .await?;
         if let Some(user) = &user {
             tracing::Span::current().record("user_id", tracing::field::display(user.user_id));

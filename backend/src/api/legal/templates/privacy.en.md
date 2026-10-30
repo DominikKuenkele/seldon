@@ -13,8 +13,8 @@ Email: [{{ operator.email }}](mailto:{{ operator.email }})
 ### Using the app without an account (guest)
 
 On first start, the app creates a guest account so your lists can be saved and synced. We
-store a random identifier, the device name and when the app was last used. Guest accounts
-are deleted automatically once the app hasn't been used for {{ session_days }} days.
+store a random identifier, the device name, the app version and when the app was last
+used. Guest accounts are deleted automatically once the app hasn't been used for {{ session_days }} days.
 
 ### Account
 
@@ -25,8 +25,8 @@ password (only as a hash), the secret of your authenticator app, passkeys or sec
 If you sign in through {{ oidc_providers | join(" or ") }}, we receive an identifier, your
 email address and a token we use to check daily whether that sign-in is still valid there.
 {% endif %}
-For each signed-in device, we store the device name and when it signed in and was last
-used; you can see and end these sessions in your account settings.
+For each signed-in device, we store the device name, the app version and when it signed
+in and was last used; you can see and end these sessions in your account settings.
 
 We send you codes by email to confirm your email address, when you change it and to
 restore access; after a change, we inform the previous address. You can change your email
@@ -58,8 +58,8 @@ logs after {{ operator.log_retention_days }} days.
 {% if telemetry %}
 
 To run the service and find errors, the server records technical operating logs and
-traces: your user identifier (a random ID, not your email address), when you performed
-which kind of action (e.g. "ticked off an item"), error codes and durations. This includes
+traces: your user identifier (a random ID, not your email address), your app's platform
+and version, when you performed which kind of action (e.g. "ticked off an item"), error codes and durations. This includes
 which sign-in provider you used, which kind of email we sent you (e.g. a sign-up code),
 when and how long your devices were connected for live updates, and how many of them
 received a change. They don't contain content such as item names, email addresses,
