@@ -6,6 +6,8 @@ import 'package:seldon/services/location_source.dart';
 import 'package:seldon/services/shop_location_service.dart';
 import 'package:seldon/services/shopping_lists.dart';
 
+import '../support/fakes.dart';
+
 const market = GeoPoint(52.5200, 13.4050);
 
 /// About [meters] north of [from].
@@ -88,6 +90,7 @@ void main() {
 
   group('check', () {
     late ListsApi api;
+    late InMemoryKeyValueStore storage;
     late ShoppingLists lists;
     late FakeSource source;
     late ShopLocationService service;
@@ -99,7 +102,8 @@ void main() {
           shop('market', market),
           shop('bakery', north(market, 1000)),
         ];
-      lists = ShoppingLists(api: api);
+      storage = InMemoryKeyValueStore();
+      lists = ShoppingLists(api: api, storage: storage);
       await lists.reload();
       source = FakeSource();
       service = ShopLocationService(lists, source: source);
@@ -156,7 +160,7 @@ void main() {
     test('a new session starts without a manual choice', () async {
       lists.selectShop('home');
 
-      final restarted = ShoppingLists(api: api);
+      final restarted = ShoppingLists(api: api, storage: storage);
       addTearDown(restarted.dispose);
       await restarted.reload();
       source.position = market;

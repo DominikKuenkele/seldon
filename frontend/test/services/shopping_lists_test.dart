@@ -7,6 +7,8 @@ import 'package:seldon/models/shop_metadata.dart';
 import 'package:seldon/services/api_service.dart';
 import 'package:seldon/services/shopping_lists.dart';
 
+import '../support/fakes.dart';
+
 class FakeApi implements ApiService {
   final Map<String, String> baskets = {};
   final Map<String, String> shops = {};
@@ -122,9 +124,11 @@ List<String> itemNames(ShoppingLists lists) =>
 
 void main() {
   late FakeApi api;
+  late InMemoryKeyValueStore storage;
   late ShoppingLists lists;
 
   setUp(() {
+    storage = InMemoryKeyValueStore();
     api = FakeApi()
       ..baskets.addAll({'home': 'Home', 'party': 'Party'})
       ..shops.addAll({'market': 'Market', 'bakery': 'Bakery'})
@@ -132,7 +136,7 @@ void main() {
         'home': ['Milk', 'Bread'],
         'party': ['Chips'],
       });
-    lists = ShoppingLists(api: api);
+    lists = ShoppingLists(api: api, storage: storage);
   });
 
   tearDown(() => lists.dispose());
@@ -164,6 +168,52 @@ void main() {
     expect(itemNames(lists), ['Chips']);
     expect(api.contentsReadForShops.last, 'bakery');
   });
+
+  test('restores the chosen basket and shop after a restart', () async {
+    await lists.reload();
+    lists.selectBasket('party');
+    lists.selectShop('bakery');
+
+    final restarted = ShoppingLists(api: api, storage: storage);
+    addTearDown(restarted.dispose);
+    await restarted.reload();
+
+    expect(restarted.currentBasket?.id, 'party');
+    expect(restarted.currentShop?.id, 'bakery');
+    expect(restarted.hasManualShopChoice, isFalse);
+    expect(itemNames(restarted), ['Chips']);
+  });
+
+  test('remembers a newly created basket and shop', () async {
+    await lists.reload();
+    await lists.createBasket('Camping');
+    await lists.createShop('Kiosk');
+
+    final restarted = ShoppingLists(api: api, storage: storage);
+    addTearDown(restarted.dispose);
+    await restarted.reload();
+
+    expect(restarted.currentBasket?.name, 'Camping');
+    expect(restarted.currentShop?.name, 'Kiosk');
+  });
+
+  test(
+    'falls back to the first entries when the remembered ones are gone',
+    () async {
+      await lists.reload();
+      lists.selectBasket('party');
+      lists.selectShop('bakery');
+      api.baskets.remove('party');
+      api.shops.remove('bakery');
+
+      final restarted = ShoppingLists(api: api, storage: storage);
+      addTearDown(restarted.dispose);
+      await restarted.reload();
+
+      expect(restarted.currentBasket?.id, 'home');
+      expect(restarted.currentShop?.id, 'market');
+    },
+  );
 
   test('shows no items while the other basket is loading', () async {
     await lists.reload();
@@ -295,7 +345,7 @@ void main() {
     api.heldReads.single.complete();
     await pending;
 
-    lists = ShoppingLists(api: api);
+    lists = ShoppingLists(api: api, storage: storage);
   });
 
   test(
