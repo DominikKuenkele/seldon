@@ -37,6 +37,7 @@ import '../widgets/selection_sheet.dart';
 import '../widgets/settings_panel.dart';
 import '../widgets/morphing_fab.dart';
 import '../widgets/pull_up_to_refresh.dart';
+import '../widgets/recently_removed_sheet.dart';
 import '../widgets/share_sheet.dart';
 import '../widgets/shop_location_sheet.dart';
 import '../widgets/shop_ordered_list.dart';
@@ -644,6 +645,17 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     );
   }
 
+  void _showRecentlyRemoved() {
+    showAppSheet<void>(
+      context,
+      (context) => RecentlyRemovedSheet(
+        listenable: _lists,
+        items: () => _lists.recentlyRemoved,
+        onRestore: _lists.restoreRemovedItem,
+      ),
+    );
+  }
+
   void _showDebugSheet() {
     showAppSheet<void>(
       context,
@@ -797,8 +809,20 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     return Stack(
       children: [
         _buildTitle(),
-        if (_debugService.isDebugUser)
-          Positioned(left: 12, top: 12, child: _buildDebugButtons()),
+        Positioned(
+          left: 12,
+          top: 12,
+          child: Row(
+            children: [
+              if (_lists.recentlyRemoved.isNotEmpty)
+                RecentlyRemovedButton(
+                  count: _lists.recentlyRemoved.length,
+                  onPressed: _showRecentlyRemoved,
+                ),
+              if (_debugService.isDebugUser) _buildDebugButtons(),
+            ],
+          ),
+        ),
       ],
     );
   }

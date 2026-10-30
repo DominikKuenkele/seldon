@@ -9,11 +9,13 @@ import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 import '../generated/seldon_sync.pb.dart';
+import '../models/removed_item.dart';
 import 'app_update.dart';
 import 'auth_service.dart';
 import 'connectivity_service.dart';
 import 'database.dart';
 import 'local_command_repository.dart';
+import 'removed_items.dart';
 import 'server_config.dart';
 
 const _uuid = Uuid();
@@ -994,7 +996,7 @@ class SyncService {
   ) async {
     switch (change.whichChange()) {
       case ChangeEnvelope_Change.basket:
-        await _applyBasketChange(transaction, change.basket);
+        await _applyBasketChange(transaction, change);
       case ChangeEnvelope_Change.shop:
         await _applyShopChange(transaction, change.shop);
       case ChangeEnvelope_Change.notSet:
@@ -1004,8 +1006,9 @@ class SyncService {
 
   Future<void> _applyBasketChange(
     Transaction transaction,
-    BasketChange change,
+    ChangeEnvelope envelope,
   ) async {
+    final change = envelope.basket;
     if (change.operation == ChangeOperation.CHANGE_OPERATION_DELETE) {
       await transaction.update(
         'baskets',
@@ -1015,7 +1018,61 @@ class SyncService {
       );
       return;
     }
+    await _recordRemovedElsewhere(transaction, envelope);
     await _upsertBasket(transaction, change.snapshot);
+  }
+
+  /// Our own removals were recorded when made, and our own additions are
+  /// missing from snapshots older than them.
+  Future<void> _recordRemovedElsewhere(
+    Transaction transaction,
+    ChangeEnvelope envelope,
+  ) async {
+    if (envelope.createdAtMs == 0) return;
+    final changedAt = DateTime.fromMillisecondsSinceEpoch(
+      envelope.createdAtMs.toInt(),
+    );
+    if (DateTime.now().difference(changedAt) >= removedItemsWindow) return;
+    final ownCommand = await transaction.query(
+      'outbox_commands',
+      columns: ['sequence'],
+      where: 'command_id = ?',
+      whereArgs: [envelope.commandId],
+      limit: 1,
+    );
+    if (ownCommand.isNotEmpty) return;
+
+    final snapshot = envelope.basket.snapshot;
+    final kept = {for (final item in snapshot.items) item.id};
+    final ownAdditions = await _ownAddedItemIds(transaction);
+    final local = await transaction.query(
+      'basket_items',
+      where: 'basket_id = ?',
+      whereArgs: [snapshot.id],
+    );
+    for (final item in local) {
+      final id = item['id'] as String;
+      if (kept.contains(id) || ownAdditions.contains(id)) continue;
+      await recordRemoval(
+        transaction,
+        item,
+        RemovalReason.elsewhere,
+        removedAt: changedAt,
+      );
+    }
+  }
+
+  Future<Set<String>> _ownAddedItemIds(Transaction transaction) async {
+    final rows = await transaction.query(
+      'outbox_commands',
+      columns: ['command'],
+    );
+    return {
+      for (final row in rows)
+        if (CommandEnvelope.fromBuffer(row['command'] as List<int>)
+            case final command when command.hasAddBasketItem())
+          command.addBasketItem.basketItemId,
+    };
   }
 
   Future<void> _upsertBasket(

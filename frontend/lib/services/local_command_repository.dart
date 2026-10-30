@@ -5,8 +5,10 @@ import 'package:uuid/uuid.dart';
 
 import '../generated/seldon_sync.pb.dart';
 import '../models/item_entry.dart';
+import '../models/removed_item.dart';
 import '../models/shop_metadata.dart';
 import 'database.dart';
+import 'removed_items.dart';
 
 const _uuid = Uuid();
 
@@ -148,10 +150,11 @@ class LocalCommandRepository {
           expectedBasketVersion: Int64(expectedVersion),
         ),
       );
-      await transaction.delete(
-        'basket_items',
-        where: 'id = ? AND basket_id = ?',
-        whereArgs: [basketItemId, basketId],
+      await _removeLocally(
+        transaction,
+        basketId,
+        basketItemId,
+        RemovalReason.deleted,
       );
       await _enqueue(transaction, command);
     });
@@ -177,10 +180,11 @@ class LocalCommandRepository {
           expectedBasketVersion: Int64(expectedVersion),
         ),
       );
-      await transaction.delete(
-        'basket_items',
-        where: 'id = ? AND basket_id = ?',
-        whereArgs: [basketItemId, basketId],
+      await _removeLocally(
+        transaction,
+        basketId,
+        basketItemId,
+        RemovalReason.consumed,
       );
       await _enqueue(transaction, command);
     });
@@ -397,6 +401,43 @@ class LocalCommandRepository {
       whereArgs: [basketId],
     );
     return expectedVersion;
+  }
+
+  Future<void> _removeLocally(
+    Transaction transaction,
+    String basketId,
+    String basketItemId,
+    RemovalReason reason,
+  ) async {
+    final rows = await transaction.query(
+      'basket_items',
+      where: 'id = ? AND basket_id = ?',
+      whereArgs: [basketItemId, basketId],
+    );
+    if (rows.isEmpty) return;
+    await transaction.delete(
+      'basket_items',
+      where: 'id = ? AND basket_id = ?',
+      whereArgs: [basketItemId, basketId],
+    );
+    await recordRemoval(transaction, rows.first, reason);
+  }
+
+  Future<void> restoreRemovedItem(
+    RemovedItem removed, {
+    required String deviceId,
+  }) async {
+    await addBasketItem(
+      basketId: removed.basketId,
+      name: removed.name,
+      amount: removed.amount,
+      canonicalItemId: removed.canonicalItemId.isEmpty
+          ? null
+          : removed.canonicalItemId,
+      deviceId: deviceId,
+    );
+    final db = await _database.database;
+    await db.delete('removed_items', where: 'id = ?', whereArgs: [removed.id]);
   }
 
   Future<void> _enqueue(Transaction transaction, CommandEnvelope command) {

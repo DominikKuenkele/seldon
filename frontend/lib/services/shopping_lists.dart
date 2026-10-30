@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import '../models/basket.dart';
 import '../models/basket_metadata.dart';
 import '../models/item_entry.dart';
+import '../models/removed_item.dart';
 import '../models/shop_metadata.dart';
 import 'api_service.dart';
 import 'key_value_store.dart';
+import 'removed_items.dart';
 
 class ShoppingLists extends ChangeNotifier {
   final ApiService _api;
@@ -29,6 +31,8 @@ class ShoppingLists extends ChangeNotifier {
   Basket? _contents;
   String? _contentsShopId;
   List<String> _shopOrder = [];
+  List<RemovedItem> _recentlyRemoved = [];
+  Timer? _recentlyRemovedExpiry;
   bool _contentsFailed = false;
   bool _disposed = false;
   // An older load finishing late would bring back what a newer one removed.
@@ -46,6 +50,8 @@ class ShoppingLists extends ChangeNotifier {
 
   Basket? get contents => _contentsAreCurrent ? _contents : null;
   List<String> get shopOrder => _contentsAreCurrent ? _shopOrder : const [];
+  List<RemovedItem> get recentlyRemoved =>
+      _contentsAreCurrent ? _recentlyRemoved : const [];
   bool get contentsFailed => _contentsFailed;
 
   bool get _contentsAreCurrent =>
@@ -128,16 +134,34 @@ class ShoppingLists extends ChangeNotifier {
       final order = shopId == null
           ? <String>[]
           : await _api.shopItemOrder(shopId);
+      final removed = await _api.recentlyRemoved(basketId);
       if (load != _contentsLoad) return;
       _contents = contents ?? Basket(id: basketId, name: '', items: []);
       _contentsShopId = shopId;
       _shopOrder = order;
+      _recentlyRemoved = removed;
+      _expireRecentlyRemoved();
       _contentsFailed = false;
     } catch (_) {
       if (load != _contentsLoad) return;
       _contentsFailed = true;
     }
     _notify();
+  }
+
+  void _expireRecentlyRemoved() {
+    _recentlyRemovedExpiry?.cancel();
+    final oldest = _recentlyRemoved.lastOrNull;
+    if (oldest == null) return;
+    _recentlyRemovedExpiry = Timer(
+      oldest.removedAt.add(removedItemsWindow).difference(DateTime.now()),
+      _loadContents,
+    );
+  }
+
+  Future<void> restoreRemovedItem(RemovedItem removed) async {
+    await _api.restoreRemovedItem(removed);
+    await _loadContents();
   }
 
   /// Returns the item already in the basket whose amount was replaced instead.
@@ -226,6 +250,7 @@ class ShoppingLists extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _recentlyRemovedExpiry?.cancel();
     super.dispose();
   }
 }

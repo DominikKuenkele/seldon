@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seldon/generated/seldon_sync.pb.dart';
+import 'package:seldon/models/removed_item.dart';
 import 'package:seldon/models/shop_metadata.dart';
 import 'package:seldon/services/database.dart';
 import 'package:seldon/services/local_command_repository.dart';
+import 'package:seldon/services/removed_items.dart';
 import 'package:seldon/services/replica_repository.dart';
 
 import '../support/fakes.dart';
@@ -274,6 +276,111 @@ void main() {
         ['Milk', 'Bread'],
       );
       expect(countInShopOrder(items, ['catalog-milk', 'catalog-bread']), 2);
+    });
+  });
+
+  group('recently removed', () {
+    Future<List<RemovedItem>> removedFrom(String basketId) async =>
+        recentlyRemoved(await database.database, basketId);
+
+    test('remembers what was ticked off or deleted, newest first', () async {
+      final basket = await commands.createBasket('Weekly', deviceId: device);
+      final shop = await commands.createShop('Corner', deviceId: device);
+      final milk = await commands.addBasketItem(
+        basketId: basket,
+        name: 'Milk',
+        amount: '2',
+        canonicalItemId: 'catalog-milk',
+        deviceId: device,
+      );
+      final candles = await commands.addBasketItem(
+        basketId: basket,
+        name: 'Candles',
+        deviceId: device,
+      );
+
+      await commands.consumeBasketItem(
+        basketId: basket,
+        basketItemId: milk,
+        shopId: shop,
+        deviceId: device,
+      );
+      await commands.removeBasketItem(
+        basketId: basket,
+        basketItemId: candles,
+        deviceId: device,
+      );
+
+      final removed = await removedFrom(basket);
+      expect(removed.map((item) => (item.name, item.reason)), [
+        ('Candles', RemovalReason.deleted),
+        ('Milk', RemovalReason.consumed),
+      ]);
+      expect(removed.last.amount, '2');
+      expect(removed.last.canonicalItemId, 'catalog-milk');
+    });
+
+    test('keeps only the last ten of the last half hour per list', () async {
+      final weekly = await commands.createBasket('Weekly', deviceId: device);
+      final party = await commands.createBasket('Party', deviceId: device);
+      final db = await database.database;
+      final now = DateTime.now();
+      await recordRemoval(
+        db,
+        {'basket_id': weekly, 'name': 'Old'},
+        RemovalReason.deleted,
+        removedAt: now.subtract(removedItemsWindow),
+      );
+      await recordRemoval(db, {
+        'basket_id': party,
+        'name': 'Cake',
+      }, RemovalReason.deleted);
+      for (var i = 0; i < 12; i++) {
+        await recordRemoval(
+          db,
+          {'basket_id': weekly, 'name': 'Item $i'},
+          RemovalReason.deleted,
+          removedAt: now.add(Duration(seconds: i)),
+        );
+      }
+
+      final removed = await removedFrom(weekly);
+      expect(removed, hasLength(removedItemsKept));
+      expect(removed.first.name, 'Item 11');
+      expect(removed.map((item) => item.name), isNot(contains('Old')));
+      expect((await removedFrom(party)).single.name, 'Cake');
+      expect(
+        await db.query('removed_items', where: "name = 'Old'"),
+        isEmpty,
+        reason: 'expired entries are deleted, not just hidden',
+      );
+    });
+
+    test('putting an item back adds it as before and forgets it', () async {
+      final basket = await commands.createBasket('Weekly', deviceId: device);
+      final milk = await commands.addBasketItem(
+        basketId: basket,
+        name: 'Milk',
+        amount: '2',
+        canonicalItemId: 'catalog-milk',
+        deviceId: device,
+      );
+      await commands.removeBasketItem(
+        basketId: basket,
+        basketItemId: milk,
+        deviceId: device,
+      );
+
+      await commands.restoreRemovedItem(
+        (await removedFrom(basket)).single,
+        deviceId: device,
+      );
+
+      final items = (await replica.getBasket(basket))!.items;
+      expect(items.map((item) => (item.name, item.amount)), [('Milk', '2')]);
+      expect(items.single.canonicalItemId, 'catalog-milk');
+      expect(await removedFrom(basket), isEmpty);
+      expect((await outbox()).last.hasAddBasketItem(), isTrue);
     });
   });
 }

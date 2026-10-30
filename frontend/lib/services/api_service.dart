@@ -9,6 +9,7 @@ import '../models/basket_metadata.dart';
 import '../models/debug_info.dart';
 import '../models/item.dart';
 import '../models/member.dart';
+import '../models/removed_item.dart';
 import '../models/shop_metadata.dart';
 import 'auth_service.dart';
 import 'device_id_service.dart';
@@ -195,6 +196,15 @@ class ApiService {
       _replica.shopItemOrder(shopId);
 
   Future<List<BasketMetadata>> listBaskets() => _replica.listBaskets();
+
+  Future<List<RemovedItem>> recentlyRemoved(String basketId) =>
+      _replica.recentlyRemoved(basketId);
+
+  Future<void> restoreRemovedItem(RemovedItem removed) async {
+    final deviceId = await _deviceId.getDeviceId();
+    await _commands.restoreRemovedItem(removed, deviceId: deviceId);
+    unawaited(_syncService.sync());
+  }
 
   Future<Basket?> getBasket(String id, {String? shopId}) =>
       _replica.getBasket(id, shopId: shopId);

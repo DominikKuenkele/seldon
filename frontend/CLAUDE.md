@@ -93,6 +93,16 @@ that syncing stopped.
 - Live updates (`SyncEventsService`) only trigger syncs; they run while the screen is
   visible and reconnect with backoff.
 
+## Recently removed
+
+To undo an accident, offline too: the device keeps the last 10 entries per list from the
+last 30 minutes (`removed_items`). Ticking off and deleting record them; a pulled basket
+version records what it no longer has as removed on another device, at the change's
+server time (`created_at_ms`), except for our own commands and our own additions, which
+older versions lack. Putting one back is an ordinary add with its amount and catalog id.
+The top-left button with the count shows only while there is something to put back and
+hides itself when the oldest entry expires; there are no toasts.
+
 ## Screen state
 
 - `ShoppingLists` is the single source of baskets, shops, the selection and the selected
