@@ -18,6 +18,7 @@ import '../services/debug_service.dart';
 import '../services/locale_service.dart';
 import '../services/location_source.dart';
 import '../services/profile_service.dart';
+import '../services/replica_repository.dart';
 import '../services/shop_location_service.dart';
 import '../services/shopping_lists.dart';
 import '../services/sync_service.dart';
@@ -38,6 +39,7 @@ import '../widgets/morphing_fab.dart';
 import '../widgets/pull_up_to_refresh.dart';
 import '../widgets/share_sheet.dart';
 import '../widgets/shop_location_sheet.dart';
+import '../widgets/shop_ordered_list.dart';
 import '../widgets/shopping_item_card.dart';
 import '../widgets/toast.dart';
 import '../widgets/vertical_swipe_detector.dart';
@@ -255,7 +257,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     await _reload();
   }
 
-  void _handleItemSelection(String itemName) async {
+  void _handleItemSelection(String itemName, {String? canonicalItemId}) async {
     // Keeps the keyboard open.
     if (!_focusNode.hasFocus) {
       _focusNode.requestFocus();
@@ -268,7 +270,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       suggestions = [];
     });
 
-    await _addItemToBasket(itemName, amount);
+    await _addItemToBasket(itemName, amount, canonicalItemId: canonicalItemId);
   }
 
   Future<void> _toggleItemConsumption(String itemId) async {
@@ -340,14 +342,22 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     }
   }
 
-  Future<void> _addItemToBasket(String itemName, String amount) async {
+  Future<void> _addItemToBasket(
+    String itemName,
+    String amount, {
+    String? canonicalItemId,
+  }) async {
     if (_lists.currentBasket == null) {
       showToast(context, context.l10n.selectBasketBeforeAdding);
       return;
     }
 
     try {
-      final replaced = await _lists.addItem(itemName, amount: amount);
+      final replaced = await _lists.addItem(
+        itemName,
+        amount: amount,
+        canonicalItemId: canonicalItemId,
+      );
       if (replaced != null && replaced.amount != amount && mounted) {
         showToast(
           context,
@@ -390,7 +400,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     if (itemName.isNotEmpty) {
       // Keeps the keyboard open.
       _focusNode.requestFocus();
-      _handleItemSelection(itemName);
+      _handleItemSelection(
+        itemName,
+        canonicalItemId: suggestionNamed(suggestions, itemName)?.id,
+      );
     }
   }
 
@@ -761,7 +774,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
                                   inputCenter -
                                   MorphingFab.expandedHeight / 2 -
                                   AppStyles.spacingSmall,
-                              onSelect: _handleItemSelection,
+                              onSelect: (item) => _handleItemSelection(
+                                item.name,
+                                canonicalItemId: item.id,
+                              ),
                               onDelete: _deleteSearchItem,
                             ),
                           ),
@@ -915,14 +931,15 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       );
     }
 
-    return ListView.builder(
+    return ShopOrderedList(
       padding: const EdgeInsets.only(bottom: 0, top: AppStyles.spacingSmall),
-      reverse: true,
       physics: PullUpToRefresh.physics,
       itemCount: items.length,
-      itemBuilder: (context, index) {
+      sortedCount: countInShopOrder(items, _lists.shopOrder),
+      itemBuilder: (context, index, aboveDivider) {
         final item = items[index];
         return ShoppingItemCard(
+          hasBottomBorder: !aboveDivider,
           item: item,
           isConsumed: consumedItems.contains(item.itemId),
           isSliding: slidingItems.contains(item.itemId),

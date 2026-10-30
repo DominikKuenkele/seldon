@@ -14,6 +14,7 @@ class ShoppingItemCard extends StatelessWidget {
   final VoidCallback onSwipeDelete;
 
   final String? debugCaption;
+  final bool hasBottomBorder;
 
   const ShoppingItemCard({
     required this.item,
@@ -24,6 +25,7 @@ class ShoppingItemCard extends StatelessWidget {
     required this.onDelete,
     required this.onSwipeDelete,
     this.debugCaption,
+    this.hasBottomBorder = true,
     super.key,
   });
 
@@ -69,9 +71,11 @@ class ShoppingItemCard extends StatelessWidget {
               ? const Offset(-1, 0)
               : (isDeleting ? const Offset(1, 0) : Offset.zero),
           child: Container(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               border: Border(
-                bottom: BorderSide(color: AppStyles.lineGray, width: 1),
+                bottom: hasBottomBorder
+                    ? const BorderSide(color: AppStyles.lineGray, width: 1)
+                    : BorderSide.none,
               ),
             ),
             child: Padding(

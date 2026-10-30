@@ -58,4 +58,40 @@ void main() {
 
     expect(tester.getSize(find.byType(DecoratedBox).first).height, 65);
   });
+
+  testWidgets('the bottom line can be left out', (tester) async {
+    BorderSide bottomLine() {
+      final row = tester
+          .widgetList<Container>(find.byType(Container))
+          .map((container) => container.decoration)
+          .whereType<BoxDecoration>()
+          .map((decoration) => decoration.border)
+          .whereType<Border>()
+          .singleWhere((border) => border.top == BorderSide.none);
+      return row.bottom;
+    }
+
+    Future<void> pumpCard({required bool hasBottomBorder}) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ShoppingItemCard(
+            item: BasketItem(itemId: 'a', name: 'Milk', canonicalItemId: 'a'),
+            isConsumed: false,
+            isSliding: false,
+            isDeleting: false,
+            onConsume: () {},
+            onDelete: () {},
+            onSwipeDelete: () {},
+            hasBottomBorder: hasBottomBorder,
+          ),
+        ),
+      ),
+    );
+
+    await pumpCard(hasBottomBorder: true);
+    expect(bottomLine().style, BorderStyle.solid);
+
+    await pumpCard(hasBottomBorder: false);
+    expect(bottomLine(), BorderSide.none);
+  });
 }

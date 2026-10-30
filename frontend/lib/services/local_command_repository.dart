@@ -4,10 +4,26 @@ import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 import '../generated/seldon_sync.pb.dart';
+import '../models/item_entry.dart';
 import '../models/shop_metadata.dart';
 import 'database.dart';
 
 const _uuid = Uuid();
+
+Future<String> knownCanonicalItemId(DatabaseExecutor db, String name) async {
+  final canonical = ItemEntry.canonical(name);
+  final rows = await db.query(
+    'basket_items',
+    columns: ['name', 'canonical_item_id'],
+    where: "canonical_item_id != ''",
+  );
+  for (final row in rows) {
+    if (ItemEntry.canonical(row['name'] as String) == canonical) {
+      return row['canonical_item_id'] as String;
+    }
+  }
+  return '';
+}
 
 /// `version` columns mirror the server's: each command sends the current value as its
 /// expected version and bumps it locally, as the server will on accept.
@@ -43,6 +59,7 @@ class LocalCommandRepository {
     required String basketId,
     required String name,
     String amount = '',
+    String? canonicalItemId,
     required String deviceId,
   }) async {
     final basketItemId = _uuid.v4();
@@ -72,7 +89,8 @@ class LocalCommandRepository {
       await transaction.insert('basket_items', {
         'id': basketItemId,
         'basket_id': basketId,
-        'canonical_item_id': '',
+        'canonical_item_id':
+            canonicalItemId ?? await knownCanonicalItemId(transaction, name),
         'name': name.trim(),
         'amount': amount.trim(),
         'display_order': nextOrder,

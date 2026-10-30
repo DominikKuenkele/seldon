@@ -57,4 +57,29 @@ void main() {
       },
     );
   });
+
+  group('countInShopOrder', () {
+    final milk = _item('a', 'milk');
+    final bread = _item('b', 'bread');
+    final candles = _item('c', 'candles');
+    final unresolved = _item('d', '');
+
+    test('counts the items the shop has learned a position for', () {
+      expect(
+        countInShopOrder(
+          [bread, milk, candles, unresolved],
+          ['bread', 'milk', 'eggs'],
+        ),
+        2,
+      );
+    });
+
+    test(
+      'is zero without a learned order and all when everything is in it',
+      () {
+        expect(countInShopOrder([milk, bread], []), 0);
+        expect(countInShopOrder([milk, bread], ['bread', 'milk']), 2);
+      },
+    );
+  });
 }

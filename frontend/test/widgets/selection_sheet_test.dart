@@ -50,4 +50,47 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(find.text('Weekly'), findsOneWidget, reason: 'the row stays');
   });
+
+  testWidgets('rows with and without buttons are list-row height', (
+    tester,
+  ) async {
+    Future<void> pumpSheet({VoidCallback? onShareTapped}) => tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SelectionSheet<String>(
+            title: 'Shops',
+            emptyText: 'None',
+            createLabel: 'Create',
+            createHint: 'Name',
+            items: const ['Market', 'Bakery'],
+            isLoading: false,
+            getLabel: (name) => name,
+            getId: (name) => name,
+            icon: Icons.store,
+            onSelect: (_) {},
+            onCreate: (_) {},
+            onShare: onShareTapped == null ? null : (_) => onShareTapped(),
+          ),
+        ),
+      ),
+    );
+    double rowHeight() => tester
+        .getSize(
+          find
+              .ancestor(of: find.text('Market'), matching: find.byType(InkWell))
+              .first,
+        )
+        .height;
+
+    await pumpSheet();
+    expect(rowHeight(), SelectionSheet.rowHeight);
+
+    await pumpSheet(onShareTapped: () {});
+    expect(rowHeight(), SelectionSheet.rowHeight);
+  });
 }

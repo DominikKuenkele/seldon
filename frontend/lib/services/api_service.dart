@@ -226,12 +226,14 @@ class ApiService {
     String basketId,
     String itemName, {
     String amount = '',
+    String? canonicalItemId,
   }) async {
     final deviceId = await _deviceId.getDeviceId();
     await _commands.addBasketItem(
       basketId: basketId,
       name: itemName,
       amount: amount,
+      canonicalItemId: canonicalItemId,
       deviceId: deviceId,
     );
     unawaited(_syncService.sync());

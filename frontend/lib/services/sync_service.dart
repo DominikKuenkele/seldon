@@ -13,6 +13,7 @@ import 'app_update.dart';
 import 'auth_service.dart';
 import 'connectivity_service.dart';
 import 'database.dart';
+import 'local_command_repository.dart';
 import 'server_config.dart';
 
 const _uuid = Uuid();
@@ -497,7 +498,10 @@ class SyncService {
       await transaction.insert('basket_items', {
         'id': add.basketItemId,
         'basket_id': add.basketId,
-        'canonical_item_id': '',
+        'canonical_item_id': await knownCanonicalItemId(
+          transaction,
+          add.itemName,
+        ),
         'name': add.itemName,
         'amount': add.amount,
         'display_order': nextOrder,
