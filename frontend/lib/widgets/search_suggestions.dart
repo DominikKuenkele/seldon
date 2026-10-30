@@ -41,6 +41,7 @@ class SearchSuggestions extends StatelessWidget {
                   child: ListView.builder(
                     padding: EdgeInsets.zero,
                     shrinkWrap: true,
+                    reverse: true,
                     itemCount: items.length,
                     itemBuilder: (context, index) {
                       final item = items[index];
@@ -87,7 +88,7 @@ class SearchSuggestions extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              if (index < items.length - 1)
+                              if (index > 0)
                                 const Divider(
                                   height: 1,
                                   thickness: 1,
