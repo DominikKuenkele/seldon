@@ -64,6 +64,12 @@ impl Handler {
                 user_id
             }
             None => {
+                if claims.email_verified
+                    && let Some(email) = email
+                    && self.repository.verified_email_in_use(email).await?
+                {
+                    return Err(AuthError::EmailTaken);
+                }
                 let upgraded_guest = match guest_id {
                     Some(guest_id) => self
                         .repository

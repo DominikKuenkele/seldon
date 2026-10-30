@@ -80,8 +80,12 @@ follows this split.
 ## Accounts and sessions
 
 - **Three kinds of user, each with exactly one way in, never linked:** guests (`anonymous`),
-  direct accounts (email-verified, unique among direct users) and OIDC logins (keyed by
-  issuer and subject). Same email in two kinds still means two users.
+  direct accounts and OIDC logins (keyed by issuer and subject).
+- **A verified email belongs to one account**, compared case-insensitively. A sign-up or
+  email change to a taken address gets the "account exists" email (checked again when the
+  account is created), a first OIDC login with one is refused (`email_taken`), and a
+  provider reporting a taken address later keeps it unverified. Duplicates from before stay
+  separate accounts; a partial unique index would refuse them, so the checks are in code.
 - **A direct account must always be able to sign in** (`WaysIn::can_sign_in`): at least
   one passkey, or a password plus the authenticator app. A removal that would break this
   answers `last_way_in`, checked in the same transaction under the user row's lock.
@@ -148,7 +152,8 @@ only data path**, so a lost message loses nothing.
 
 - Baskets and shops have members with equal, full rights; no owner, no roles.
   Membership is the only access rule, checked by every query.
-- Members are added by **verified** email only.
+- Members are added by **verified** email only, never your own (`own_email`); every account
+  with your address is left out of your contacts.
 - Every change goes to each current member's log. Adding a member sends everyone the
   current state; removing one sends them a delete. Deleting deletes for everyone;
   removing yourself is leaving; the last one leaving soft-deletes it.

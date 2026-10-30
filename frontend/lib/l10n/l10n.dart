@@ -40,6 +40,7 @@ extension LocalizedErrors on AppLocalizations {
 
   String sharingError(SharingError error) => switch (error) {
     SharingError.userNotFound => sharingUserNotFound,
+    SharingError.ownEmail => sharingOwnEmail,
     SharingError.notFound => sharingNotFound,
     SharingError.loginRequired => sharingLoginRequired,
     SharingError.offline => errorOffline,

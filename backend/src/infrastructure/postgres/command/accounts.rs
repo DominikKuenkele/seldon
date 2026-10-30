@@ -21,6 +21,16 @@ impl AccountRepository for PgCommandUnitOfWork {
         Ok(kind == Some(UserKindColumn::Anonymous))
     }
 
+    #[tracing::instrument(skip_all, name = "db.accounts.verified_email")]
+    async fn verified_email(&mut self, user_id: Uuid) -> Result<Option<String>, StorageError> {
+        Ok(sqlx::query_scalar(
+            "SELECT email FROM users WHERE id = $1 AND email_verified AND email IS NOT NULL",
+        )
+        .bind(user_id)
+        .fetch_optional(&mut *self.transaction)
+        .await?)
+    }
+
     #[tracing::instrument(skip_all, name = "db.accounts.memberships")]
     async fn memberships(&mut self, user_id: Uuid) -> Result<Vec<SharedEntity>, StorageError> {
         let baskets: Vec<Uuid> = sqlx::query_scalar(

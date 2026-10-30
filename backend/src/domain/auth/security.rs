@@ -220,12 +220,7 @@ impl Handler {
         self.repository
             .create_email_change(&change, EMAIL_CODE_TTL)
             .await?;
-        let sent = if self
-            .repository
-            .direct_user_id(&change.email)
-            .await?
-            .is_some()
-        {
+        let sent = if self.repository.verified_email_in_use(&change.email).await? {
             self.mailer
                 .send_account_exists(&change.email, device_language)
                 .await

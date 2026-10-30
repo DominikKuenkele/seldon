@@ -437,6 +437,79 @@ async fn contacts_are_the_people_you_share_something_with() {
     assert_eq!(contacts_of(alice).await, vec![carol]);
 }
 
+/// Accounts from before one verified email meant one account.
+async fn second_account_of(pool: &sqlx::PgPool, user_id: Uuid) -> Uuid {
+    let twin = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO users (id, kind, email, email_verified) VALUES ($1, 'oidc', $2, TRUE)",
+    )
+    .bind(twin)
+    .bind(email_of(user_id).to_uppercase())
+    .execute(pool)
+    .await
+    .unwrap();
+    twin
+}
+
+#[tokio::test]
+async fn sharing_with_your_own_email_is_refused() {
+    let (pool, alice) = setup().await;
+    let twin = second_account_of(&pool, alice).await;
+    let commands = command_handler(&pool);
+    let sharing = sharing_handler(&pool);
+    let basket = Uuid::new_v4();
+    create_basket(&commands, alice, basket).await;
+
+    for email in [email_of(alice), email_of(alice).to_uppercase()] {
+        assert!(matches!(
+            sharing
+                .add(alice, SharedEntity::Basket(basket), &email)
+                .await,
+            Err(SharingError::OwnEmail)
+        ));
+    }
+    let members: Vec<Uuid> =
+        sqlx::query_scalar("SELECT user_id FROM basket_members WHERE basket_id = $1")
+            .bind(basket)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        members,
+        vec![alice],
+        "the second account isn't added either"
+    );
+    assert!(!members.contains(&twin));
+}
+
+#[tokio::test]
+async fn your_other_accounts_are_no_contacts() {
+    let (pool, alice) = setup().await;
+    let (_, bob) = setup().await;
+    let twin = second_account_of(&pool, alice).await;
+    let commands = command_handler(&pool);
+    let sharing = sharing_handler(&pool);
+    let basket = Uuid::new_v4();
+    create_basket(&commands, alice, basket).await;
+    share(&pool, SharedEntity::Basket(basket), alice, bob).await;
+    sqlx::query("INSERT INTO basket_members (basket_id, user_id) VALUES ($1, $2)")
+        .bind(basket)
+        .bind(twin)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let contacts: Vec<Uuid> = sharing
+        .contacts(alice)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|member| member.user_id)
+        .collect();
+
+    assert_eq!(contacts, vec![bob]);
+}
+
 #[tokio::test]
 async fn rename_by_any_member_reaches_everyone_and_keeps_the_contents() {
     let (pool, alice) = setup().await;

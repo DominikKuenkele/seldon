@@ -173,6 +173,7 @@
     }
   },
   "sharingUserNotFound": "No account with that email",
+  "sharingOwnEmail": "That's your own email",
   "sharingNotFound": "Not found, or no longer shared with you",
   "authSignInWith": "Sign in with {provider}",
   "@authSignInWith": {
@@ -204,7 +205,7 @@
       }
     }
   },
-  "errorEmailTaken": "An account with this email already exists",
+  "errorEmailTaken": "An account with this email already exists: sign in with it",
   "errorPasswordTooLong": "This password is too long",
   "errorInvalidCode": "Wrong code",
   "errorExpired": "This took too long, please start again",

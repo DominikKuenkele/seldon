@@ -65,12 +65,15 @@ impl UserRepository for PgAuthRepository {
         let user = if account.replaces_guest {
             sqlx::query(
                 "UPDATE users SET kind = 'direct', email = $2, email_verified = TRUE \
-                 WHERE id = $1 AND kind = 'anonymous'",
+                 WHERE id = $1 AND kind = 'anonymous' \
+                 AND NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower($2) AND email_verified)",
             )
         } else {
             sqlx::query(
                 "INSERT INTO users (id, kind, email, email_verified) \
-                 VALUES ($1, 'direct', $2, TRUE) ON CONFLICT DO NOTHING",
+                 SELECT $1, 'direct', $2, TRUE \
+                 WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower($2) AND email_verified) \
+                 ON CONFLICT DO NOTHING",
             )
         }
         .bind(account.user_id)
@@ -135,6 +138,16 @@ impl UserRepository for PgAuthRepository {
         )
     }
 
+    #[tracing::instrument(skip_all, name = "db.auth.verified_email_in_use")]
+    async fn verified_email_in_use(&self, email: &str) -> Result<bool, StorageError> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower($1) AND email_verified)",
+        )
+        .bind(email)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     #[tracing::instrument(skip_all, name = "db.auth.profile")]
     async fn profile(&self, user_id: Uuid) -> Result<Option<UserProfile>, StorageError> {
         let row: Option<(UserKindColumn, Option<String>, bool, bool, Option<String>)> =
@@ -177,19 +190,28 @@ impl UserRepository for PgAuthRepository {
         email: Option<&str>,
         email_verified: bool,
     ) -> Result<(), StorageError> {
-        sqlx::query("UPDATE users SET email = $2, email_verified = $3 WHERE id = $1")
-            .bind(user_id)
-            .bind(email)
-            .bind(email_verified)
-            .execute(&self.pool)
-            .await?;
+        sqlx::query(
+            "UPDATE users SET email = $2, email_verified = $3 AND NOT EXISTS ( \
+                 SELECT 1 FROM users other \
+                 WHERE lower(other.email) = lower($2) AND other.email_verified AND other.id <> $1 \
+             ) WHERE id = $1",
+        )
+        .bind(user_id)
+        .bind(email)
+        .bind(email_verified)
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 
     #[tracing::instrument(skip_all, name = "db.auth.change_direct_email")]
     async fn change_direct_email(&self, user_id: Uuid, email: &str) -> Result<bool, StorageError> {
         let result = sqlx::query(
-            "UPDATE users SET email = $2, email_verified = TRUE WHERE id = $1 AND kind = 'direct'",
+            "UPDATE users SET email = $2, email_verified = TRUE \
+             WHERE id = $1 AND kind = 'direct' AND NOT EXISTS ( \
+                 SELECT 1 FROM users other \
+                 WHERE lower(other.email) = lower($2) AND other.email_verified AND other.id <> $1 \
+             )",
         )
         .bind(user_id)
         .bind(email)

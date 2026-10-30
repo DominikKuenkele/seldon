@@ -2,7 +2,7 @@
 {% block subject %}Seldon: Du hast bereits ein Konto{% endblock %}
 {% block body %}
 jemand wollte mit dieser E-Mail-Adresse ein neues Konto anlegen. Für diese
-Adresse gibt es aber schon eins: Melde dich in der App einfach an. Kommst du
+Adresse gibt es aber schon eins: Melde dich in der App wie bisher an. Kommst du
 nicht mehr hinein, hilft „Kein Zugang mehr?“ auf der Anmeldeseite.
 {%- endblock %}
 {% block reason %}

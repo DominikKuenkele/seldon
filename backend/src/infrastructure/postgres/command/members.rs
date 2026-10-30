@@ -91,6 +91,8 @@ impl MemberRepository for PgCommandUnitOfWork {
                  JOIN shop_members other ON other.shop_id = mine.shop_id \
                  WHERE mine.user_id = $1 \
              ) AND u.id <> $1 AND u.email IS NOT NULL AND u.email_verified \
+             AND lower(u.email) IS DISTINCT FROM \
+                 (SELECT lower(email) FROM users WHERE id = $1 AND email_verified) \
              ORDER BY u.email",
         )
         .bind(user_id)
@@ -133,11 +135,11 @@ impl MemberRepository for PgCommandUnitOfWork {
         &mut self,
         email: &str,
     ) -> Result<Vec<Uuid>, StorageError> {
-        Ok(
-            sqlx::query_scalar("SELECT id FROM users WHERE email = $1 AND email_verified")
-                .bind(email)
-                .fetch_all(&mut *self.transaction)
-                .await?,
+        Ok(sqlx::query_scalar(
+            "SELECT id FROM users WHERE lower(email) = lower($1) AND email_verified",
         )
+        .bind(email)
+        .fetch_all(&mut *self.transaction)
+        .await?)
     }
 }

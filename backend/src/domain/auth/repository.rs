@@ -38,6 +38,7 @@ pub trait UserRepository: Send + Sync {
     async fn create_direct_account(&self, account: &NewDirectAccount)
     -> Result<bool, StorageError>;
     async fn direct_user_id(&self, email: &str) -> Result<Option<Uuid>, StorageError>;
+    async fn verified_email_in_use(&self, email: &str) -> Result<bool, StorageError>;
     async fn profile(&self, user_id: Uuid) -> Result<Option<UserProfile>, StorageError>;
     async fn set_language(&self, user_id: Uuid, language: Option<&str>)
     -> Result<(), StorageError>;

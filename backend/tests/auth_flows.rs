@@ -492,7 +492,7 @@ async fn a_forgotten_guest_is_cleaned_up_with_everything_only_they_had() {
 struct FakeProvider {
     issuer: String,
     subject: String,
-    email: String,
+    email: Mutex<String>,
     refresh: Mutex<Result<(), OidcError>>,
 }
 
@@ -501,7 +501,7 @@ impl FakeProvider {
         Arc::new(Self {
             issuer: format!("https://{}.example.test/", Uuid::new_v4().simple()),
             subject: Uuid::new_v4().to_string(),
-            email: email.to_string(),
+            email: Mutex::new(email.to_string()),
             refresh: Mutex::new(Ok(())),
         })
     }
@@ -510,7 +510,7 @@ impl FakeProvider {
         OidcClaims {
             issuer: self.issuer.clone(),
             subject: self.subject.clone(),
-            email: Some(self.email.clone()),
+            email: Some(self.email.lock().unwrap().clone()),
             email_verified: true,
         }
     }
@@ -569,20 +569,110 @@ fn oidc_handler(pool: &PgPool, provider: Arc<FakeProvider>) -> seldon::domain::a
 }
 
 #[tokio::test]
-async fn an_sso_login_is_its_own_user_even_with_a_known_email() {
+async fn an_sso_login_with_an_email_that_has_an_account_is_refused() {
     let (pool, _) = setup().await;
     let direct = register(&auth_handler(&pool), "sso").await;
-    let provider = FakeProvider::new(&direct.email);
+    let provider = FakeProvider::new(&direct.email.to_uppercase());
+    let auth = oidc_handler(&pool, provider);
+
+    let login = auth.oidc_login(oidc_login("phone"), None).await;
+
+    assert!(matches!(login, Err(AuthError::EmailTaken)));
+    let accounts: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE lower(email) = $1")
+        .bind(&direct.email)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(accounts, 1);
+}
+
+#[tokio::test]
+async fn a_known_sso_login_keeps_its_account() {
+    let (pool, _) = setup().await;
+    let provider = FakeProvider::new(&new_email("returning"));
     let auth = oidc_handler(&pool, provider);
 
     let first = auth.oidc_login(oidc_login("phone"), None).await.unwrap();
     let second = auth.oidc_login(oidc_login("laptop"), None).await.unwrap();
 
-    assert_ne!(first.user_id, direct.user_id);
     assert_eq!(first.user_id, second.user_id);
     let profile = auth.profile(first.user_id).await.unwrap().unwrap();
     assert_eq!(profile.kind, UserKind::Oidc);
     assert!(profile.email_verified);
+}
+
+#[tokio::test]
+async fn signing_up_with_an_sso_accounts_email_reveals_nothing() {
+    let (pool, _) = setup().await;
+    let email = new_email("sso-first");
+    oidc_handler(&pool, FakeProvider::new(&email))
+        .oidc_login(oidc_login("phone"), None)
+        .await
+        .unwrap();
+    let auth = auth_handler(&pool);
+
+    let registration = auth.start_registration(&email, "phone", None, None).await;
+
+    assert!(registration.is_ok(), "answers like any other sign-up");
+    assert!(mailer().warned_about_existing_account(&email));
+    assert_eq!(mailer().codes_sent_to(&email), 0);
+}
+
+#[tokio::test]
+async fn a_sign_up_overtaken_by_an_sso_login_is_refused_at_the_end() {
+    let (pool, _) = setup().await;
+    let email = new_email("race");
+    let auth = auth_handler(&pool);
+    let setup = start_sign_up(&auth, &email, None).await;
+    oidc_handler(&pool, FakeProvider::new(&email))
+        .oidc_login(oidc_login("phone"), None)
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        auth.confirm_registration(setup.id, &totp_code(&setup.secret, 0))
+            .await,
+        Err(AuthError::EmailTaken)
+    ));
+}
+
+#[tokio::test]
+async fn changing_to_an_sso_accounts_email_reveals_nothing() {
+    let (pool, _) = setup().await;
+    let email = new_email("sso-owner");
+    oidc_handler(&pool, FakeProvider::new(&email))
+        .oidc_login(oidc_login("phone"), None)
+        .await
+        .unwrap();
+    let auth = auth_handler(&pool);
+    let user = register(&auth, "mover").await;
+    let current = auth.verify_session(&user.token).await.unwrap().unwrap();
+
+    auth.start_email_change(current, password_proof(&user, 0), &email, None)
+        .await
+        .unwrap();
+
+    assert!(mailer().warned_about_existing_account(&email));
+    assert_eq!(mailer().codes_sent_to(&email), 0);
+}
+
+#[tokio::test]
+async fn a_provider_switching_to_a_taken_email_does_not_verify_it() {
+    let (pool, _) = setup().await;
+    let provider = FakeProvider::new(&new_email("before"));
+    let auth = oidc_handler(&pool, provider.clone());
+    let session = auth.oidc_login(oidc_login("phone"), None).await.unwrap();
+    let direct = register(&auth_handler(&pool), "taken").await;
+
+    *provider.email.lock().unwrap() = direct.email.clone();
+    auth.oidc_login(oidc_login("laptop"), None).await.unwrap();
+
+    let profile = auth.profile(session.user_id).await.unwrap().unwrap();
+    assert_eq!(profile.email.as_deref(), Some(direct.email.as_str()));
+    assert!(
+        !profile.email_verified,
+        "only one account may hold it verified"
+    );
 }
 
 #[tokio::test]

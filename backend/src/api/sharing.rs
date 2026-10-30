@@ -134,6 +134,7 @@ impl From<SharingError> for ApiError {
             SharingError::NotFound => Self::not_found(),
             SharingError::UserNotFound => Self::new(StatusCode::NOT_FOUND, "user_not_found"),
             SharingError::LoginRequired => Self::new(StatusCode::FORBIDDEN, "login_required"),
+            SharingError::OwnEmail => Self::new(StatusCode::CONFLICT, "own_email"),
             SharingError::Storage(error) => error.into(),
         }
     }
