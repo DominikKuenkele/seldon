@@ -107,9 +107,7 @@ class SyncService {
       if (_connectivity.isOnline && !_liveUpdatesCoverPolling) sync();
     });
 
-    if (_connectivity.isOnline) {
-      await sync();
-    }
+    if (_connectivity.isOnline) unawaited(sync());
   }
 
   Future<bool> sync({bool force = false}) async {
@@ -282,7 +280,7 @@ class SyncService {
     List<SyncRejection> rejections,
   ) async {
     for (final rejection in rejections) {
-      _rejectionController.add(rejection);
+      _emit(_rejectionController, rejection);
     }
     await _reconcile(sessionToken);
   }
@@ -328,7 +326,7 @@ class SyncService {
       }
       await _saveServerCursor(transaction, state.cursor.toInt());
     });
-    _dataRefreshController.add(null);
+    _emit(_dataRefreshController, null);
     return true;
   }
 
@@ -875,7 +873,7 @@ class SyncService {
 
   Future<void> _handleUnauthorized() async {
     await _authService.invalidateSession();
-    _authenticationFailureController.add(null);
+    _emit(_authenticationFailureController, null);
   }
 
   Future<bool> _pull(String sessionToken) async {
@@ -891,7 +889,7 @@ class SyncService {
             page.nextCursor.toInt(),
           );
         });
-        _dataRefreshController.add(null);
+        _emit(_dataRefreshController, null);
       }
       if (page.hasMore) continue;
       if (page.hasLiveEntities() &&
@@ -1101,7 +1099,11 @@ class SyncService {
 
   Future<void> _notifySyncStatus() async {
     final status = await getSyncStatus();
-    _syncStatusController.add(status);
+    _emit(_syncStatusController, status);
+  }
+
+  static void _emit<T>(StreamController<T> controller, T event) {
+    if (!controller.isClosed) controller.add(event);
   }
 
   void dispose() {

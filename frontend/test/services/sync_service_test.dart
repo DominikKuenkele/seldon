@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -219,6 +221,17 @@ Future<void> _syncUntilIdle(SyncService sync) async {
 }
 
 void main() {
+  test('starting does not wait for a server that never answers', () async {
+    final database = newInMemoryDatabase();
+    final hanging = Completer<http.Response>();
+    final sync = _syncService(database, (_) => hanging.future);
+
+    await sync.initialize().timeout(const Duration(seconds: 1));
+
+    expect((await sync.getSyncStatus()).isSyncing, isTrue);
+    sync.dispose();
+  });
+
   test('a command that keeps conflicting is rebased a bounded number of times, '
       'each time under a new id', () async {
     final database = newInMemoryDatabase();

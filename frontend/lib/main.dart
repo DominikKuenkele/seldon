@@ -135,7 +135,6 @@ class _AuthCheckerState extends State<AuthChecker> {
       if (mounted) Navigator.of(context).pushReplacementNamed('/auth');
       return;
     }
-    await _authService.ensureSession();
     if (mounted) Navigator.of(context).pushReplacementNamed('/shopping');
   }
 
