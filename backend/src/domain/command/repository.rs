@@ -198,6 +198,7 @@ pub trait ChangeLog: Send {
 #[async_trait]
 pub trait AccountRepository: Send {
     async fn is_guest(&mut self, user_id: Uuid) -> Result<bool, StorageError>;
+    async fn verified_email(&mut self, user_id: Uuid) -> Result<Option<String>, StorageError>;
     async fn memberships(&mut self, user_id: Uuid) -> Result<Vec<SharedEntity>, StorageError>;
     async fn transfer_history(&mut self, from: Uuid, to: Uuid) -> Result<(), StorageError>;
     async fn delete_user(&mut self, user_id: Uuid) -> Result<(), StorageError>;

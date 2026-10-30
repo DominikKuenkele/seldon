@@ -45,9 +45,8 @@ impl Handler {
             .await?;
         let sent = if self
             .repository
-            .direct_user_id(&registration.email)
+            .verified_email_in_use(&registration.email)
             .await?
-            .is_some()
         {
             self.mailer
                 .send_account_exists(&registration.email, device_language)

@@ -22,6 +22,7 @@ pub enum SharingError {
     NotFound,
     UserNotFound,
     LoginRequired,
+    OwnEmail,
     Storage(StorageError),
 }
 
@@ -81,10 +82,12 @@ impl Handler {
         if unit.accounts().is_guest(user_id).await? {
             return Err(SharingError::LoginRequired);
         }
-        let new_members = unit
-            .members()
-            .find_users_by_verified_email(&normalize_email(email))
-            .await?;
+        let email = normalize_email(email);
+        let own_email = unit.accounts().verified_email(user_id).await?;
+        if own_email.is_some_and(|own| normalize_email(&own) == email) {
+            return Err(SharingError::OwnEmail);
+        }
+        let new_members = unit.members().find_users_by_verified_email(&email).await?;
         if new_members.is_empty() {
             return Err(SharingError::UserNotFound);
         }

@@ -148,6 +148,9 @@ class ApiService {
         response.body.contains('login_required')) {
       throw SharingException(SharingError.loginRequired);
     }
+    if (response.statusCode == 409 && response.body.contains('own_email')) {
+      throw SharingException(SharingError.ownEmail);
+    }
     if (response.statusCode == 404 &&
         response.body.contains('user_not_found')) {
       throw SharingException(SharingError.userNotFound);
@@ -311,7 +314,14 @@ class ApiService {
   }
 }
 
-enum SharingError { userNotFound, notFound, loginRequired, offline, unknown }
+enum SharingError {
+  userNotFound,
+  ownEmail,
+  notFound,
+  loginRequired,
+  offline,
+  unknown,
+}
 
 class SharingException implements Exception {
   final SharingError error;
