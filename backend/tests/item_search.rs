@@ -66,6 +66,127 @@ async fn search_includes_items_the_user_has_used_active_or_historical() {
     );
 }
 
+fn names(suggestions: &[seldon::entities::item::ItemSuggestion]) -> Vec<&str> {
+    suggestions.iter().map(|s| s.name.as_str()).collect()
+}
+
+#[tokio::test]
+async fn search_ignores_umlauts_and_sharp_s_in_both_directions() {
+    let (pool, user_id) = setup().await;
+    let commands = command_handler(&pool);
+    let items = item_handler(&pool);
+
+    let basket_id = Uuid::new_v4();
+    create_basket(&commands, user_id, basket_id).await;
+    add_item(&commands, user_id, basket_id, Uuid::new_v4(), "Äpfel", 1).await;
+    add_item(&commands, user_id, basket_id, Uuid::new_v4(), "Grieß", 2).await;
+    add_item(
+        &commands,
+        user_id,
+        basket_id,
+        Uuid::new_v4(),
+        "Apfelsaft",
+        3,
+    )
+    .await;
+    add_item(
+        &commands,
+        user_id,
+        basket_id,
+        Uuid::new_v4(),
+        "Sossenbinder",
+        4,
+    )
+    .await;
+
+    let plain = items.search(user_id, "apfel", None).await.unwrap();
+    assert!(names(&plain).contains(&"Äpfel"), "{plain:?}");
+    let griess = items.search(user_id, "griess", None).await.unwrap();
+    assert_eq!(names(&griess), ["Grieß"]);
+    let umlaut = items.search(user_id, "äpfel", None).await.unwrap();
+    assert!(names(&umlaut).contains(&"Apfelsaft"), "{umlaut:?}");
+    let sosse = items.search(user_id, "soß", None).await.unwrap();
+    assert_eq!(names(&sosse), ["Sossenbinder"]);
+}
+
+#[tokio::test]
+async fn search_ignores_turkish_diacritics_in_both_directions() {
+    let (pool, user_id) = setup().await;
+    let commands = command_handler(&pool);
+    let items = item_handler(&pool);
+
+    let basket_id = Uuid::new_v4();
+    create_basket(&commands, user_id, basket_id).await;
+    add_item(
+        &commands,
+        user_id,
+        basket_id,
+        Uuid::new_v4(),
+        "Çiğ köfte",
+        1,
+    )
+    .await;
+    add_item(
+        &commands,
+        user_id,
+        basket_id,
+        Uuid::new_v4(),
+        "Kırmızı biber",
+        2,
+    )
+    .await;
+    add_item(&commands, user_id, basket_id, Uuid::new_v4(), "Seker", 3).await;
+
+    let cig = items.search(user_id, "cig kofte", None).await.unwrap();
+    assert_eq!(names(&cig), ["Çiğ köfte"]);
+    let kirmizi = items.search(user_id, "kirmizi", None).await.unwrap();
+    assert_eq!(names(&kirmizi), ["Kırmızı biber"]);
+    let seker = items.search(user_id, "şeker", None).await.unwrap();
+    assert_eq!(names(&seker), ["Seker"]);
+}
+
+#[tokio::test]
+async fn search_matches_inside_words_after_name_starts() {
+    let (pool, user_id) = setup().await;
+    let commands = command_handler(&pool);
+    let items = item_handler(&pool);
+
+    let basket_id = Uuid::new_v4();
+    create_basket(&commands, user_id, basket_id).await;
+    add_item(
+        &commands,
+        user_id,
+        basket_id,
+        Uuid::new_v4(),
+        "Hafermilch",
+        1,
+    )
+    .await;
+    add_item(&commands, user_id, basket_id, Uuid::new_v4(), "Milch", 2).await;
+
+    let results = items.search(user_id, "milch", None).await.unwrap();
+    assert_eq!(names(&results), ["Milch", "Hafermilch"]);
+}
+
+#[tokio::test]
+async fn search_ranks_more_bought_items_first() {
+    let (pool, user_id) = setup().await;
+    let commands = command_handler(&pool);
+    let items = item_handler(&pool);
+
+    let shop_id = Uuid::new_v4();
+    create_shop(&commands, user_id, shop_id).await;
+    let basket_id = Uuid::new_v4();
+    create_basket(&commands, user_id, basket_id).await;
+    add_item(&commands, user_id, basket_id, Uuid::new_v4(), "Tee", 1).await;
+    let teig = Uuid::new_v4();
+    add_item(&commands, user_id, basket_id, teig, "Teig", 2).await;
+    consume(&commands, user_id, basket_id, teig, shop_id, 3).await;
+
+    let results = items.search(user_id, "te", None).await.unwrap();
+    assert_eq!(names(&results), ["Teig", "Tee"]);
+}
+
 #[tokio::test]
 async fn delete_active_item_is_rejected_as_in_use() {
     let (pool, user_id) = setup().await;

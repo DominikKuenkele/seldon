@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::{
     domain::{error::StorageError, item::ItemRepository},
-    entities::item::ItemSuggestion,
+    entities::item::ItemCandidate,
 };
 
 pub struct PgItemRepository {
@@ -19,44 +19,54 @@ impl PgItemRepository {
 
 #[async_trait]
 impl ItemRepository for PgItemRepository {
-    #[tracing::instrument(skip_all, name = "db.items.search_used_by")]
-    async fn search_used_by(
+    #[tracing::instrument(skip_all, name = "db.items.candidates_used_by")]
+    async fn candidates_used_by(
         &self,
         user_id: Uuid,
-        canonical_prefix: &str,
         exclude_active_in_basket: Option<Uuid>,
         limit: i64,
-    ) -> Result<Vec<ItemSuggestion>, StorageError> {
-        let pattern = format!("{}%", escape_like(canonical_prefix));
-        let rows: Vec<(Uuid, String)> = sqlx::query_as(
-            "WITH latest AS ( \
-                 SELECT DISTINCT ON (bi.item_id) bi.item_id, bi.display_name \
+    ) -> Result<Vec<ItemCandidate>, StorageError> {
+        let rows: Vec<(Uuid, String, i64, i64)> = sqlx::query_as(
+            "WITH used AS ( \
+                 SELECT bi.id, bi.item_id, bi.display_name, bi.added_at \
                  FROM basket_items bi \
                  JOIN baskets b ON b.id = bi.basket_id AND b.deleted_at IS NULL \
-                 JOIN basket_members m ON m.basket_id = bi.basket_id AND m.user_id = $3 \
-                 JOIN items i ON i.id = bi.item_id \
-                 WHERE i.canonical_name LIKE $1 ESCAPE '\\' \
-                 ORDER BY bi.item_id, bi.added_at DESC \
+                 JOIN basket_members m ON m.basket_id = bi.basket_id AND m.user_id = $1 \
+             ), \
+             stats AS ( \
+                 SELECT u.item_id, \
+                     (ARRAY_AGG(u.display_name ORDER BY u.added_at DESC))[1] AS display_name, \
+                     COUNT(ch.id) AS purchases, \
+                     GREATEST(MAX(u.added_at), MAX(ch.consumed_at)) AS last_used \
+                 FROM used u \
+                 LEFT JOIN consumption_history ch ON ch.basket_item_id = u.id \
+                 GROUP BY u.item_id \
              ) \
-             SELECT l.item_id, l.display_name FROM latest l \
+             SELECT s.item_id, s.display_name, s.purchases, \
+                 (EXTRACT(EPOCH FROM s.last_used) * 1000)::BIGINT \
+             FROM stats s \
              WHERE NOT EXISTS ( \
                  SELECT 1 FROM basket_items bi \
-                 JOIN basket_members m ON m.basket_id = bi.basket_id AND m.user_id = $3 \
-                 WHERE bi.item_id = l.item_id AND bi.basket_id = $2 \
+                 JOIN basket_members m ON m.basket_id = bi.basket_id AND m.user_id = $1 \
+                 WHERE bi.item_id = s.item_id AND bi.basket_id = $2 \
                  AND bi.removed_at IS NULL \
              ) \
-             ORDER BY l.display_name \
-             LIMIT $4",
+             ORDER BY s.last_used DESC, s.item_id \
+             LIMIT $3",
         )
-        .bind(pattern)
-        .bind(exclude_active_in_basket)
         .bind(user_id)
+        .bind(exclude_active_in_basket)
         .bind(limit)
         .fetch_all(&self.pool)
         .await?;
         Ok(rows
             .into_iter()
-            .map(|(id, name)| ItemSuggestion { id, name })
+            .map(|(id, name, purchases, last_used_ms)| ItemCandidate {
+                id,
+                name,
+                purchases,
+                last_used_ms,
+            })
             .collect())
     }
 
@@ -106,11 +116,4 @@ impl ItemRepository for PgItemRepository {
         .fetch_one(&self.pool)
         .await?)
     }
-}
-
-fn escape_like(value: &str) -> String {
-    value
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_")
 }

@@ -2742,6 +2742,7 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+ "unicode-normalization",
  "uuid",
  "webauthn-authenticator-rs",
  "webauthn-rs",
