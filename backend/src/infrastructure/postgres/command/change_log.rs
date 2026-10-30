@@ -12,6 +12,7 @@ type SyncChangeRow = (
     ChangeOperation,
     i64,
     Option<Json<serde_json::Value>>,
+    i64,
 );
 use crate::{
     domain::{command::ChangeLog, error::StorageError},
@@ -92,7 +93,8 @@ impl ChangeLog for PgCommandUnitOfWork {
         limit: i64,
     ) -> Result<Vec<Change>, StorageError> {
         let rows: Vec<SyncChangeRow> = sqlx::query_as(
-            "SELECT cursor, command_id, entity_type, entity_id, operation, version, snapshot \
+            "SELECT cursor, command_id, entity_type, entity_id, operation, version, snapshot, \
+             (EXTRACT(EPOCH FROM created_at) * 1000)::BIGINT \
              FROM sync_changes WHERE user_id = $1 AND cursor > $2 \
              ORDER BY cursor LIMIT $3",
         )
@@ -103,7 +105,17 @@ impl ChangeLog for PgCommandUnitOfWork {
         .await?;
 
         let mut changes = Vec::with_capacity(rows.len());
-        for (cursor, command_id, entity_type, entity_id, operation, version, snapshot) in rows {
+        for (
+            cursor,
+            command_id,
+            entity_type,
+            entity_id,
+            operation,
+            version,
+            snapshot,
+            created_at_ms,
+        ) in rows
+        {
             let snapshot: Option<SnapshotJson> = match snapshot {
                 Some(Json(value)) if operation == ChangeOperation::Upsert => {
                     Some(serde_json::from_value(value)?)
@@ -125,6 +137,7 @@ impl ChangeLog for PgCommandUnitOfWork {
             changes.push(Change {
                 cursor,
                 command_id,
+                created_at_ms,
                 entity,
             });
         }

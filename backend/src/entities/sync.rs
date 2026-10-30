@@ -6,6 +6,7 @@ use crate::entities::{basket::BasketSnapshot, membership::SharedEntity, shop::Sh
 pub struct Change {
     pub cursor: i64,
     pub command_id: Uuid,
+    pub created_at_ms: i64,
     pub entity: ChangedEntity,
 }
 
