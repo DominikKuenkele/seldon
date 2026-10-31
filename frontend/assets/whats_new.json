@@ -1,7 +1,7 @@
 {
   "entries": [
     {
-      "release": null,
+      "release": "1.2.0+4",
       "icon": "widgets",
       "action": "none",
       "en": {
@@ -14,7 +14,7 @@
       }
     },
     {
-      "release": null,
+      "release": "1.2.0+4",
       "icon": "edit",
       "action": "none",
       "en": {
@@ -27,7 +27,7 @@
       }
     },
     {
-      "release": null,
+      "release": "1.2.0+4",
       "icon": "restore",
       "action": "recentlyRemoved",
       "en": {
@@ -40,7 +40,7 @@
       }
     },
     {
-      "release": null,
+      "release": "1.2.0+4",
       "icon": "recommend",
       "action": "none",
       "en": {

@@ -1,0 +1,4 @@
+• Widget für den Startbildschirm: Deine Liste in der Reihenfolge des Ladens, zum Abhaken, Löschen und Hinzufügen, ohne die App zu öffnen.
+• Mengen ändern: Tippe auf einen Eintrag, um seine Menge zu ändern.
+• Zuletzt entfernt: Versehentlich Abgehaktes oder Gelöschtes zurückholen, auch von anderen.
+• Empfehlungen: Oben rechts einschalten: Was wahrscheinlich fällig ist, steht an seinem Platz in der Liste.
