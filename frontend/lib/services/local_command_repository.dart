@@ -64,41 +64,59 @@ class LocalCommandRepository {
     String? canonicalItemId,
     required String deviceId,
   }) async {
-    final basketItemId = _uuid.v4();
     final db = await _database.database;
-    await db.transaction((transaction) async {
-      final expectedVersion = await _bumpBasketVersion(transaction, basketId);
-      final command = CommandEnvelope(
-        commandId: _uuid.v4(),
+    return db.transaction(
+      (transaction) => _addBasketItem(
+        transaction,
+        basketId: basketId,
+        name: name,
+        amount: amount,
+        canonicalItemId: canonicalItemId,
         deviceId: deviceId,
-        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
-        addBasketItem: AddBasketItem(
-          basketId: basketId,
-          basketItemId: basketItemId,
-          itemName: name.trim(),
-          amount: amount.trim(),
-          expectedBasketVersion: Int64(expectedVersion),
-        ),
-      );
-      final nextOrder =
-          Sqflite.firstIntValue(
-            await transaction.rawQuery(
-              'SELECT COALESCE(MAX(display_order), -1) + 1 FROM basket_items WHERE basket_id = ?',
-              [basketId],
-            ),
-          ) ??
-          0;
-      await transaction.insert('basket_items', {
-        'id': basketItemId,
-        'basket_id': basketId,
-        'canonical_item_id':
-            canonicalItemId ?? await knownCanonicalItemId(transaction, name),
-        'name': name.trim(),
-        'amount': amount.trim(),
-        'display_order': nextOrder,
-      });
-      await _enqueue(transaction, command);
+      ),
+    );
+  }
+
+  Future<String> _addBasketItem(
+    Transaction transaction, {
+    required String basketId,
+    required String name,
+    required String amount,
+    required String? canonicalItemId,
+    required String deviceId,
+  }) async {
+    final basketItemId = _uuid.v4();
+    final expectedVersion = await _bumpBasketVersion(transaction, basketId);
+    final command = CommandEnvelope(
+      commandId: _uuid.v4(),
+      deviceId: deviceId,
+      clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+      addBasketItem: AddBasketItem(
+        basketId: basketId,
+        basketItemId: basketItemId,
+        itemName: name.trim(),
+        amount: amount.trim(),
+        expectedBasketVersion: Int64(expectedVersion),
+      ),
+    );
+    final nextOrder =
+        Sqflite.firstIntValue(
+          await transaction.rawQuery(
+            'SELECT COALESCE(MAX(display_order), -1) + 1 FROM basket_items WHERE basket_id = ?',
+            [basketId],
+          ),
+        ) ??
+        0;
+    await transaction.insert('basket_items', {
+      'id': basketItemId,
+      'basket_id': basketId,
+      'canonical_item_id':
+          canonicalItemId ?? await knownCanonicalItemId(transaction, name),
+      'name': name.trim(),
+      'amount': amount.trim(),
+      'display_order': nextOrder,
     });
+    await _enqueue(transaction, command);
     return basketItemId;
   }
 
@@ -427,17 +445,26 @@ class LocalCommandRepository {
     RemovedItem removed, {
     required String deviceId,
   }) async {
-    await addBasketItem(
-      basketId: removed.basketId,
-      name: removed.name,
-      amount: removed.amount,
-      canonicalItemId: removed.canonicalItemId.isEmpty
-          ? null
-          : removed.canonicalItemId,
-      deviceId: deviceId,
-    );
     final db = await _database.database;
-    await db.delete('removed_items', where: 'id = ?', whereArgs: [removed.id]);
+    // Gone already when a second tap comes in: it must not add the item again.
+    await db.transaction((transaction) async {
+      final taken = await transaction.delete(
+        'removed_items',
+        where: 'id = ?',
+        whereArgs: [removed.id],
+      );
+      if (taken == 0) return;
+      await _addBasketItem(
+        transaction,
+        basketId: removed.basketId,
+        name: removed.name,
+        amount: removed.amount,
+        canonicalItemId: removed.canonicalItemId.isEmpty
+            ? null
+            : removed.canonicalItemId,
+        deviceId: deviceId,
+      );
+    });
   }
 
   Future<void> _enqueue(Transaction transaction, CommandEnvelope command) {

@@ -53,7 +53,9 @@ class ShopLocationService {
     _checking = true;
     try {
       if (!await _source.hasPermission()) return;
-      final position = await _source.currentPosition();
+      final position = await _source.currentPosition(
+        accurateTo: shopRadiusMeters,
+      );
       if (position == null ||
           (position.accuracyMeters ?? 0) > shopRadiusMeters) {
         return;

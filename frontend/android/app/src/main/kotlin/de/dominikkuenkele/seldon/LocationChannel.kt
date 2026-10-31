@@ -64,7 +64,7 @@ class LocationChannel(private val activity: Activity) :
         when (call.method) {
             "hasPermission" -> result.success(hasPermission())
             "requestPermission" -> requestPermission(result)
-            "currentPosition" -> currentPosition(result)
+            "currentPosition" -> currentPosition(call.argument<Double>("accurateTo"), result)
             else -> result.notImplemented()
         }
     }
@@ -95,13 +95,15 @@ class LocationChannel(private val activity: Activity) :
         )
     }
 
-    // Every provider at once: indoors GPS often finds nothing, while the network does.
-    private fun currentPosition(result: MethodChannel.Result) {
+    // Every provider at once: indoors GPS often finds nothing, while the network does. The
+    // network usually answers first but too roughly, so only an accurate fix ends the wait.
+    private fun currentPosition(accurateTo: Double?, result: MethodChannel.Result) {
         val providers = enabledProviders()
         if (!hasPermission() || providers.isEmpty()) return result.success(null)
 
         var answered = false
         var pending = providers.size
+        var best: Location? = null
         val cancellation = CancellationSignal()
         val handler = Handler(Looper.getMainLooper())
         val singleUpdates = mutableListOf<LocationListener>()
@@ -115,9 +117,11 @@ class LocationChannel(private val activity: Activity) :
         }
         fun received(location: Location?) {
             pending--
-            if (location != null || pending == 0) answer(location)
+            if (location != null && (best == null || accuracyOf(location) < accuracyOf(best!!))) best = location
+            val accurate = best?.let { accurateTo == null || accuracyOf(it) <= accurateTo } ?: false
+            if (accurate || pending == 0) answer(best)
         }
-        handler.postDelayed({ answer(null) }, FIX_TIMEOUT_MS)
+        handler.postDelayed({ answer(best) }, FIX_TIMEOUT_MS)
         try {
             for (provider in providers) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -133,6 +137,9 @@ class LocationChannel(private val activity: Activity) :
             answer(null)
         }
     }
+
+    private fun accuracyOf(location: Location) =
+        if (location.hasAccuracy()) location.accuracy.toDouble() else Double.MAX_VALUE
 
     private fun listener(onFix: (Location) -> Unit) = object : LocationListener {
         override fun onLocationChanged(location: Location) = onFix(location)
