@@ -16,6 +16,7 @@ class ListWidgetContent(
     val emptyText: String,
     val unsortedLabel: String,
     val asOf: String,
+    val refreshing: Boolean,
 ) {
     class Item(val id: String, val name: String, val amount: String, val ticked: Boolean)
 
@@ -54,6 +55,7 @@ class ListWidgetContent(
                 emptyText = json.optString("emptyText"),
                 unsortedLabel = json.optString("unsortedLabel"),
                 asOf = json.optString("asOf"),
+                refreshing = json.optBoolean("refreshing"),
             )
         }
 
@@ -64,6 +66,9 @@ class ListWidgetContent(
                     if (item.optString("id") == itemId) item.put("ticked", true)
                 }
             }
+
+        fun markRefreshing(preferences: SharedPreferences, widgetId: Int) =
+            editItems(preferences, widgetId) { put("refreshing", true) }
 
         fun withoutItem(preferences: SharedPreferences, widgetId: Int, itemId: String) =
             editItems(preferences, widgetId) { items ->

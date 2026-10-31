@@ -13,4 +13,6 @@
     <string name="list_widget_preview_basket">Weekly</string>
     <string name="list_widget_preview_shop">Market</string>
     <string name="list_widget_delete">Delete</string>
+    <string name="list_widget_refresh">Update</string>
+    <string name="list_widget_refreshing">Updating…</string>
 </resources>

@@ -123,6 +123,8 @@ itself: the size launchers report is too small.
   home screen. Started directly by the widget: Android 12+ blocks activities started from
   a callback. The app reloads when it comes back to the foreground, since the popups and
   the callback write to the same database.
+- The time's refresh button syncs in the background engine and shows "updating" until
+  Dart publishes again, which it does even when the sync failed.
 - Every other tap opens the app on that list and shop.
 - The widget picker shows `res/layout/list_widget_preview.xml` (Android 12+), a plain copy
   of the layout with example content: change it along with `ListWidget`.

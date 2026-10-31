@@ -143,14 +143,7 @@ class ListWidget : GlanceAppWidget() {
                             }
                         }
                     }
-                    if (content.asOf.isNotEmpty()) {
-                        Text(
-                            text = content.asOf,
-                            style = serif(11.sp, textGray),
-                            modifier = GlanceModifier.padding(top = 6.dp, end = 14.dp)
-                                .background(white).padding(horizontal = 4.dp),
-                        )
-                    }
+                    RefreshButton(context, content)
                 }
                 BottomBar(content, ::popup)
             }
@@ -225,6 +218,29 @@ class ListWidget : GlanceAppWidget() {
                 }
             }
             if (row.hasBottomLine) Line()
+        }
+    }
+
+    @Composable
+    private fun RefreshButton(context: Context, content: ListWidgetContent) {
+        Box(modifier = GlanceModifier.padding(top = 2.dp, end = 10.dp)) {
+            Row(
+                modifier = GlanceModifier.background(white).padding(horizontal = 4.dp, vertical = 4.dp)
+                    .clickable(actionRunCallback<Refresh>()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!content.refreshing) {
+                    Image(
+                        provider = ImageProvider(R.drawable.widget_refresh),
+                        contentDescription = context.getString(R.string.list_widget_refresh),
+                        modifier = GlanceModifier.size(14.dp),
+                    )
+                }
+                val label = if (content.refreshing) context.getString(R.string.list_widget_refreshing) else content.asOf
+                if (label.isNotEmpty()) {
+                    Text(label, style = serif(11.sp, textGray), modifier = GlanceModifier.padding(start = 4.dp))
+                }
+            }
         }
     }
 
@@ -326,5 +342,18 @@ class Delete : ActionCallback {
             context,
             Uri.parse("seldon-widget://remove?widget=$widgetId&item=${Uri.encode(item)}"),
         )
+    }
+}
+
+/** Shows that it's updating until Dart publishes again, whether the sync worked or not. */
+class Refresh : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
+        val preferences = HomeWidgetPlugin.getData(context)
+        if (!WidgetCallback.ready(context)) return
+        if (ListWidgetContent.read(preferences, widgetId)?.refreshing != false) return
+        ListWidgetContent.markRefreshing(preferences, widgetId)
+        ListWidget().update(context, glanceId)
+        WidgetCallback.send(context, Uri.parse("seldon-widget://refresh"))
     }
 }

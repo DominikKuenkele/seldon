@@ -268,6 +268,10 @@ Future<void> homeWidgetCallback(Uri? uri) async {
       await publishHomeWidgets();
     case 'sync':
       await syncFromWidget();
+    // Publishing even when the sync failed ends the widget's "updating".
+    case 'refresh':
+      await syncFromWidget();
+      await publishHomeWidgets();
   }
 }
 
