@@ -279,6 +279,8 @@ the majority. It's only UI gating; the server enforces access.
   to fail the next push or pull in specific ways. The scenarios cover offline edits,
   conflicts, sharing races, restarts mid-push, guest merges and account changes.
 - Dependencies are injected only for testability; the app uses the default singletons.
+  `ShoppingListScreen` takes its services the same way, so `test/screens/` renders it
+  with `FakeApi` and `FakeSync`.
 
 ## Known gaps
 
