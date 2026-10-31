@@ -100,6 +100,17 @@
   "emptyNoShops": "No shops yet",
   "settings": "Settings",
   "about": "About",
+  "recentlyRemoved": "Recently removed",
+  "restoreItem": "Put back on the list",
+  "removedConsumed": "ticked off",
+  "removedDeleted": "deleted",
+  "removedElsewhere": "removed on another device",
+  "removedAgo": "{minutes, plural, =0{just now} =1{1 min ago} other{{minutes} min ago}}",
+  "@removedAgo": {
+    "placeholders": {
+      "minutes": {"type": "int"}
+    }
+  },
   "updateRecommended": "Update available",
   "updateRecommendedApp": "Update Seldon wherever you installed it from",
   "updateRecommendedWeb": "Reload the page to get the latest version",

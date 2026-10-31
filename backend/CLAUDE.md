@@ -36,6 +36,8 @@ follows this split.
   `version_conflict`, never merged.
 - `processed_commands (user_id, command_id)` makes commands idempotent: a retry replays
   the stored outcome.
+- Each pulled change carries `created_at_ms`, the server time it was logged, so the app
+  can tell how recent a removal by someone else is.
 - **One global lock** (`pg_advisory_xact_lock`) serializes every command and sharing
   transaction. A command appends to the log of every member of what it touches, and the
   cursor is assigned at insert, not at commit: without the lock, two transactions could

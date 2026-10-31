@@ -153,6 +153,8 @@ message SyncStateResponse {
 message ChangeEnvelope {
   int64 cursor = 1;
   string command_id = 2;
+  // By the server's clock; 0 from servers that predate it.
+  int64 created_at_ms = 3;
   oneof change {
     BasketChange basket = 10;
     ShopChange shop = 11;

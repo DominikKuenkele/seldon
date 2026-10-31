@@ -57,7 +57,7 @@ class DatabaseService {
     );
   }
 
-  static const _schemaVersion = 3;
+  static const _schemaVersion = 4;
 
   static Future<void> _upgradeSchema(
     Database db,
@@ -76,6 +76,21 @@ class DatabaseService {
       // log replayed from the start brings them back.
       await db.update('sync_state', {'value': 0});
     }
+    if (oldVersion < 4) await _createRemovedItems(db);
+  }
+
+  static Future<void> _createRemovedItems(Database db) async {
+    await db.execute('''
+      CREATE TABLE removed_items (
+        id TEXT PRIMARY KEY,
+        basket_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        amount TEXT NOT NULL DEFAULT '',
+        canonical_item_id TEXT NOT NULL DEFAULT '',
+        reason TEXT NOT NULL CHECK (reason IN ('consumed', 'deleted', 'elsewhere')),
+        removed_at INTEGER NOT NULL
+      )
+    ''');
   }
 
   static Future<void> _createSchema(Database db, int version) async {
@@ -144,6 +159,7 @@ class DatabaseService {
     await db.execute(
       'CREATE INDEX idx_outbox_state_sequence ON outbox_commands(state, sequence)',
     );
+    await _createRemovedItems(db);
   }
 
   Future<void> close() async {
@@ -159,6 +175,7 @@ class DatabaseService {
     final db = await database;
     await db.transaction((transaction) async {
       await transaction.delete('basket_items');
+      await transaction.delete('removed_items');
       await transaction.delete('baskets');
       await transaction.delete('shops');
       await transaction.delete('sync_state');
@@ -169,6 +186,7 @@ class DatabaseService {
     final db = await database;
     await db.transaction((transaction) async {
       await transaction.delete('basket_items');
+      await transaction.delete('removed_items');
       await transaction.delete('baskets');
       await transaction.delete('shops');
       await transaction.delete('outbox_commands');
@@ -182,6 +200,7 @@ class DatabaseService {
     final db = await database;
     await db.transaction((transaction) async {
       await transaction.delete('basket_items');
+      await transaction.delete('removed_items');
       await transaction.delete('baskets');
       await transaction.delete('shops');
       await transaction.delete('sync_state');

@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seldon/models/basket.dart';
 import 'package:seldon/models/basket_metadata.dart';
+import 'package:seldon/models/removed_item.dart';
 import 'package:seldon/models/shop_metadata.dart';
 import 'package:seldon/services/api_service.dart';
+import 'package:seldon/services/removed_items.dart';
 import 'package:seldon/services/shopping_lists.dart';
 
 import '../support/fakes.dart';
@@ -69,6 +71,22 @@ class FakeApi implements ApiService {
 
   @override
   Future<List<String>> shopItemOrder(String shopId) async => [];
+
+  final List<RemovedItem> removed = [];
+
+  @override
+  Future<List<RemovedItem>> recentlyRemoved(String basketId) async => [
+    for (final item in removed)
+      if (item.basketId == basketId &&
+          DateTime.now().difference(item.removedAt) < removedItemsWindow)
+        item,
+  ];
+
+  @override
+  Future<void> restoreRemovedItem(RemovedItem item) async {
+    removed.remove(item);
+    (items[item.basketId] ??= []).add(item.name);
+  }
 
   @override
   Future<String> createBasket(String name) async {
@@ -367,4 +385,47 @@ void main() {
       ]);
     },
   );
+
+  RemovedItem removedFrom(String basketId, String name, DateTime at) =>
+      RemovedItem(
+        id: name,
+        basketId: basketId,
+        name: name,
+        amount: '',
+        canonicalItemId: '',
+        reason: RemovalReason.deleted,
+        removedAt: at,
+      );
+
+  test(
+    'offers the current list\'s recently removed items to restore',
+    () async {
+      api.removed.addAll([
+        removedFrom('home', 'Eggs', DateTime.now()),
+        removedFrom('party', 'Cake', DateTime.now()),
+      ]);
+      await lists.reload();
+
+      expect(lists.recentlyRemoved.map((item) => item.name), ['Eggs']);
+
+      await lists.restoreRemovedItem(lists.recentlyRemoved.single);
+
+      expect(lists.recentlyRemoved, isEmpty);
+      expect(itemNames(lists), ['Milk', 'Bread', 'Eggs']);
+    },
+  );
+
+  test('the offer ends on its own once the entry is too old', () async {
+    final almostExpired = DateTime.now().subtract(
+      removedItemsWindow - const Duration(milliseconds: 200),
+    );
+    api.removed.add(removedFrom('home', 'Eggs', almostExpired));
+    await lists.reload();
+    expect(lists.recentlyRemoved, hasLength(1));
+
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    await pumpEventQueue();
+
+    expect(lists.recentlyRemoved, isEmpty);
+  });
 }

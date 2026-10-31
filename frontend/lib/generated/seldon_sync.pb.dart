@@ -1870,12 +1870,14 @@ class ChangeEnvelope extends $pb.GeneratedMessage {
   factory ChangeEnvelope({
     $fixnum.Int64? cursor,
     $core.String? commandId,
+    $fixnum.Int64? createdAtMs,
     BasketChange? basket,
     ShopChange? shop,
   }) {
     final result = ChangeEnvelope._();
     if (cursor != null) result.cursor = cursor;
     if (commandId != null) result.commandId = commandId;
+    if (createdAtMs != null) result.createdAtMs = createdAtMs;
     if (basket != null) result.basket = basket;
     if (shop != null) result.shop = shop;
     return result;
@@ -1903,6 +1905,7 @@ class ChangeEnvelope extends $pb.GeneratedMessage {
     ..oo(0, [10, 11])
     ..aInt64(1, _omitFieldNames ? '' : 'cursor')
     ..aOS(2, _omitFieldNames ? '' : 'commandId')
+    ..aInt64(3, _omitFieldNames ? '' : 'createdAtMs')
     ..aOM<BasketChange>(10, _omitFieldNames ? '' : 'basket',
         subBuilder: BasketChange.$_createMessage)
     ..aOM<ShopChange>(11, _omitFieldNames ? '' : 'shop',
@@ -1957,27 +1960,37 @@ class ChangeEnvelope extends $pb.GeneratedMessage {
   @$pb.TagNumber(2)
   void clearCommandId() => $_clearField(2);
 
+  /// By the server's clock; 0 from servers that predate it.
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get createdAtMs => $_getI64(2);
+  @$pb.TagNumber(3)
+  set createdAtMs($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasCreatedAtMs() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearCreatedAtMs() => $_clearField(3);
+
   @$pb.TagNumber(10)
-  BasketChange get basket => $_getN(2);
+  BasketChange get basket => $_getN(3);
   @$pb.TagNumber(10)
   set basket(BasketChange value) => $_setField(10, value);
   @$pb.TagNumber(10)
-  $core.bool hasBasket() => $_has(2);
+  $core.bool hasBasket() => $_has(3);
   @$pb.TagNumber(10)
   void clearBasket() => $_clearField(10);
   @$pb.TagNumber(10)
-  BasketChange ensureBasket() => $_ensure(2);
+  BasketChange ensureBasket() => $_ensure(3);
 
   @$pb.TagNumber(11)
-  ShopChange get shop => $_getN(3);
+  ShopChange get shop => $_getN(4);
   @$pb.TagNumber(11)
   set shop(ShopChange value) => $_setField(11, value);
   @$pb.TagNumber(11)
-  $core.bool hasShop() => $_has(3);
+  $core.bool hasShop() => $_has(4);
   @$pb.TagNumber(11)
   void clearShop() => $_clearField(11);
   @$pb.TagNumber(11)
-  ShopChange ensureShop() => $_ensure(3);
+  ShopChange ensureShop() => $_ensure(4);
 }
 
 class BasketChange extends $pb.GeneratedMessage {

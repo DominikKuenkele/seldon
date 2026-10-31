@@ -290,6 +290,7 @@ fn to_wire_change(change: Change) -> ChangeEnvelope {
     ChangeEnvelope {
         cursor: change.cursor,
         command_id: change.command_id.to_string(),
+        created_at_ms: change.created_at_ms,
         change: Some(change_payload),
     }
 }

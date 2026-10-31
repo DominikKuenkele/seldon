@@ -9,8 +9,10 @@ import 'package:seldon/generated/seldon_sync.pb.dart';
 import 'package:seldon/constants/app_version.dart';
 import 'package:seldon/services/app_update.dart';
 import 'package:seldon/services/auth_service.dart';
+import 'package:seldon/models/removed_item.dart';
 import 'package:seldon/services/database.dart';
 import 'package:seldon/services/local_command_repository.dart';
+import 'package:seldon/services/removed_items.dart';
 import 'package:seldon/services/sync_service.dart';
 
 import '../support/fakes.dart';
@@ -192,6 +194,67 @@ class DriftedLogServer {
     );
   }
 }
+
+/// Hands out [changes] one per pull, and accepts every pushed command.
+class ScriptedLogServer {
+  ScriptedLogServer(this.changes);
+
+  final List<ChangeEnvelope> changes;
+
+  Future<http.Response> handle(http.Request request) async {
+    if (request.url.path == '/sync') {
+      final push = PushCommandsRequest.fromBuffer(request.bodyBytes);
+      return _protobuf(
+        PushCommandsResponse(
+          results: [
+            for (final command in push.commands)
+              CommandResult(
+                commandId: command.commandId,
+                status: CommandStatus.COMMAND_STATUS_ACCEPTED,
+              ),
+          ],
+        ),
+      );
+    }
+    final pull = PullChangesRequest.fromBuffer(request.bodyBytes);
+    final next = changes
+        .where((change) => change.cursor > pull.afterCursor)
+        .take(1)
+        .toList();
+    return _protobuf(
+      PullChangesResponse(
+        changes: next,
+        nextCursor: next.isEmpty ? pull.afterCursor : next.single.cursor,
+      ),
+    );
+  }
+}
+
+ChangeEnvelope basketVersion(
+  int cursor,
+  String basketId,
+  List<String> itemNames, {
+  DateTime? at,
+}) => ChangeEnvelope(
+  cursor: Int64(cursor),
+  commandId: 'someone-else-$cursor',
+  createdAtMs: Int64((at ?? DateTime.now()).millisecondsSinceEpoch),
+  basket: BasketChange(
+    operation: ChangeOperation.CHANGE_OPERATION_UPSERT,
+    basketId: basketId,
+    version: Int64(cursor),
+    snapshot: BasketSnapshot(
+      id: basketId,
+      name: 'Weekly',
+      version: Int64(cursor),
+      memberCount: 2,
+      items: [
+        for (final name in itemNames)
+          BasketItemSnapshot(id: 'item-$name', name: name),
+      ],
+    ),
+  ),
+);
 
 http.Response _protobuf(GeneratedMessage message) =>
     http.Response.bytes(message.writeToBuffer(), 200);
@@ -391,4 +454,110 @@ void main() {
       sync.dispose();
     },
   );
+
+  group('removals by other members', () {
+    Future<List<String>> removedOnOtherDevices(
+      DatabaseService database,
+      String basketId,
+    ) async => [
+      for (final item in await recentlyRemoved(
+        await database.database,
+        basketId,
+      ))
+        if (item.reason == RemovalReason.elsewhere) item.name,
+    ];
+
+    Future<void> syncAll(SyncService sync, int pulls) async {
+      for (var i = 0; i < pulls; i++) {
+        await sync.sync(force: true);
+      }
+    }
+
+    test('are remembered with the time the server saw them', () async {
+      final database = newInMemoryDatabase();
+      final removedAt = DateTime.now().subtract(const Duration(minutes: 5));
+      final server = ScriptedLogServer([
+        basketVersion(1, 'weekly', ['Milk', 'Bread']),
+        basketVersion(2, 'weekly', ['Milk'], at: removedAt),
+      ]);
+      final sync = _syncService(database, server.handle);
+
+      await syncAll(sync, 2);
+
+      final removed = await recentlyRemoved(await database.database, 'weekly');
+      expect(removed.single.name, 'Bread');
+      expect(removed.single.reason, RemovalReason.elsewhere);
+      expect(
+        removed.single.removedAt.millisecondsSinceEpoch,
+        removedAt.millisecondsSinceEpoch,
+      );
+      sync.dispose();
+    });
+
+    test('are not remembered when older than half an hour, or from a server '
+        'that sends no time', () async {
+      final database = newInMemoryDatabase();
+      final server = ScriptedLogServer([
+        basketVersion(1, 'weekly', ['Milk', 'Bread', 'Eggs']),
+        basketVersion(2, 'weekly', [
+          'Milk',
+          'Eggs',
+        ], at: DateTime.now().subtract(removedItemsWindow)),
+        basketVersion(3, 'weekly', ['Milk'])..clearCreatedAtMs(),
+      ]);
+      final sync = _syncService(database, server.handle);
+
+      await syncAll(sync, 3);
+
+      expect(await removedOnOtherDevices(database, 'weekly'), isEmpty);
+      sync.dispose();
+    });
+
+    test('never include our own removals or additions', () async {
+      final database = newInMemoryDatabase();
+      final server = ScriptedLogServer([
+        basketVersion(1, 'weekly', ['Milk', 'Bread']),
+      ]);
+      final sync = _syncService(database, server.handle);
+      await syncAll(sync, 1);
+
+      final commands = LocalCommandRepository(database: database);
+      await commands.addBasketItem(
+        basketId: 'weekly',
+        name: 'Eggs',
+        deviceId: device,
+      );
+      await commands.removeBasketItem(
+        basketId: 'weekly',
+        basketItemId: 'item-Bread',
+        deviceId: device,
+      );
+      final db = await database.database;
+      final ownRemoval =
+          (await db.query(
+                'outbox_commands',
+                orderBy: 'sequence DESC',
+                limit: 1,
+              )).single['command_id']
+              as String;
+      server.changes.addAll([
+        basketVersion(2, 'weekly', ['Milk', 'Bread']),
+        ChangeEnvelope(
+          cursor: Int64(3),
+          commandId: ownRemoval,
+          createdAtMs: Int64(DateTime.now().millisecondsSinceEpoch),
+          basket: basketVersion(3, 'weekly', ['Milk']).basket,
+        ),
+      ]);
+
+      await syncAll(sync, 3);
+
+      expect(await removedOnOtherDevices(database, 'weekly'), isEmpty);
+      final removed = await recentlyRemoved(db, 'weekly');
+      expect(removed.map((item) => (item.name, item.reason)), [
+        ('Bread', RemovalReason.deleted),
+      ]);
+      sync.dispose();
+    });
+  });
 }

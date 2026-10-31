@@ -2,8 +2,10 @@ import 'dart:convert';
 
 import '../models/basket.dart';
 import '../models/basket_metadata.dart';
+import '../models/removed_item.dart';
 import '../models/shop_metadata.dart';
 import 'database.dart';
+import 'removed_items.dart' as removed_items;
 
 class ReplicaRepository {
   ReplicaRepository({DatabaseService? database})
@@ -98,6 +100,9 @@ class ReplicaRepository {
     if (latitude == null || longitude == null) return null;
     return GeoPoint(latitude, longitude);
   }
+
+  Future<List<RemovedItem>> recentlyRemoved(String basketId) async =>
+      removed_items.recentlyRemoved(await _database.database, basketId);
 
   Future<List<String>> shopItemOrder(String shopId) async {
     final db = await _database.database;

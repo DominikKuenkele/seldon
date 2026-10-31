@@ -614,6 +614,7 @@ const ChangeEnvelope$json = {
   '2': [
     {'1': 'cursor', '3': 1, '4': 1, '5': 3, '10': 'cursor'},
     {'1': 'command_id', '3': 2, '4': 1, '5': 9, '10': 'commandId'},
+    {'1': 'created_at_ms', '3': 3, '4': 1, '5': 3, '10': 'createdAtMs'},
     {
       '1': 'basket',
       '3': 10,
@@ -641,9 +642,10 @@ const ChangeEnvelope$json = {
 /// Descriptor for `ChangeEnvelope`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List changeEnvelopeDescriptor = $convert.base64Decode(
     'Cg5DaGFuZ2VFbnZlbG9wZRIWCgZjdXJzb3IYASABKANSBmN1cnNvchIdCgpjb21tYW5kX2lkGA'
-    'IgASgJUgljb21tYW5kSWQSNgoGYmFza2V0GAogASgLMhwuc2VsZG9uLnN5bmMudjEuQmFza2V0'
-    'Q2hhbmdlSABSBmJhc2tldBIwCgRzaG9wGAsgASgLMhouc2VsZG9uLnN5bmMudjEuU2hvcENoYW'
-    '5nZUgAUgRzaG9wQggKBmNoYW5nZQ==');
+    'IgASgJUgljb21tYW5kSWQSIgoNY3JlYXRlZF9hdF9tcxgDIAEoA1ILY3JlYXRlZEF0TXMSNgoG'
+    'YmFza2V0GAogASgLMhwuc2VsZG9uLnN5bmMudjEuQmFza2V0Q2hhbmdlSABSBmJhc2tldBIwCg'
+    'RzaG9wGAsgASgLMhouc2VsZG9uLnN5bmMudjEuU2hvcENoYW5nZUgAUgRzaG9wQggKBmNoYW5n'
+    'ZQ==');
 
 @$core.Deprecated('Use basketChangeDescriptor instead')
 const BasketChange$json = {
