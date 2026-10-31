@@ -195,9 +195,9 @@ build_android:
     action: prepare
   image: $FLUTTER_IMAGE
   variables:
-    # F-Droid's build path and pub cache (see fdroid/): the Dart AOT library and the
-    # native plugin libraries embed them, so building anywhere else makes our APK differ
-    # from F-Droid's and their verification fails.
+    # F-Droid's build path and pub cache (see its recipe in fdroiddata): the Dart AOT
+    # library and the native plugin libraries embed them, so building anywhere else makes
+    # our APK differ from F-Droid's and their verification fails.
     BUILD_DIR: /home/vagrant/build/$ANDROID_PACKAGE
     PUB_CACHE: /home/vagrant/build/$ANDROID_PACKAGE/frontend/.pub-cache
   script:

@@ -61,9 +61,10 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
   users can switch stores. CI builds the APK at F-Droid's build path with the same
   Flutter version (`FLUTTER_VERSION` in `.gitlab-ci.yml`, image from
   `ci/flutter-android/`). Images are built on the runner's own rootless Docker daemon
-  (`ci/build-image.sh`), whose build cache persists between jobs. `fdroid/` holds our
-  copy of the F-Droid recipe; the live one is in fdroiddata, and F-Droid adds new tags
-  to it on its own.
+  (`ci/build-image.sh`), whose build cache persists between jobs. The F-Droid recipe
+  lives only in fdroiddata (`metadata/de.dominikkuenkele.seldon.yml`; until the inclusion
+  is merged, on the `de.dominikkuenkele.seldon` branch of our fork), and F-Droid adds new
+  tags to it on its own.
 - Deployment lives in the separate server repo (`seldon/` module); store texts in
   `fastlane/metadata/android/`.
 

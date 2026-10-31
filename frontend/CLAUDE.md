@@ -48,7 +48,7 @@ that syncing stopped.
   dependency info blob, no VCS info, no baseline profiles (`app/build.gradle.kts`). The
   Dart AOT library and native plugin libraries embed the build, pub cache and Flutter
   paths, so CI builds at F-Droid's paths (`build_android` in `.gitlab-ci.yml`, the
-  recipe in `fdroid/`). Check with two clean builds at the same path.
+  recipe in fdroiddata). Check with two clean builds at the same path.
 - F-Droid gets one APK per ABI, each built on its own (as F-Droid builds them). Their
   versionCode is 10 × the pubspec build number + 1 (armeabi-v7a), 2 (arm64-v8a) or 4
   (x86_64); Play's AAB gets + 9 (`app/build.gradle.kts`). Unlike Flutter's ABI × 1000 it
