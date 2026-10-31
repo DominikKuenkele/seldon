@@ -31,6 +31,41 @@ void main() {
     expect(consumed, 3);
   });
 
+  testWidgets('a tap on the name edits the item, not the circle', (
+    tester,
+  ) async {
+    var edited = 0;
+    var consumed = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ShoppingItemCard(
+            item: BasketItem(
+              itemId: 'a',
+              name: 'Milk',
+              amount: '1l',
+              canonicalItemId: 'a',
+            ),
+            isConsumed: false,
+            isSliding: false,
+            isDeleting: false,
+            onConsume: () => consumed++,
+            onDelete: () {},
+            onSwipeDelete: () {},
+            onEdit: () => edited++,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Milk'));
+    await tester.tap(find.text('1l'));
+    await tester.tapAt(tester.getCenter(find.byType(DecoratedBox).at(1)));
+
+    expect(edited, 2);
+    expect(consumed, 1);
+  });
+
   testWidgets('card keeps its height', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

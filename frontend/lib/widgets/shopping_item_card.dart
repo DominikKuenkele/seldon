@@ -12,6 +12,7 @@ class ShoppingItemCard extends StatelessWidget {
   final VoidCallback onConsume;
   final VoidCallback onDelete;
   final VoidCallback onSwipeDelete;
+  final VoidCallback? onEdit;
 
   final String? debugCaption;
   final bool hasBottomBorder;
@@ -24,6 +25,7 @@ class ShoppingItemCard extends StatelessWidget {
     required this.onConsume,
     required this.onDelete,
     required this.onSwipeDelete,
+    this.onEdit,
     this.debugCaption,
     this.hasBottomBorder = true,
     super.key,
@@ -84,41 +86,45 @@ class ShoppingItemCard extends StatelessWidget {
                 children: [
                   _buildCheckbox(),
                   Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  item.name,
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    color: Colors.black,
-                                    decoration: isConsumed
-                                        ? TextDecoration.lineThrough
-                                        : null,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onEdit,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    item.name,
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      color: Colors.black,
+                                      decoration: isConsumed
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (item.amount.isNotEmpty) ...[
-                                const SizedBox(width: 8),
-                                AmountPill(item.amount),
+                                if (item.amount.isNotEmpty) ...[
+                                  const SizedBox(width: 8),
+                                  AmountPill(item.amount),
+                                ],
                               ],
-                            ],
-                          ),
-                          if (debugCaption != null)
-                            Text(
-                              debugCaption!,
-                              style: TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 11,
-                                color: AppStyles.textGray,
-                              ),
                             ),
-                        ],
+                            if (debugCaption != null)
+                              Text(
+                                debugCaption!,
+                                style: TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 11,
+                                  color: AppStyles.textGray,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

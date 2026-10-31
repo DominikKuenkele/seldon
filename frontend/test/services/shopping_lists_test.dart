@@ -312,4 +312,60 @@ void main() {
     expect(lists.hasManualShopChoice, isTrue);
     expect(itemNames(lists), ['Chips']);
   });
+
+  group('editing an item', () {
+    BasketItem milk() =>
+        lists.contents!.items.firstWhere((item) => item.name == 'Milk');
+
+    setUp(() async {
+      api.amounts['Milk'] = '1l';
+      await lists.reload();
+    });
+
+    test('sets its amount', () async {
+      await lists.editItem(milk().itemId, 'Milk', amount: '2l');
+
+      expect(milk().amount, '2l');
+      expect(itemNames(lists), ['Milk', 'Bread']);
+    });
+
+    test('clears its amount', () async {
+      await lists.editItem(milk().itemId, 'milk');
+
+      expect(milk().amount, '');
+    });
+
+    test('replaces it under a new name', () async {
+      await lists.editItem(milk().itemId, 'Oat milk', amount: '2');
+
+      expect(itemNames(lists), ['Bread', 'Oat milk']);
+      expect(api.amounts['Oat milk'], '2');
+    });
+
+    test('merged without an amount, keeps the other entry\'s', () async {
+      api.amounts['Bread'] = '3';
+      await lists.reload();
+
+      await lists.editItem(milk().itemId, 'Bread');
+
+      expect(itemNames(lists), ['Bread']);
+      expect(api.amounts['Bread'], '3');
+    });
+
+    test('does nothing once the entry is gone', () async {
+      final gone = milk().itemId;
+      await lists.removeItem('home', gone);
+
+      await lists.editItem(gone, 'Milk', amount: '2l');
+
+      expect(itemNames(lists), ['Bread']);
+    });
+
+    test('under the name of another entry, merges into that one', () async {
+      await lists.editItem(milk().itemId, 'Bread', amount: '3');
+
+      expect(itemNames(lists), ['Bread']);
+      expect(api.amounts['Bread'], '3');
+    });
+  });
 }
