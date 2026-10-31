@@ -50,7 +50,22 @@ import '../widgets/whats_new_sheet.dart';
 import '../models/whats_new.dart';
 
 class ShoppingListScreen extends StatefulWidget {
-  const ShoppingListScreen({super.key});
+  final ApiService? api;
+  final AuthService? auth;
+  final SyncService? sync;
+  final ShoppingLists? lists;
+  final WhatsNewService? whatsNew;
+  final Future<void> Function()? loadProfile;
+
+  const ShoppingListScreen({
+    this.api,
+    this.auth,
+    this.sync,
+    this.lists,
+    this.whatsNew,
+    this.loadProfile,
+    super.key,
+  });
 
   @override
   State<ShoppingListScreen> createState() => _ShoppingListScreenState();
@@ -58,9 +73,9 @@ class ShoppingListScreen extends StatefulWidget {
 
 class _ShoppingListScreenState extends State<ShoppingListScreen>
     with SingleTickerProviderStateMixin {
-  final ApiService _apiService = ApiService();
-  final AuthService _authService = AuthService();
-  final SyncService _syncService = SyncService();
+  late final ApiService _apiService = widget.api ?? ApiService();
+  late final AuthService _authService = widget.auth ?? AuthService();
+  late final SyncService _syncService = widget.sync ?? SyncService();
   final DebugService _debugService = DebugService();
   late final AppLifecycleListener _lifecycleListener;
   final _textController = AmountHighlightingController();
@@ -71,8 +86,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   StreamSubscription<SyncRejection>? _rejectionSubscription;
   StreamSubscription<void>? _authenticationFailureSubscription;
 
-  final ShoppingLists _lists = ShoppingLists();
-  final WhatsNewService _whatsNew = WhatsNewService();
+  late final ShoppingLists _lists = widget.lists ?? ShoppingLists();
+  late final WhatsNewService _whatsNew = widget.whatsNew ?? WhatsNewService();
+  late final Future<void> Function() _loadProfile =
+      widget.loadProfile ?? refreshProfile;
   final LocationSource _locationSource = PlatformLocationSource();
   late final ShopLocationService _shopLocation = ShopLocationService(
     _lists,
@@ -106,13 +123,13 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _initializeAnimation();
     _setupSyncListener();
     _debugService.addListener(_onDebugChanged);
-    refreshProfile();
+    _loadProfile();
     _lifecycleListener = AppLifecycleListener(
       onShow: () {
         // The widget's popups may have changed the lists meanwhile.
         _reload();
         _syncService.sync(force: true);
-        refreshProfile();
+        _loadProfile();
         _startLocationChecks();
       },
       onHide: _stopLocationChecks,
