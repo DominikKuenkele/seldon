@@ -1,0 +1,4 @@
+• Home screen widget: Your list in the shop's order, to tick off, delete and add without opening the app.
+• Change amounts: Tap an item to change its amount.
+• Recently removed: Put back what was ticked off or deleted by accident, also by others.
+• Recommendations: Switch them on at the top right: what's probably due appears in its place on the list.
