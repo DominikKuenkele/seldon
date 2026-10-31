@@ -5,9 +5,11 @@ It learns from everyone who shops with the list. If someone in your family alway
 <ul>
 <li>Your lists are on your phone and work without a connection. Changes sync once you're back online.</li>
 <li>Every shop gets its own order.</li>
+<li>Switch on recommendations, and Seldon suggests what you usually buy at the shop and are probably out of, right where it belongs on the list.</li>
 <li>Share lists and shops with the people you shop for.</li>
 <li>Give a shop a location, and Seldon picks it for you when you're there.</li>
 <li>Add amounts like <i>flour #500g</i> without throwing off the order.</li>
+<li>A home screen widget shows the list in the shop's order. Tick things off and add new ones without opening the app.</li>
 <li>You don't need an account to start. Sign in later with a password and authenticator app, a passkey or single sign-on.</li>
 <li>No Google services, no ads, no tracking. Seldon is open source, and you can run your own server.</li>
 </ul>

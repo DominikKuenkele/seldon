@@ -5,9 +5,11 @@ Dabei lernt Seldon von allen, die mit der Liste einkaufen. Holt jemand aus der F
 <ul>
 <li>Deine Listen liegen auf dem Handy und funktionieren auch ohne Netz. Änderungen werden abgeglichen, sobald du wieder online bist.</li>
 <li>Jeder Laden bekommt seine eigene Reihenfolge.</li>
+<li>Schalte Empfehlungen ein, dann schlägt Seldon vor, was du in dem Laden sonst kaufst und wahrscheinlich bald brauchst, gleich an der richtigen Stelle in der Liste.</li>
 <li>Teile Listen und Läden mit den Leuten, für die du einkaufst.</li>
 <li>Gib einem Laden einen Standort, dann wählt Seldon ihn für dich aus, wenn du dort bist.</li>
 <li>Mengen schreibst du einfach dazu, etwa <i>Mehl #500g</i>, ohne dass die Reihenfolge durcheinanderkommt.</li>
+<li>Ein Widget zeigt die Liste in der Reihenfolge des Ladens auf dem Startbildschirm. Abhaken und Neues hinzufügen geht, ohne die App zu öffnen.</li>
 <li>Du brauchst kein Konto, um loszulegen. Anmelden kannst du dich später mit Passwort und Authenticator-App, Passkey oder Single Sign-on.</li>
 <li>Keine Google-Dienste, keine Werbung, kein Tracking. Seldon ist Open Source, und du kannst deinen eigenen Server betreiben.</li>
 </ul>
