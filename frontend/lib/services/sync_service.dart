@@ -32,6 +32,8 @@ class SyncRejection {
   final String message;
 }
 
+const _clockSkewMargin = Duration(minutes: 2);
+
 class SyncService {
   static final SyncService _instance = SyncService.withDependencies(
     database: DatabaseService(),
@@ -1043,8 +1045,19 @@ class SyncService {
     if (ownCommand.isNotEmpty) return;
 
     final snapshot = envelope.basket.snapshot;
+    // Older than our copy, as when the log is pulled again from the start.
+    final ours = await transaction.query(
+      'baskets',
+      columns: ['version'],
+      where: 'id = ?',
+      whereArgs: [snapshot.id],
+    );
+    if (ours.isNotEmpty &&
+        (ours.single['version'] as int) > snapshot.version.toInt()) {
+      return;
+    }
     final kept = {for (final item in snapshot.items) item.id};
-    final ownAdditions = await _ownAddedItemIds(transaction);
+    final ownAdditions = await _ownAddedItemIds(transaction, changedAt);
     final local = await transaction.query(
       'basket_items',
       where: 'basket_id = ?',
@@ -1062,10 +1075,17 @@ class SyncService {
     }
   }
 
-  Future<Set<String>> _ownAddedItemIds(Transaction transaction) async {
+  // A change can't contain what we added after it, or haven't sent yet. Device and
+  // server clocks differ, hence the margin.
+  Future<Set<String>> _ownAddedItemIds(
+    Transaction transaction,
+    DateTime changedAt,
+  ) async {
     final rows = await transaction.query(
       'outbox_commands',
       columns: ['command'],
+      where: "state IN ('pending', 'in_flight') OR created_at > ?",
+      whereArgs: [changedAt.subtract(_clockSkewMargin).millisecondsSinceEpoch],
     );
     return {
       for (final row in rows)

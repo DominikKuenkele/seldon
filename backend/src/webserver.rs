@@ -266,15 +266,19 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
         .route("/legal/privacy", get(api::legal::privacy))
         .with_state(api::legal::LegalState::new(&di_container.config));
 
-    let api_router = Router::new()
-        .nest("/auth", public_auth_router.merge(me_router))
+    // Outdated apps still sign in and out and delete their account; only the lists are refused.
+    let lists_router = Router::new()
         .nest("/sync", sync_router.merge(sync_events_router))
         .nest("/items", items_router)
         .nest("/debug", debug_router)
         .merge(sharing_router)
         .layer(middleware::from_fn(
             crate::api::middleware::client::require_supported_app,
-        ))
+        ));
+
+    let api_router = Router::new()
+        .nest("/auth", public_auth_router.merge(me_router))
+        .merge(lists_router)
         .merge(legal_router);
 
     // Released apps call the API without the prefix; it stays until they are gone.

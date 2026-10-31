@@ -139,6 +139,9 @@ hides itself when the oldest entry expires; there are no toasts.
   without it auto-selection is simply off. Android uses the system `LocationManager`
   through a channel (`LocationChannel.kt`), no Play Services; web uses
   `navigator.geolocation` (`web/location.js`).
+- A single read asks every provider at once and waits for a fix within the shop radius
+  while one may still come (the network usually answers first, but too roughly), else
+  takes the most accurate one by the timeout.
 - The location sheet shows a map with a fixed pin in its centre; moving the map and
   confirming sets the shop there. There is no "set / not set" label: pin and area are teal
   on the saved location (within 3 m, as the camera drifts) and grey elsewhere, with the

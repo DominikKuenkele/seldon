@@ -762,7 +762,11 @@ async fn older_apps_get_a_hint_and_apps_below_the_minimum_are_refused() {
 
     let outdated = app
         .clone()
-        .oneshot(from_app("/api/auth/me", &session, "android/1.0.0+2"))
+        .oneshot(from_app(
+            "/api/items/search?q=milk",
+            &session,
+            "android/1.0.0+2",
+        ))
         .await
         .unwrap();
     assert_eq!(outdated.status(), StatusCode::UPGRADE_REQUIRED);
@@ -772,6 +776,18 @@ async fn older_apps_get_a_hint_and_apps_below_the_minimum_are_refused() {
         serde_json::from_slice::<Value>(&body).unwrap()["error"],
         "app_outdated"
     );
+
+    let account = app
+        .clone()
+        .oneshot(from_app("/api/auth/me", &session, "android/1.0.0+2"))
+        .await
+        .unwrap();
+    assert_eq!(
+        account.status(),
+        StatusCode::OK,
+        "an outdated app can still sign out and delete its account"
+    );
+    assert_eq!(update(&account).as_deref(), Some("required"));
 
     let unlabelled = send(&app, get("/api/auth/me", Some(&session))).await.0;
     assert_eq!(unlabelled, StatusCode::OK, "apps predating the header");

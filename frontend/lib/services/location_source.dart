@@ -32,8 +32,10 @@ abstract class LocationSource {
 
   Future<bool> requestPermission();
 
-  /// Null when there is no fix, so a failure never needs handling by callers.
-  Future<PositionFix?> currentPosition();
+  /// Null when there is no fix, so a failure never needs handling by callers. Waits
+  /// for a fix within [accurateTo] meters while any provider may still deliver one,
+  /// else returns the most accurate.
+  Future<PositionFix?> currentPosition({required double accurateTo});
 
   Stream<PositionFix> watchPosition();
 }
@@ -62,10 +64,12 @@ class PlatformLocationSource implements LocationSource {
   }
 
   @override
-  Future<PositionFix?> currentPosition() async {
+  Future<PositionFix?> currentPosition({required double accurateTo}) async {
     if (!_supported) return null;
     if (kIsWeb) return platform.currentPosition();
-    final position = await _call<Map<Object?, Object?>>('currentPosition');
+    final position = await _call<Map<Object?, Object?>>('currentPosition', {
+      'accurateTo': accurateTo,
+    });
     return position == null ? null : _fix(position);
   }
 
@@ -88,9 +92,9 @@ class PlatformLocationSource implements LocationSource {
     DateTime.now(),
   );
 
-  Future<T?> _call<T>(String method) async {
+  Future<T?> _call<T>(String method, [Object? arguments]) async {
     try {
-      return await _channel.invokeMethod<T>(method);
+      return await _channel.invokeMethod<T>(method, arguments);
     } on PlatformException {
       return null;
     }
