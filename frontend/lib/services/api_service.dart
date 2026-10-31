@@ -9,11 +9,13 @@ import '../models/basket_metadata.dart';
 import '../models/debug_info.dart';
 import '../models/item.dart';
 import '../models/member.dart';
+import '../models/recommendation.dart';
 import '../models/removed_item.dart';
 import '../models/shop_metadata.dart';
 import 'auth_service.dart';
 import 'device_id_service.dart';
 import 'local_command_repository.dart';
+import 'recommendation_store.dart';
 import 'replica_repository.dart';
 import 'server_config.dart';
 import 'sync_service.dart';
@@ -25,6 +27,7 @@ class ApiService {
   final ReplicaRepository _replica;
   final LocalCommandRepository _commands;
   final DeviceIdService _deviceId;
+  final RecommendationStore _recommendations;
   static const _requestTimeout = Duration(seconds: 3);
 
   ApiService({this._baseUrl})
@@ -32,7 +35,8 @@ class ApiService {
       _syncService = SyncService(),
       _replica = ReplicaRepository(),
       _commands = LocalCommandRepository(),
-      _deviceId = DeviceIdService();
+      _deviceId = DeviceIdService(),
+      _recommendations = RecommendationStore();
 
   String get baseUrl => _baseUrl ?? ServerConfig.apiUrl;
 
@@ -70,6 +74,54 @@ class ApiService {
       if (e is UnauthorizedException) rethrow;
       return [];
     }
+  }
+
+  /// Online; the answer is cached, so recommendations work offline from the last one.
+  Future<void> refreshBasketStats(String basketId) async {
+    if (!await _authService.isLoggedIn()) return;
+    try {
+      final uri = Uri.parse('$baseUrl/items/stats')
+          .replace(queryParameters: {'basket_id': basketId});
+      final response = await http
+          .get(uri, headers: await _getHeaders())
+          .timeout(const Duration(seconds: 10));
+      _checkAuthError(response);
+      // A proxy's page or an unknown format must not be cached for an hour.
+      if (response.statusCode == 200) {
+        BasketStats.parse(response.body);
+        await _recommendations.save(basketId, response.body);
+      }
+    } catch (e) {
+      debugPrint('[ApiService] refreshBasketStats error: $e');
+      if (e is UnauthorizedException) rethrow;
+    }
+  }
+
+  Future<({BasketStats stats, DateTime fetchedAt})?> cachedBasketStats(
+    String basketId,
+  ) => _recommendations.cached(basketId);
+
+  Future<Map<String, DateTime>> dismissedRecommendations(String basketId) =>
+      _recommendations.dismissed(basketId);
+
+  Future<void> dismissRecommendation(String basketId, String itemId) =>
+      _recommendations.dismiss(basketId, itemId);
+
+  Future<void> buyItem(
+    String basketId,
+    String name,
+    String canonicalItemId,
+    String shopId,
+  ) async {
+    final deviceId = await _deviceId.getDeviceId();
+    await _commands.buyBasketItem(
+      basketId: basketId,
+      name: name,
+      canonicalItemId: canonicalItemId,
+      shopId: shopId,
+      deviceId: deviceId,
+    );
+    unawaited(_syncService.sync());
   }
 
   Future<void> deleteItem(String itemId) async {

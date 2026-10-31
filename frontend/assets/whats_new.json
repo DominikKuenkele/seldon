@@ -38,6 +38,19 @@
         "title": "Zuletzt entfernt",
         "text": "Versehentlich Abgehaktes oder Gelöschtes zurückholen, auch von anderen."
       }
+    },
+    {
+      "release": null,
+      "icon": "recommend",
+      "action": "none",
+      "en": {
+        "title": "Recommendations",
+        "text": "Switch them on at the top right: what's probably due appears in its place on the list."
+      },
+      "de": {
+        "title": "Empfehlungen",
+        "text": "Oben rechts einschalten: Was wahrscheinlich fällig ist, steht an seinem Platz in der Liste."
+      }
     }
   ]
 }

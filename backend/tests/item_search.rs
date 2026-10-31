@@ -1,8 +1,8 @@
 mod common;
 
 use common::{
-    add_item, command_handler, consume, create_basket, create_shop, execute, item_handler,
-    item_id_for, setup,
+    add_item, command_handler, consume, consume_at, create_basket, create_shop, execute,
+    item_handler, item_id_for, setup,
 };
 use seldon::entities::{
     command::{Command, CommandOutcome},
@@ -327,5 +327,50 @@ async fn items_of_a_deleted_basket_are_neither_suggested_nor_in_use() {
     assert_eq!(
         items.delete(user_id, item_id).await.unwrap(),
         DeleteOutcome::NotFound
+    );
+}
+
+#[tokio::test]
+async fn basket_stats_count_purchase_days_and_stay_with_the_members() {
+    let (pool, user_id) = setup().await;
+    let (_, outsider) = setup().await;
+    let commands = command_handler(&pool);
+    let items = item_handler(&pool);
+    let shop_id = Uuid::new_v4();
+    create_shop(&commands, user_id, shop_id).await;
+    let basket_id = Uuid::new_v4();
+    create_basket(&commands, user_id, basket_id).await;
+
+    let day_ms = 86_400_000;
+    let now_ms = seldon::libs::time::now_ms();
+    let mut version = 1;
+    for days_ago in [21, 14, 7] {
+        let milk = Uuid::new_v4();
+        add_item(&commands, user_id, basket_id, milk, "Milk", version).await;
+        consume_at(
+            &commands,
+            user_id,
+            basket_id,
+            milk,
+            shop_id,
+            version + 1,
+            now_ms - days_ago * day_ms,
+        )
+        .await;
+        version += 2;
+    }
+
+    let stats = items.basket_stats(user_id, basket_id).await.unwrap();
+    assert_eq!(stats.items.len(), 1);
+    let milk = &stats.items[0];
+    assert_eq!(milk.name, "Milk");
+    assert_eq!(milk.purchase_days, 3);
+    assert!((milk.interval_days - 7.0).abs() < f64::EPSILON);
+    assert_eq!(milk.shop_ids, [shop_id]);
+
+    let foreign = items.basket_stats(outsider, basket_id).await.unwrap();
+    assert!(
+        foreign.items.is_empty(),
+        "only members see a basket's history"
     );
 }

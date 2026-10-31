@@ -204,6 +204,7 @@ fn router_with(di_container: &DIContainer, rate_limiter: Arc<RateLimiter>) -> Ro
 
     let items_router = Router::new()
         .route("/search", get(api::item::search))
+        .route("/stats", get(api::item::stats))
         .route("/{id}", delete(api::item::delete))
         .route_layer(middleware::from_fn_with_state(
             di_container.auth_handler.clone(),

@@ -11,6 +11,7 @@ const whatsNewIcons = <String, IconData>{
   'edit': Icons.edit_outlined,
   'group': Icons.group_outlined,
   'location': Icons.location_on_outlined,
+  'recommend': Icons.auto_awesome_outlined,
   'restore': Icons.restore,
   'search': Icons.search,
   'sort': Icons.sort,

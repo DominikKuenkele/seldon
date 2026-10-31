@@ -185,27 +185,70 @@ class LocalCommandRepository {
     required String deviceId,
   }) async {
     final db = await _database.database;
-    await db.transaction((transaction) async {
-      final expectedVersion = await _bumpBasketVersion(transaction, basketId);
-      final command = CommandEnvelope(
-        commandId: _uuid.v4(),
-        deviceId: deviceId,
-        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
-        consumeBasketItem: ConsumeBasketItem(
-          basketId: basketId,
-          basketItemId: basketItemId,
-          shopId: shopId,
-          expectedBasketVersion: Int64(expectedVersion),
-        ),
-      );
-      await _removeLocally(
+    await db.transaction(
+      (transaction) => _consumeBasketItem(
         transaction,
-        basketId,
-        basketItemId,
-        RemovalReason.consumed,
+        basketId: basketId,
+        basketItemId: basketItemId,
+        shopId: shopId,
+        deviceId: deviceId,
+      ),
+    );
+  }
+
+  Future<void> buyBasketItem({
+    required String basketId,
+    required String name,
+    required String canonicalItemId,
+    required String shopId,
+    required String deviceId,
+  }) async {
+    final db = await _database.database;
+    await db.transaction((transaction) async {
+      final basketItemId = await _addBasketItem(
+        transaction,
+        basketId: basketId,
+        name: name,
+        amount: '',
+        canonicalItemId: canonicalItemId,
+        deviceId: deviceId,
       );
-      await _enqueue(transaction, command);
+      await _consumeBasketItem(
+        transaction,
+        basketId: basketId,
+        basketItemId: basketItemId,
+        shopId: shopId,
+        deviceId: deviceId,
+      );
     });
+  }
+
+  Future<void> _consumeBasketItem(
+    Transaction transaction, {
+    required String basketId,
+    required String basketItemId,
+    required String shopId,
+    required String deviceId,
+  }) async {
+    final expectedVersion = await _bumpBasketVersion(transaction, basketId);
+    final command = CommandEnvelope(
+      commandId: _uuid.v4(),
+      deviceId: deviceId,
+      clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+      consumeBasketItem: ConsumeBasketItem(
+        basketId: basketId,
+        basketItemId: basketItemId,
+        shopId: shopId,
+        expectedBasketVersion: Int64(expectedVersion),
+      ),
+    );
+    await _removeLocally(
+      transaction,
+      basketId,
+      basketItemId,
+      RemovalReason.consumed,
+    );
+    await _enqueue(transaction, command);
   }
 
   Future<void> deleteBasket({

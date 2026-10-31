@@ -14,8 +14,7 @@ use crate::{
         middleware::auth::AuthState,
     },
     domain::item::Handler,
-    entities::item::DeleteOutcome,
-    entities::item::ItemSuggestion,
+    entities::item::{BasketStats, DeleteOutcome, ItemStats, ItemSuggestion},
 };
 
 #[derive(Debug, Deserialize)]
@@ -55,6 +54,75 @@ pub async fn search(
             .map(ItemSuggestionResponse::from)
             .collect(),
     ))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct StatsQuery {
+    basket_id: Uuid,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BasketStatsResponse {
+    pub config: RecommendationConfigResponse,
+    pub items: Vec<ItemStatsResponse>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RecommendationConfigResponse {
+    pub due_fraction: f64,
+    pub max_overdue_factor: f64,
+    pub recent_days: u32,
+    pub max_shown: u32,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ItemStatsResponse {
+    pub item_id: Uuid,
+    pub name: String,
+    pub purchase_days: usize,
+    pub last_purchase_ms: i64,
+    pub interval_days: f64,
+    pub shop_ids: Vec<Uuid>,
+}
+
+impl From<ItemStats> for ItemStatsResponse {
+    fn from(stats: ItemStats) -> Self {
+        Self {
+            item_id: stats.item_id,
+            name: stats.name,
+            purchase_days: stats.purchase_days,
+            last_purchase_ms: stats.last_purchase_ms,
+            interval_days: stats.interval_days,
+            shop_ids: stats.shop_ids,
+        }
+    }
+}
+
+impl From<BasketStats> for BasketStatsResponse {
+    fn from(stats: BasketStats) -> Self {
+        Self {
+            config: RecommendationConfigResponse {
+                due_fraction: stats.settings.due_fraction,
+                max_overdue_factor: stats.settings.max_overdue_factor,
+                recent_days: stats.settings.recent_days,
+                max_shown: stats.settings.max_shown,
+            },
+            items: stats
+                .items
+                .into_iter()
+                .map(ItemStatsResponse::from)
+                .collect(),
+        }
+    }
+}
+
+pub async fn stats(
+    State(handler): State<Arc<Handler>>,
+    Extension(auth): Extension<AuthState>,
+    Query(params): Query<StatsQuery>,
+) -> ApiResult<Json<BasketStatsResponse>> {
+    let stats = handler.basket_stats(auth.user_id, params.basket_id).await?;
+    Ok(Json(stats.into()))
 }
 
 pub async fn delete(

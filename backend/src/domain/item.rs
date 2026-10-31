@@ -1,16 +1,25 @@
-use std::{cmp::Reverse, sync::Arc};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+};
 
 use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::{
     domain::error::StorageError,
-    entities::item::{DeleteOutcome, ItemCandidate, ItemSuggestion},
+    entities::item::{
+        BasketStats, DeleteOutcome, ItemCandidate, ItemStats, ItemSuggestion, Purchase,
+        RecommendationSettings,
+    },
     libs::text::search_key,
 };
 
 const SEARCH_LIMIT: usize = 20;
 const CANDIDATE_LIMIT: i64 = 2_000;
+const PURCHASE_LIMIT: i64 = 5_000;
+const DAY_MS: i64 = 86_400_000;
 
 #[async_trait]
 pub trait ItemRepository: Send + Sync {
@@ -27,15 +36,47 @@ pub trait ItemRepository: Send + Sync {
         item_id: Uuid,
     ) -> Result<u64, StorageError>;
     async fn is_active_for(&self, user_id: Uuid, item_id: Uuid) -> Result<bool, StorageError>;
+    /// The basket's latest purchases, newest first; none unless the user is a member.
+    async fn basket_purchases(
+        &self,
+        user_id: Uuid,
+        basket_id: Uuid,
+        limit: i64,
+    ) -> Result<Vec<Purchase>, StorageError>;
 }
 
 pub struct Handler {
     repository: Arc<dyn ItemRepository>,
+    recommendations: RecommendationSettings,
 }
 
 impl Handler {
-    pub fn new(repository: Arc<dyn ItemRepository>) -> Self {
-        Self { repository }
+    pub fn new(
+        repository: Arc<dyn ItemRepository>,
+        recommendations: RecommendationSettings,
+    ) -> Self {
+        Self {
+            repository,
+            recommendations,
+        }
+    }
+
+    #[tracing::instrument(skip_all, fields(%user_id, %basket_id, items = tracing::field::Empty))]
+    pub async fn basket_stats(
+        &self,
+        user_id: Uuid,
+        basket_id: Uuid,
+    ) -> Result<BasketStats, StorageError> {
+        let purchases = self
+            .repository
+            .basket_purchases(user_id, basket_id, PURCHASE_LIMIT)
+            .await?;
+        let items = item_stats(purchases, &self.recommendations);
+        tracing::Span::current().record("items", items.len());
+        Ok(BasketStats {
+            settings: self.recommendations,
+            items,
+        })
     }
 
     /// Only from the user's own baskets, never shared shops' graphs: nobody sees items
@@ -79,6 +120,81 @@ impl Handler {
         } else {
             DeleteOutcome::NotFound
         })
+    }
+}
+
+/// Purchases count once per day, so a repeat within a trip doesn't shorten the interval;
+/// the median gap ignores a single long break.
+fn item_stats(purchases: Vec<Purchase>, settings: &RecommendationSettings) -> Vec<ItemStats> {
+    struct Seen {
+        name: String,
+        days: BTreeSet<i64>,
+        last_ms: i64,
+        shops: BTreeSet<Uuid>,
+    }
+    let mut by_item: HashMap<Uuid, Seen> = HashMap::new();
+    for purchase in purchases {
+        let seen = by_item.entry(purchase.item_id).or_insert_with(|| Seen {
+            name: purchase.name.clone(),
+            days: BTreeSet::new(),
+            last_ms: purchase.consumed_at_ms,
+            shops: BTreeSet::new(),
+        });
+        seen.days.insert(purchase.consumed_at_ms.div_euclid(DAY_MS));
+        seen.last_ms = seen.last_ms.max(purchase.consumed_at_ms);
+        seen.shops.insert(purchase.shop_id);
+    }
+    let mut stats: Vec<_> = by_item
+        .into_iter()
+        .filter(|(_, seen)| seen.days.len() >= settings.min_purchase_days)
+        .map(|(item_id, seen)| ItemStats {
+            item_id,
+            purchase_days: seen.days.len(),
+            interval_days: median_gap(&seen.days),
+            last_purchase_ms: seen.last_ms,
+            shop_ids: seen.shops.into_iter().collect(),
+            name: seen.name,
+        })
+        .collect();
+    stats.sort_by_key(|item| {
+        (
+            Reverse(item.purchase_days),
+            Reverse(item.last_purchase_ms),
+            item.item_id,
+        )
+    });
+    capped_per_shop(stats, settings.max_items)
+}
+
+/// Per shop, so a basket's main shop can't crowd out a smaller one's items.
+fn capped_per_shop(stats: Vec<ItemStats>, max_items: usize) -> Vec<ItemStats> {
+    let mut per_shop: HashMap<Uuid, usize> = HashMap::new();
+    stats
+        .into_iter()
+        .filter(|item| {
+            let mut keep = false;
+            for shop in &item.shop_ids {
+                let count = per_shop.entry(*shop).or_default();
+                if *count < max_items {
+                    *count += 1;
+                    keep = true;
+                }
+            }
+            keep
+        })
+        .collect()
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn median_gap(days: &BTreeSet<i64>) -> f64 {
+    let ordered: Vec<_> = days.iter().copied().collect();
+    let mut gaps: Vec<_> = ordered.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    gaps.sort_unstable();
+    let middle = gaps.len() / 2;
+    if gaps.len() % 2 == 0 {
+        (gaps[middle - 1] + gaps[middle]) as f64 / 2.0
+    } else {
+        gaps[middle] as f64
     }
 }
 
@@ -135,9 +251,106 @@ fn rank(query_key: &str, candidates: Vec<ItemCandidate>) -> Vec<ItemSuggestion> 
 
 #[cfg(test)]
 mod tests {
-    use super::{MatchTier, SEARCH_LIMIT, match_tier, rank};
-    use crate::entities::item::ItemCandidate;
+    use super::{DAY_MS, MatchTier, SEARCH_LIMIT, item_stats, match_tier, rank};
+    use crate::entities::item::{ItemCandidate, Purchase, RecommendationSettings};
     use uuid::Uuid;
+
+    const SETTINGS: RecommendationSettings = RecommendationSettings {
+        min_purchase_days: 3,
+        max_items: 2,
+        due_fraction: 0.9,
+        max_overdue_factor: 3.0,
+        recent_days: 2,
+        max_shown: 5,
+    };
+
+    fn bought(item_id: Uuid, shop_id: Uuid, day: i64) -> Purchase {
+        Purchase {
+            item_id,
+            name: format!("item {day}"),
+            shop_id,
+            consumed_at_ms: day * DAY_MS + 10 * 3_600_000,
+        }
+    }
+
+    #[test]
+    fn the_interval_is_the_median_gap_between_purchase_days() {
+        let (milk, shop) = (Uuid::new_v4(), Uuid::new_v4());
+        let purchases = [30, 23, 16, 1].map(|day| bought(milk, shop, day)).to_vec();
+
+        let stats = item_stats(purchases, &SETTINGS);
+
+        assert_eq!(stats.len(), 1);
+        assert!((stats[0].interval_days - 7.0).abs() < f64::EPSILON);
+        assert_eq!(stats[0].purchase_days, 4);
+        assert_eq!(stats[0].last_purchase_ms, 30 * DAY_MS + 10 * 3_600_000);
+        assert_eq!(stats[0].name, "item 30", "the newest purchase names it");
+    }
+
+    #[test]
+    fn several_purchases_on_one_day_count_once() {
+        let (milk, shop) = (Uuid::new_v4(), Uuid::new_v4());
+        let purchases = [20, 20, 20, 13, 6]
+            .map(|day| bought(milk, shop, day))
+            .to_vec();
+
+        let stats = item_stats(purchases, &SETTINGS);
+
+        assert_eq!(stats[0].purchase_days, 3);
+        assert!((stats[0].interval_days - 7.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn too_little_history_is_left_out() {
+        let (milk, shop) = (Uuid::new_v4(), Uuid::new_v4());
+        let purchases = [8, 1].map(|day| bought(milk, shop, day)).to_vec();
+
+        assert!(item_stats(purchases, &SETTINGS).is_empty());
+    }
+
+    #[test]
+    fn a_smaller_shop_keeps_its_own_items() {
+        let (supermarket, drugstore) = (Uuid::new_v4(), Uuid::new_v4());
+        let mut purchases = vec![];
+        for _ in 0..3 {
+            let item = Uuid::new_v4();
+            purchases.extend([1, 2, 3, 4, 5].map(|day| bought(item, supermarket, day)));
+        }
+        let soap = Uuid::new_v4();
+        purchases.extend([1, 8, 15].map(|day| bought(soap, drugstore, day)));
+
+        let stats = item_stats(purchases, &SETTINGS);
+
+        assert!(stats.iter().any(|item| item.item_id == soap));
+        assert_eq!(
+            stats.len(),
+            3,
+            "two per shop: the supermarket's best two and the soap"
+        );
+    }
+
+    #[test]
+    fn keeps_the_most_bought_items_and_their_shops() {
+        let (shop_a, shop_b) = (Uuid::new_v4(), Uuid::new_v4());
+        let (often, sometimes, rarely) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let mut purchases = vec![
+            bought(often, shop_a, 1),
+            bought(often, shop_b, 2),
+            bought(often, shop_a, 3),
+            bought(often, shop_a, 4),
+        ];
+        purchases.extend([1, 5, 9, 13].map(|day| bought(sometimes, shop_a, day)));
+        purchases.extend([1, 5, 9].map(|day| bought(rarely, shop_a, day)));
+
+        let stats = item_stats(purchases, &SETTINGS);
+
+        let ids: Vec<_> = stats.iter().map(|item| item.item_id).collect();
+        assert_eq!(ids, [sometimes, often], "equal days: the more recent first");
+        assert!(!ids.contains(&rarely));
+        let mut shops = vec![shop_a, shop_b];
+        shops.sort();
+        assert_eq!(stats[1].shop_ids, shops);
+    }
 
     fn candidate(name: &str, purchases: i64, last_used_ms: i64) -> ItemCandidate {
         ItemCandidate {

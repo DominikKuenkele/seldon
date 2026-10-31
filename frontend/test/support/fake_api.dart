@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:seldon/models/basket.dart';
 import 'package:seldon/models/basket_metadata.dart';
 import 'package:seldon/models/item.dart';
+import 'package:seldon/models/recommendation.dart';
 import 'package:seldon/models/removed_item.dart';
 import 'package:seldon/models/shop_metadata.dart';
 import 'package:seldon/services/api_service.dart';
@@ -66,8 +67,44 @@ class FakeApi implements ApiService {
     return snapshot;
   }
 
+  final Map<String, List<String>> orders = {};
+
   @override
-  Future<List<String>> shopItemOrder(String shopId) async => [];
+  Future<List<String>> shopItemOrder(String shopId) async =>
+      orders[shopId] ?? [];
+
+  String? statsPayload;
+  DateTime statsFetchedAt = DateTime.now();
+  int statsRefreshes = 0;
+  final Map<String, DateTime> dismissed = {};
+  final List<String> bought = [];
+
+  @override
+  Future<void> refreshBasketStats(String basketId) async => statsRefreshes++;
+
+  @override
+  Future<({BasketStats stats, DateTime fetchedAt})?> cachedBasketStats(
+    String basketId,
+  ) async => statsPayload == null
+      ? null
+      : (stats: BasketStats.parse(statsPayload!), fetchedAt: statsFetchedAt);
+
+  @override
+  Future<Map<String, DateTime>> dismissedRecommendations(
+    String basketId,
+  ) async => dismissed;
+
+  @override
+  Future<void> dismissRecommendation(String basketId, String itemId) async =>
+      dismissed[itemId] = DateTime.now();
+
+  @override
+  Future<void> buyItem(
+    String basketId,
+    String name,
+    String canonicalItemId,
+    String shopId,
+  ) async => bought.add(name);
 
   final List<RemovedItem> removed = [];
 

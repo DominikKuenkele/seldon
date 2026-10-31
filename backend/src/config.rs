@@ -1,3 +1,4 @@
+use crate::entities::item::RecommendationSettings;
 use std::{collections::BTreeMap, num::NonZeroU32};
 
 use serde::{Deserialize, Serialize};
@@ -42,6 +43,67 @@ pub struct Clients {
     /// Older apps get a quiet hint; unset means the version this backend was built with.
     #[serde(default)]
     pub recommended_app_version: Option<String>,
+}
+
+/// Item recommendations: the aggregation's limits and the thresholds the app decides with.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Recommendations {
+    /// Purchase days an item needs before it's ever recommended.
+    pub min_purchase_days: usize,
+    /// Items per shop of a basket the app gets statistics for.
+    pub max_items: usize,
+    /// Due once this share of the usual interval has passed.
+    pub due_fraction: f64,
+    /// No longer recommended after this many intervals: probably not bought any more.
+    pub max_overdue_factor: f64,
+    /// Never what was bought within these days.
+    pub recent_days: u32,
+    pub max_shown: u32,
+}
+
+impl Default for Recommendations {
+    fn default() -> Self {
+        Self {
+            min_purchase_days: 3,
+            max_items: 50,
+            due_fraction: 0.9,
+            max_overdue_factor: 3.0,
+            recent_days: 2,
+            max_shown: 5,
+        }
+    }
+}
+
+impl Recommendations {
+    /// Inconsistent thresholds would recommend nothing to anyone without a trace.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.min_purchase_days < 2 {
+            return Err("recommendations.min_purchase_days needs two days for an interval".into());
+        }
+        if !(self.due_fraction > 0.0 && self.due_fraction < self.max_overdue_factor) {
+            return Err(
+                "recommendations.due_fraction must be above 0 and below max_overdue_factor".into(),
+            );
+        }
+        if self.max_items == 0 || self.max_shown == 0 {
+            return Err("recommendations.max_items and max_shown must be above 0".into());
+        }
+        Ok(())
+    }
+}
+
+impl From<&Recommendations> for RecommendationSettings {
+    fn from(config: &Recommendations) -> Self {
+        Self {
+            min_purchase_days: config.min_purchase_days,
+            max_items: config.max_items,
+            due_fraction: config.due_fraction,
+            max_overdue_factor: config.max_overdue_factor,
+            recent_days: config.recent_days,
+            max_shown: config.max_shown,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -180,6 +242,8 @@ pub struct Config {
     pub tracing: Tracing,
     pub ordering: Ordering,
     #[serde(default)]
+    pub recommendations: Recommendations,
+    #[serde(default)]
     pub clients: Clients,
     #[serde(default)]
     pub legal: Legal,
@@ -212,6 +276,21 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inconsistent_recommendation_thresholds_are_refused() {
+        assert!(Recommendations::default().validate().is_ok());
+        let overdue_before_due = Recommendations {
+            max_overdue_factor: 0.5,
+            ..Recommendations::default()
+        };
+        assert!(overdue_before_due.validate().is_err());
+        let nothing_shown = Recommendations {
+            max_shown: 0,
+            ..Recommendations::default()
+        };
+        assert!(nothing_shown.validate().is_err());
+    }
 
     #[test]
     fn environment_overrides_the_file() {

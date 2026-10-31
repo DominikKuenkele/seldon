@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:seldon/constants/app_theme.dart';
@@ -7,6 +9,7 @@ import 'package:seldon/services/auth_service.dart';
 import 'package:seldon/services/shopping_lists.dart';
 import 'package:seldon/services/whats_new_service.dart';
 import 'package:seldon/widgets/onboarding.dart';
+import 'package:seldon/widgets/shopping_item_card.dart';
 
 import '../support/fake_api.dart';
 import '../support/fake_sync.dart';
@@ -145,6 +148,159 @@ void main() {
       await pumpScreen(tester);
 
       expect(find.byTooltip('What\'s new'), findsNothing);
+    });
+  });
+
+  group('recommendations', () {
+    setUp(() {
+      api.orders['market'] = ['Milk', 'Eggs', 'Bread'];
+      api.statsPayload = jsonEncode({
+        'config': {
+          'due_fraction': 0.9,
+          'max_overdue_factor': 3.0,
+          'recent_days': 2,
+          'max_shown': 5,
+        },
+        'items': [
+          {
+            'item_id': 'Eggs',
+            'name': 'Eggs',
+            'purchase_days': 4,
+            'last_purchase_ms': DateTime.now()
+                .subtract(const Duration(days: 7))
+                .millisecondsSinceEpoch,
+            'interval_days': 7.0,
+            'shop_ids': ['market'],
+          },
+        ],
+      });
+    });
+
+    Finder card(String name) => find.ancestor(
+      of: find.text(name),
+      matching: find.byType(ShoppingItemCard),
+    );
+
+    Future<void> switchOn(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Recommendations'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'the toggle shows what is due in its place, and hides it again',
+      (tester) async {
+        await pumpScreen(tester);
+        expect(find.text('Eggs'), findsNothing);
+
+        await switchOn(tester);
+        final top = [
+          for (final name in ['Bread', 'Eggs', 'Milk'])
+            tester.getCenter(find.text(name)).dy,
+        ];
+        expect(top, orderedEquals([...top]..sort()), reason: 'drawn upwards');
+
+        await switchOn(tester);
+        expect(find.text('Eggs'), findsNothing);
+      },
+    );
+
+    testWidgets('while off, a dot says there would be something', (
+      tester,
+    ) async {
+      await pumpScreen(tester);
+      expect(find.byKey(ShoppingListScreen.recommendationsDotKey), findsOne);
+
+      await switchOn(tester);
+      expect(
+        find.byKey(ShoppingListScreen.recommendationsDotKey),
+        findsNothing,
+      );
+    });
+
+    testWidgets('no dot without anything due', (tester) async {
+      api.statsPayload = null;
+      await pumpScreen(tester);
+
+      expect(
+        find.byKey(ShoppingListScreen.recommendationsDotKey),
+        findsNothing,
+      );
+    });
+
+    testWidgets('switched on with nothing due, it says why', (tester) async {
+      api.statsPayload = api.statsPayload!.replaceFirst(
+        RegExp(r'"items":\[.*\]'),
+        '"items":[]',
+      );
+      await pumpScreen(tester);
+
+      await switchOn(tester);
+
+      expect(find.textContaining('Nothing to recommend yet'), findsOneWidget);
+    });
+
+    testWidgets('switched on without statistics yet, it says so', (
+      tester,
+    ) async {
+      api.statsPayload = null;
+      await pumpScreen(tester);
+
+      await switchOn(tester);
+
+      expect(find.textContaining('could reach the server'), findsOneWidget);
+    });
+
+    testWidgets('switched on with something due, it says nothing', (
+      tester,
+    ) async {
+      await pumpScreen(tester);
+
+      await switchOn(tester);
+
+      expect(find.textContaining('Nothing to recommend yet'), findsNothing);
+    });
+
+    testWidgets('ticked off, it is bought', (tester) async {
+      await pumpScreen(tester);
+      await switchOn(tester);
+
+      await tester.tap(
+        find
+            .descendant(of: card('Eggs'), matching: find.byType(DecoratedBox))
+            .at(1),
+      );
+      // Shown ticked for a moment before it slides away, as on the list.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+
+      expect(api.bought, ['Eggs']);
+    });
+
+    testWidgets('deleted, it is dismissed and not put on the list', (
+      tester,
+    ) async {
+      await pumpScreen(tester);
+      await switchOn(tester);
+
+      await tester.tap(
+        find.descendant(of: card('Eggs'), matching: find.text('×')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(api.dismissed.keys, ['Eggs']);
+      expect(api.items['home'], ['Milk', 'Bread']);
+      expect(find.text('Eggs'), findsNothing);
+    });
+
+    testWidgets('tapped, it becomes a normal entry', (tester) async {
+      await pumpScreen(tester);
+      await switchOn(tester);
+
+      await tester.tap(find.text('Eggs'));
+      await tester.pumpAndSettle();
+
+      expect(api.items['home'], ['Milk', 'Bread', 'Eggs']);
+      expect(api.bought, isEmpty);
     });
   });
 }
