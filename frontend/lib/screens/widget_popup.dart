@@ -81,6 +81,7 @@ class _WidgetPopupState extends State<WidgetPopup> {
   List<Item> _suggestions = [];
   String _lastSearchQuery = '';
   bool _closing = false;
+  AppLifecycleListener? _lifecycle;
 
   // Adding to a deleted list would land in whichever list comes first.
   WidgetPopupKind get _kind =>
@@ -98,10 +99,7 @@ class _WidgetPopupState extends State<WidgetPopup> {
     _textController.addListener(_onTextChanged);
     _ready.then(
       (_) {
-        if (_kind != WidgetPopupKind.add) return;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _focusNode.requestFocus();
-        });
+        if (_kind == WidgetPopupKind.add) _focusOnceShown();
       },
       onError: (Object error) {
         debugPrint('[WidgetPopup] loading failed: $error');
@@ -110,8 +108,28 @@ class _WidgetPopupState extends State<WidgetPopup> {
     );
   }
 
+  // Android ignores the keyboard until the window has focus, which a release build's
+  // first frames come before; the app is resumed once it has.
+  void _focusOnceShown() {
+    if (!mounted) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      _lifecycle ??= AppLifecycleListener(
+        onResume: () {
+          _lifecycle?.dispose();
+          _lifecycle = null;
+          if (mounted) _focusNode.requestFocus();
+        },
+      );
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusNode.requestFocus();
+    });
+  }
+
   @override
   void dispose() {
+    _lifecycle?.dispose();
     _lists.dispose();
     _textController.removeListener(_onTextChanged);
     _textController.dispose();

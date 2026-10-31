@@ -41,6 +41,9 @@ that syncing stopped.
   switch `SELDON_TEST_APP=1` and `--dart-define=TEST_APP=true` must go together, since
   the redirect scheme is compiled into the Dart code.
 - Release signing comes from the git-ignored `android/key.properties`.
+- Release builds shrink with R8 in full mode, debug builds don't: whatever is created by
+  reflection (Glance's action callbacks) needs a rule in `app/proguard-rules.pro`, or it
+  only breaks in release. Check widget and popup changes in a release build.
 - Release builds must stay reproducible, or F-Droid stops publishing updates: no
   dependency info blob, no VCS info, no baseline profiles (`app/build.gradle.kts`). The
   Dart AOT library and native plugin libraries embed the build, pub cache and Flutter

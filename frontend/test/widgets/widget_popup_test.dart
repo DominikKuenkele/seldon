@@ -151,6 +151,21 @@ void main() {
     expect(api.items['weekly'], isEmpty);
   });
 
+  testWidgets('opens the keyboard only once the window is shown', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await pumpPopup(tester, WidgetPopupKind.add);
+    bool focused() =>
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus;
+    expect(focused(), isFalse);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(focused(), isTrue);
+  });
+
   testWidgets('adds a picked suggestion', (tester) async {
     api.searchResults = [Item(id: 'milk-id', name: 'Milk')];
     await pumpPopup(tester, WidgetPopupKind.add);
