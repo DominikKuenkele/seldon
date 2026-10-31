@@ -36,10 +36,13 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
   services must be deployed there first.
 - The Android app releases deliberately, through a release MR: `task release:app -- X.Y.Z`
   (or an issue labelled `agent-release`) bumps `version: X.Y.Z+<code>` in
-  `frontend/pubspec.yaml` (code + 1) with the store changelogs
-  `fastlane/metadata/android/{en-US,de-DE}/changelogs/<code>.txt` (at most 500
-  characters) and their copies for the APKs' versionCodes, `<code × 10 + 1, 2, 4, 9>.txt`:
-  both stores look release notes up by versionCode. Merging it makes that `master`
+  `frontend/pubspec.yaml` (code + 1). The release notes are the entries of
+  `frontend/assets/whats_new.json` (the app's "What's new") still without a `release`: the
+  task assigns them to this version and generates the store changelogs
+  `fastlane/metadata/android/{en-US,de-DE}/changelogs/<code>.txt` from them
+  (`tool/release_notes.dart`, at most 500 characters), plus their copies for the APKs'
+  versionCodes, `<code × 10 + 1, 2, 4, 9>.txt`: both stores look release notes up by
+  versionCode. Merging it makes that `master`
   pipeline build one APK per ABI for F-Droid and the AAB for Play, upload them, and only
   then create the GitLab release `app-X.Y.Z` with its tag (`publish_apk`), so a failed
   build leaves no release behind. Tags start no pipeline. Never tag by hand.
@@ -106,6 +109,9 @@ protocol both share). Details in `backend/CLAUDE.md` and `frontend/CLAUDE.md`.
 - A change is done when `task check` is green (the merge request's pipeline runs it), new or
   changed behaviour has tests, and UI changes are covered by widget or golden tests.
 - Backend migrations run on startup; adding a file under `backend/migrations/` is enough.
+- A change users should hear about (a new feature or gesture, not a small fix) adds an
+  entry with `"release": null` to `frontend/assets/whats_new.json`, in every language;
+  the next app release picks it up.
 
 ## Automated agent runs
 

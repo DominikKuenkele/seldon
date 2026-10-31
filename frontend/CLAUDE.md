@@ -142,6 +142,19 @@ older versions lack. Putting one back is an ordinary add with its amount and cat
 The top-left button with the count shows only while there is something to put back and
 hides itself when the oldest entry expires; there are no toasts.
 
+## What's new
+
+After an update, a button at the top right opens the releases since the version last
+opened, until it's opened or 14 days have passed; never on a fresh install, and the
+settings show all of them. `assets/whats_new.json` is one flat list: a feature adds its
+entry with `"release": null`, and `task release:app` fills in the version, so nobody has to
+know which release comes next. Unreleased entries are never shown. Each entry has an icon from the constant
+`whatsNewIcons` (icon tree shaking keeps only constant icons) and optionally an action,
+one of `WhatsNewAction`, which opens that part of the app: never a URL. The stores' notes
+are generated from the unreleased entries at release, so this file is the only place to
+write them;
+tests keep every entry in every language and the store notes within 500 characters.
+
 ## Screen state
 
 - `ShoppingLists` is the single source of baskets, shops, the selection and the selected

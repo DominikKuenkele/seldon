@@ -129,6 +129,8 @@
   "unsortedExplanation": "Seldon learns where these go once you buy them here",
   "sourceCode": "Source code",
   "tutorial": "Tutorial",
+  "whatsNew": "What's new",
+  "whatsNewShow": "Show me",
   "tutorialBasket": "A basket is a shopping list, e.g. for the weekly shop. Switch baskets or create new ones here.",
   "tutorialShop": "Pick the shop you're buying in. Seldon learns the order you buy things there and sorts the list accordingly. Give a shop a location with the pin next to it and it's picked when you're there.",
   "tutorialAdd": "Add items here. Swipe left once bought, right to delete.",

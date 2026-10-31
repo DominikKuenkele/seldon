@@ -73,15 +73,11 @@ tasks:
         msg: "Pass the version: task release:app -- 1.2.3"
       - sh: git diff --quiet HEAD
         msg: Commit or stash your changes first
-      - sh: test -f fastlane/metadata/android/en-US/changelogs/{{.CODE}}.txt -a -f fastlane/metadata/android/de-DE/changelogs/{{.CODE}}.txt
-        msg: "Write the release notes first: fastlane/metadata/android/{en-US,de-DE}/changelogs/{{.CODE}}.txt"
-      - sh: |
-          for notes in fastlane/metadata/android/*/changelogs/{{.CODE}}.txt; do
-            [ "$(wc -m < "$notes")" -le 500 ] || exit 1
-          done
-        msg: Release notes may have at most 500 characters, the limit of both stores
+      - sh: cd frontend && dart run tool/release_notes.dart --check {{.VERSION}}+{{.CODE}}
+        msg: Fix frontend/assets/whats_new.json first (see above)
     cmds:
       - git switch -c {{.BRANCH}}
+      - cd frontend && dart run tool/release_notes.dart {{.VERSION}}+{{.CODE}}
       - |
         sed -i -E 's/^version: .*$/version: {{.VERSION}}+{{.CODE}}/' frontend/pubspec.yaml
         sed -i -E "s/'.*'/'{{.VERSION}}+{{.CODE}}'/" frontend/lib/constants/app_version.dart
@@ -93,7 +89,7 @@ tasks:
             cp "$notes" "$(dirname "$notes")/$(( {{.CODE}} * 10 + abi_digit )).txt"
           done
         done
-      - git add frontend/pubspec.yaml frontend/lib/constants/app_version.dart fastlane/metadata/android
+      - git add frontend/pubspec.yaml frontend/lib/constants/app_version.dart frontend/assets/whats_new.json fastlane/metadata/android
       - git commit -m "release app {{.VERSION}}"
       - git push -o merge_request.create -o merge_request.target=master -o "merge_request.title=Release app {{.VERSION}}" origin {{.BRANCH}}
 
