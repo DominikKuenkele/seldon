@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="list_widget_label">Shopping list</string>
+    <string name="list_widget_description">A list in the order of a shop. Tick items off right here.</string>
+    <string name="list_widget_tick">Tick off</string>
+    <string name="list_widget_loading">Loading…</string>
+    <string name="list_widget_preview_bananas">Bananas</string>
+    <string name="list_widget_preview_bread">Bread</string>
+    <string name="list_widget_preview_milk">Milk</string>
+    <string name="list_widget_preview_coffee">Coffee</string>
+    <string name="list_widget_preview_unsorted">Not sorted yet</string>
+    <string name="list_widget_preview_as_of">As of 14:32</string>
+    <string name="list_widget_preview_basket">Weekly</string>
+    <string name="list_widget_preview_shop">Market</string>
+    <string name="list_widget_delete">Delete</string>
+    <string name="list_widget_refresh">Update</string>
+    <string name="list_widget_refreshing">Updating…</string>
+</resources>

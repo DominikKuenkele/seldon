@@ -24,6 +24,25 @@ class SecureKeyValueStore implements KeyValueStore {
   Future<void> delete(String key) => _storage.delete(key: key);
 }
 
+class InMemoryKeyValueStore implements KeyValueStore {
+  final Map<String, String> _values = {};
+
+  @override
+  Future<String?> read(String key) async => _values[key];
+
+  @override
+  Future<void> write(String key, String? value) async {
+    if (value == null) {
+      _values.remove(key);
+    } else {
+      _values[key] = value;
+    }
+  }
+
+  @override
+  Future<void> delete(String key) async => _values.remove(key);
+}
+
 class OnceFlag {
   final String key;
   final KeyValueStore _storage;

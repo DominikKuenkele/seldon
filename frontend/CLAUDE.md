@@ -41,6 +41,9 @@ that syncing stopped.
   switch `SELDON_TEST_APP=1` and `--dart-define=TEST_APP=true` must go together, since
   the redirect scheme is compiled into the Dart code.
 - Release signing comes from the git-ignored `android/key.properties`.
+- Release builds shrink with R8 in full mode, debug builds don't: whatever is created by
+  reflection (Glance's action callbacks) needs a rule in `app/proguard-rules.pro`, or it
+  only breaks in release. Check widget and popup changes in a release build.
 - Release builds must stay reproducible, or F-Droid stops publishing updates: no
   dependency info blob, no VCS info, no baseline profiles (`app/build.gradle.kts`). The
   Dart AOT library and native plugin libraries embed the build, pub cache and Flutter
@@ -72,8 +75,9 @@ that syncing stopped.
 - `LocalCommandRepository` is the only place that builds commands. Each mutation applies
   its optimistic change to the local replica and queues the command in the outbox, in one
   transaction. Each command bumps the local version to mirror what the server will do.
-- Commands left in flight (failed push, app killed) go back to pending; resending is safe
-  because the server deduplicates by command id.
+- Commands left in flight (failed push, app killed) go back to pending at the start of
+  every push, since the widget's engines share the outbox and may die mid-push; resending
+  is safe because the server deduplicates by command id.
 - `SyncService` pushes, then pulls by cursor. It runs after every mutation, on
   reconnect, when the app returns to the foreground, on a live-update poke, on pull-up
   past the list's end, and on a timer (30 s, 5 min while live updates are connected). A
@@ -92,6 +96,41 @@ that syncing stopped.
 - Settled outbox entries (acknowledged, or finally rejected) are pruned after 7 days.
 - Live updates (`SyncEventsService`) only trigger syncs; they run while the screen is
   visible and reconnect with backoff.
+
+## Home screen widget
+
+Android only, through `home_widget` and Jetpack Glance (`android/.../widget/`). Each widget
+is fixed to one list and one shop, its own choice and never the app's selection. There is
+no setup: a new widget takes what the app last showed (else the first list and shop), and
+the pills change it. Its receiver asks Dart to publish only for a widget without content,
+since publishing updates every widget and would ask again. It is laid out like the app without its header: the list in the shop's order with the
+"Not sorted yet" divider, the "as of" time small in the top corner, and the bottom bar with
+the basket and shop pills and the add button. Glance can't use the
+bundled Prata, so the widget uses the system serif. Its lazy list can't start at the bottom,
+so the widget draws the first 10 rows upwards like the app, bottom-aligned, and Android
+cuts off what doesn't fit at the far end. It doesn't scroll, and it doesn't measure
+itself: the size launchers report is too small.
+- The widget never reads the lists: `publishHomeWidgets` writes each widget's translated,
+  sorted content into the plugin's preferences after every local change and every
+  successful sync (the "as of" time), and the Kotlin side only draws it.
+- Ticking off shows the item ticked and struck through like the app, takes it off the
+  widget after a moment and runs `homeWidgetCallback` in a background engine, which
+  records the purchase like the app, republishes and syncs.
+  The × takes the item off at once and deletes it the same way.
+- The pills and the add button open `WidgetPopupActivity`: a transparent Flutter activity
+  in its own task that runs `widgetPopupMain` in its own engine, so the app isn't started
+  and stays where it was. It shows the app's selection sheets or the add field with suggestions over the
+  home screen. Started directly by the widget: Android 12+ blocks activities started from
+  a callback. The app reloads when it comes back to the foreground, since the popups and
+  the callback write to the same database.
+- The time's refresh button syncs in the background engine and shows "updating" until
+  Dart publishes again, which it does even when the sync failed.
+- Every other tap opens the app on that list and shop.
+- The widget picker shows `res/layout/list_widget_preview.xml` (Android 12+), a plain copy
+  of the layout with example content: change it along with `ListWidget`.
+- While a widget exists, `WidgetSyncWorker` runs that callback's sync every 15 minutes at
+  best (network, battery not low). It checks for a widget natively before starting Dart,
+  which is the costly part. No background location: the widget's shop is fixed.
 
 ## Recently removed
 

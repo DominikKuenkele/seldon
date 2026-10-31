@@ -1,142 +1,12 @@
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seldon/models/basket.dart';
-import 'package:seldon/models/basket_metadata.dart';
 import 'package:seldon/models/removed_item.dart';
-import 'package:seldon/models/shop_metadata.dart';
-import 'package:seldon/services/api_service.dart';
+import 'package:seldon/services/home_widgets.dart';
 import 'package:seldon/services/removed_items.dart';
 import 'package:seldon/services/shopping_lists.dart';
 
+import '../support/fake_api.dart';
 import '../support/fakes.dart';
-
-class FakeApi implements ApiService {
-  final Map<String, String> baskets = {};
-  final Map<String, String> shops = {};
-  final Map<String, List<String>> items = {};
-  final Map<String, String> amounts = {};
-  final List<String?> contentsReadForShops = [];
-  bool failContents = false;
-  bool holdReads = false;
-  final List<Completer<void>> heldReads = [];
-  int _nextId = 0;
-
-  Future<void> _read() async {
-    if (!holdReads) return;
-    final gate = Completer<void>();
-    heldReads.add(gate);
-    await gate.future;
-  }
-
-  @override
-  Future<List<BasketMetadata>> listBaskets() async {
-    final snapshot = [
-      for (final MapEntry(:key, :value) in baskets.entries)
-        BasketMetadata(id: key, name: value),
-    ];
-    await _read();
-    return snapshot;
-  }
-
-  @override
-  Future<List<ShopMetadata>> listShops() async => [
-    for (final MapEntry(:key, :value) in shops.entries)
-      ShopMetadata(id: key, name: value),
-  ];
-
-  @override
-  Future<Basket?> getBasket(String id, {String? shopId}) async {
-    contentsReadForShops.add(shopId);
-    if (failContents) throw StateError('database closed');
-    final name = baskets[id];
-    final snapshot = name == null
-        ? null
-        : Basket(
-            id: id,
-            name: name,
-            items: [
-              for (final item in items[id] ?? <String>[])
-                BasketItem(
-                  itemId: item,
-                  name: item,
-                  amount: amounts[item] ?? '',
-                  canonicalItemId: item,
-                ),
-            ],
-          );
-    await _read();
-    return snapshot;
-  }
-
-  @override
-  Future<List<String>> shopItemOrder(String shopId) async => [];
-
-  final List<RemovedItem> removed = [];
-
-  @override
-  Future<List<RemovedItem>> recentlyRemoved(String basketId) async => [
-    for (final item in removed)
-      if (item.basketId == basketId &&
-          DateTime.now().difference(item.removedAt) < removedItemsWindow)
-        item,
-  ];
-
-  @override
-  Future<void> restoreRemovedItem(RemovedItem item) async {
-    removed.remove(item);
-    (items[item.basketId] ??= []).add(item.name);
-  }
-
-  @override
-  Future<String> createBasket(String name) async {
-    final id = 'basket-${_nextId++}';
-    baskets[id] = name;
-    return id;
-  }
-
-  @override
-  Future<void> deleteBasket(String basketId) async => baskets.remove(basketId);
-
-  @override
-  Future<String> createShop(String name) async {
-    final id = 'shop-${_nextId++}';
-    shops[id] = name;
-    return id;
-  }
-
-  @override
-  Future<void> deleteShop(String shopId) async => shops.remove(shopId);
-
-  @override
-  Future<void> addItemToBasket(
-    String basketId,
-    String itemName, {
-    String amount = '',
-    String? canonicalItemId,
-  }) async {
-    (items[basketId] ??= []).add(itemName);
-    amounts[itemName] = amount;
-  }
-
-  @override
-  Future<void> setItemAmount(
-    String basketId,
-    String itemId,
-    String amount,
-  ) async => amounts[itemId] = amount;
-
-  @override
-  Future<void> removeItemFromBasket(String basketId, String itemId) async =>
-      items[basketId]?.remove(itemId);
-
-  @override
-  Future<void> consumeItem(String basketId, String itemId, String shopId) =>
-      removeItemFromBasket(basketId, itemId);
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
 
 List<String> itemNames(ShoppingLists lists) =>
     lists.contents!.items.map((item) => item.name).toList();
@@ -427,5 +297,19 @@ void main() {
     await pumpEventQueue();
 
     expect(lists.recentlyRemoved, isEmpty);
+  });
+
+  test('a tap on a widget opens its list and shop', () async {
+    await lists.reload();
+
+    lists.openFromWidget(
+      const WidgetLaunch(basketId: 'party', shopId: 'bakery'),
+    );
+    await pumpEventQueue();
+
+    expect(lists.currentBasket?.id, 'party');
+    expect(lists.currentShop?.id, 'bakery');
+    expect(lists.hasManualShopChoice, isTrue);
+    expect(itemNames(lists), ['Chips']);
   });
 }

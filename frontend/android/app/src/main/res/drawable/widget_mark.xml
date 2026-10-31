@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SeldonMark in lineGray, as the app's empty states show it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="77dp"
+    android:height="96dp"
+    android:viewportWidth="454"
+    android:viewportHeight="567">
+    <group android:translateX="-422" android:translateY="-226">
+        <path
+            android:pathData="M479,373L695,272"
+            android:strokeColor="#E0E0E0"
+            android:strokeWidth="20"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M479,373L704,481"
+            android:strokeColor="#E0E0E0"
+            android:strokeWidth="20"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M704,481L598,543Q566,562 528,562L471,572"
+            android:strokeColor="#E0E0E0"
+            android:strokeWidth="20"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M714,440Q738,418 772,418L840,418"
+            android:strokeColor="#E0E0E0"
+            android:strokeWidth="18"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M471,572Q502,588 516,612L545,664Q559,690 588,690L732,690Q752,690 764,672L794,634"
+            android:strokeColor="#E0E0E0"
+            android:strokeWidth="28"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M824,388L876,418L824,448Q840,418 824,388Z"
+            android:fillColor="#E0E0E0" />
+        <path
+            android:pathData="M649,272a46,46 0 1,0 92,0a46,46 0 1,0 -92,0Z"
+            android:fillColor="#E0E0E0" />
+        <path
+            android:pathData="M430,373a49,49 0 1,0 98,0a49,49 0 1,0 -98,0Z"
+            android:fillColor="#E0E0E0" />
+        <path
+            android:pathData="M655,481a49,49 0 1,0 98,0a49,49 0 1,0 -98,0Z"
+            android:fillColor="#E0E0E0" />
+        <path
+            android:pathData="M422,572a49,49 0 1,0 98,0a49,49 0 1,0 -98,0Z"
+            android:fillColor="#E0E0E0" />
+        <path
+            android:pathData="M543,758a35,35 0 1,0 70,0a35,35 0 1,0 -70,0Z"
+            android:fillColor="#E0E0E0" />
+        <path
+            android:pathData="M675,758a35,35 0 1,0 70,0a35,35 0 1,0 -70,0Z"
+            android:fillColor="#E0E0E0" />
+    </group>
+</vector>

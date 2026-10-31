@@ -2,27 +2,10 @@ import 'dart:async';
 
 import 'package:seldon/services/connectivity_service.dart';
 import 'package:seldon/services/database.dart';
-import 'package:seldon/services/key_value_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-class InMemoryKeyValueStore implements KeyValueStore {
-  final Map<String, String> _values = {};
-
-  @override
-  Future<String?> read(String key) async => _values[key];
-
-  @override
-  Future<void> write(String key, String? value) async {
-    if (value == null) {
-      _values.remove(key);
-    } else {
-      _values[key] = value;
-    }
-  }
-
-  @override
-  Future<void> delete(String key) async => _values.remove(key);
-}
+export 'package:seldon/services/key_value_store.dart'
+    show InMemoryKeyValueStore;
 
 class FakeOnlineStatus implements OnlineStatus {
   FakeOnlineStatus({this.isOnline = true});

@@ -6,10 +6,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'constants/app_constants.dart';
 import 'constants/app_styles.dart';
+import 'constants/app_theme.dart';
 import 'l10n/l10n.dart';
 import 'screens/auth_screen.dart';
 import 'screens/shopping_list_screen.dart';
+import 'screens/widget_popup.dart';
 import 'services/auth_service.dart';
+import 'services/home_widgets.dart';
 import 'services/legal_service.dart';
 import 'services/locale_service.dart';
 import 'services/server_config.dart';
@@ -31,8 +34,22 @@ void main() async {
   unawaited(LegalService().refresh());
   await SyncService().initialize();
   SyncEventsService().initialize();
+  unawaited(registerHomeWidgetCallback());
 
   runApp(const MainApp());
+}
+
+/// `WidgetPopupActivity`'s own engine: the popups over the home screen, without the app.
+@pragma('vm:entry-point')
+Future<void> widgetPopupMain(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ServerConfig.load();
+  await LocaleService().loadCached();
+  final request = WidgetPopupRequest.parse(
+    Uri.tryParse(args.firstOrNull ?? ''),
+  );
+  if (request == null) return SystemNavigator.pop();
+  runApp(WidgetPopupApp(request: request));
 }
 
 class MainApp extends StatelessWidget {
@@ -56,40 +73,7 @@ class MainApp extends StatelessWidget {
         ...GlobalMaterialLocalizations.delegates,
       ],
       localeResolutionCallback: resolveSupportedLocale,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.black,
-          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
-          primary: Colors.black,
-          secondary: Colors.black87,
-          surface: Colors.white,
-        ),
-        useMaterial3: true,
-        fontFamily: AppStyles.fontFamily,
-        textTheme: const TextTheme(
-          bodyLarge: TextStyle(fontSize: 18, color: Colors.black),
-          bodyMedium: TextStyle(fontSize: 16, color: Colors.black),
-          bodySmall: TextStyle(fontSize: 14, color: Colors.black),
-          labelLarge: TextStyle(fontSize: 16, color: Colors.black),
-          labelMedium: TextStyle(fontSize: 14, color: Colors.black),
-          titleLarge: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
-            color: Colors.black,
-          ),
-          titleMedium: TextStyle(fontSize: 18, color: Colors.black),
-        ),
-        scaffoldBackgroundColor: Colors.white,
-        inputDecorationTheme: AppStyles.inputDecorationTheme,
-        dialogTheme: const DialogThemeData(backgroundColor: Colors.white),
-        filledButtonTheme: AppStyles.filledButtonTheme,
-        outlinedButtonTheme: AppStyles.outlinedButtonTheme,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
-          elevation: 0,
-        ),
-      ),
+      theme: appTheme,
       builder: (context, child) {
         if (child == null) return const SizedBox.shrink();
         return ColoredBox(
