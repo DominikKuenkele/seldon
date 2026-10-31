@@ -149,6 +149,10 @@ hides itself when the oldest entry expires; there are no toasts.
   entry; only one load's result may apply when loads overlap. The screen keeps only UI
   state. The chosen basket and shop are stored on the device and restored on start; a
   remembered entry that no longer exists falls back to the first one.
+- A tap on an item's name opens the add field with `name #amount` (not in the widget, whose
+  rows open the app). The same name sets the amount, clearing it when empty; another name
+  replaces the entry, or merges into the entry of that name, since entries can't be
+  renamed.
 - Sheets and dialogs are separate routes whose `builder` runs once: anything they show
   from the screen comes through a `ListenableBuilder`, never a captured value.
 - Styles come from the theme (`AppStyles`), so widgets don't style themselves: inputs

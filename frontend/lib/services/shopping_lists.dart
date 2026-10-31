@@ -201,6 +201,37 @@ class ShoppingLists extends ChangeNotifier {
     return existing;
   }
 
+  /// Entries can't be renamed, so a changed name replaces the entry with the new one,
+  /// or merges it into the entry of that name, whose amount an empty one keeps. Nothing
+  /// happens when the entry is gone meanwhile (bought, deleted, another list shown).
+  Future<void> editItem(
+    String itemId,
+    String name, {
+    String amount = '',
+    String? canonicalItemId,
+  }) async {
+    final current = contents;
+    final item = current?.items
+        .where((item) => item.itemId == itemId)
+        .firstOrNull;
+    if (current == null || item == null) return;
+    final renamed = ItemEntry.canonical(name) != ItemEntry.canonical(item.name);
+    final target = renamed ? _itemNamed(name) : item;
+    if (target == null) {
+      await _api.addItemToBasket(
+        current.id,
+        name,
+        amount: amount,
+        canonicalItemId: canonicalItemId,
+      );
+    } else if (target.amount != amount &&
+        (target == item || amount.isNotEmpty)) {
+      await _api.setItemAmount(current.id, target.itemId, amount);
+    }
+    if (renamed) await _api.removeItemFromBasket(current.id, item.itemId);
+    await _loadContents();
+  }
+
   BasketItem? _itemNamed(String name) {
     final canonical = ItemEntry.canonical(name);
     for (final item in contents?.items ?? const <BasketItem>[]) {

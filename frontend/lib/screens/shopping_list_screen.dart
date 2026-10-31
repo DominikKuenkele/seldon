@@ -79,6 +79,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     language: () => Localizations.localeOf(context).languageCode,
   );
   bool isFabExpanded = false;
+  BasketItem? _editing;
   bool _showingAmountExample = false;
   List<Item> suggestions = [];
   String _lastSearchQuery = '';
@@ -272,6 +273,17 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   void _handleItemSelection(String itemName, {String? canonicalItemId}) async {
+    final editing = _editing;
+    if (editing != null) {
+      final amount = ItemEntry.parse(_textController.text).amount;
+      _collapseFab();
+      return _saveEdit(
+        editing,
+        itemName,
+        amount,
+        canonicalItemId: canonicalItemId,
+      );
+    }
     // Keeps the keyboard open.
     if (!_focusNode.hasFocus) {
       _focusNode.requestFocus();
@@ -389,6 +401,40 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     }
   }
 
+  void _editItem(BasketItem item) {
+    // A tap on the list closes an open field, as everywhere else on the list.
+    if (isFabExpanded) return _collapseFab();
+    final id = item.itemId;
+    if (consumedItems.contains(id) || deletingItems.contains(id)) return;
+    final text = '${item.name} #${item.amount}';
+    _editing = item;
+    _textController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    setState(() => isFabExpanded = true);
+    _fabAnimationController.forward();
+    _focusNode.requestFocus();
+  }
+
+  Future<void> _saveEdit(
+    BasketItem item,
+    String name,
+    String amount, {
+    String? canonicalItemId,
+  }) async {
+    try {
+      await _lists.editItem(
+        item.itemId,
+        name,
+        amount: amount,
+        canonicalItemId: canonicalItemId,
+      );
+    } catch (_) {
+      if (mounted) showToast(context, context.l10n.errorGeneric);
+    }
+  }
+
   void _expandFab() {
     if (_lists.currentBasket == null) {
       showToast(context, context.l10n.selectBasketBeforeAdding);
@@ -400,6 +446,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   void _collapseFab() {
+    _editing = null;
     setState(() {
       isFabExpanded = false;
       _textController.clear();
@@ -418,6 +465,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         itemName,
         canonicalItemId: suggestionNamed(suggestions, itemName)?.id,
       );
+    } else if (_editing != null) {
+      _collapseFab();
     }
   }
 
@@ -984,6 +1033,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
           onConsume: () => _toggleItemConsumption(item.itemId),
           onDelete: () => _deleteItem(item.itemId),
           onSwipeDelete: () => _swipeDeleteItem(item.itemId),
+          onEdit: () => _editItem(item),
           debugCaption: _debugService.enabled ? _debugCaption(item) : null,
         );
       },
