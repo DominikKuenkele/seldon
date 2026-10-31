@@ -4,11 +4,15 @@ class BasketItem {
   final String amount;
   final String canonicalItemId;
 
+  /// Not on the list: what the app recommends, shown in its place among the entries.
+  final bool recommended;
+
   BasketItem({
     required this.itemId,
     required this.name,
     this.amount = '',
     required this.canonicalItemId,
+    this.recommended = false,
   });
 
   factory BasketItem.fromJson(Map<String, dynamic> json) {

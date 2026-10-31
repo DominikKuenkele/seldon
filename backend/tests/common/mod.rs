@@ -97,7 +97,10 @@ impl ChangeNotifier for RecordingNotifier {
 }
 
 pub fn item_handler(pool: &PgPool) -> item::Handler {
-    item::Handler::new(Arc::new(PgItemRepository::new(pool.clone())))
+    item::Handler::new(
+        Arc::new(PgItemRepository::new(pool.clone())),
+        (&seldon::config::Recommendations::default()).into(),
+    )
 }
 
 pub fn debug_handler(pool: &PgPool) -> debug::Handler {
@@ -532,6 +535,7 @@ pub fn test_config() -> seldon::config::Config {
         },
         legal: seldon::config::Legal::default(),
         clients: seldon::config::Clients::default(),
+        recommendations: seldon::config::Recommendations::default(),
         ordering: seldon::config::Ordering {
             half_life_trips: None,
         },

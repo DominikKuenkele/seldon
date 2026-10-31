@@ -5,12 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import '../models/basket.dart';
 import '../models/basket_metadata.dart';
 import '../models/item_entry.dart';
+import '../models/recommendation.dart';
 import '../models/removed_item.dart';
 import '../models/shop_metadata.dart';
 import 'api_service.dart';
 import 'home_widgets.dart';
 import 'key_value_store.dart';
 import 'removed_items.dart';
+import 'replica_repository.dart';
 
 class ShoppingLists extends ChangeNotifier {
   final ApiService _api;
@@ -22,6 +24,9 @@ class ShoppingLists extends ChangeNotifier {
 
   static const _basketKey = 'selected_basket_id';
   static const _shopKey = 'selected_shop_id';
+  static const _recommendationsKey = 'recommendations_on';
+  static const _statsMaxAge = Duration(hours: 1);
+  static const _statsRetry = Duration(minutes: 5);
 
   List<BasketMetadata> _baskets = [];
   List<ShopMetadata> _shops = [];
@@ -33,6 +38,10 @@ class ShoppingLists extends ChangeNotifier {
   String? _contentsShopId;
   List<String> _shopOrder = [];
   List<RemovedItem> _recentlyRemoved = [];
+  List<Recommendation> _recommendations = [];
+  bool _recommendationsOn = false;
+  bool _hasStats = false;
+  final Map<String, DateTime> _statsAttempts = {};
   Timer? _recentlyRemovedExpiry;
   bool _contentsFailed = false;
   bool _disposed = false;
@@ -53,6 +62,30 @@ class ShoppingLists extends ChangeNotifier {
   List<String> get shopOrder => _contentsAreCurrent ? _shopOrder : const [];
   List<RemovedItem> get recentlyRemoved =>
       _contentsAreCurrent ? _recentlyRemoved : const [];
+  bool get recommendationsOn => _recommendationsOn;
+  bool get hasRecommendations =>
+      _contentsAreCurrent && _recommendations.isNotEmpty;
+
+  /// False before the first statistics arrived, e.g. switched on while offline.
+  bool get hasRecommendationStats => _hasStats;
+
+  /// The entries with the recommendations in their place in the shop's order, while on.
+  List<BasketItem> get displayedItems {
+    final items = contents?.items ?? const <BasketItem>[];
+    if (!_recommendationsOn || !hasRecommendations) return items;
+    return applyShopOrder([
+      ...items,
+      for (final recommendation in _recommendations)
+        BasketItem(
+          itemId: recommendationKey(recommendation.itemId),
+          name: recommendation.name,
+          canonicalItemId: recommendation.itemId,
+          recommended: true,
+        ),
+    ], _shopOrder);
+  }
+
+  static String recommendationKey(String itemId) => 'recommended:$itemId';
   bool get contentsFailed => _contentsFailed;
 
   bool get _contentsAreCurrent =>
@@ -86,6 +119,7 @@ class ShoppingLists extends ChangeNotifier {
   // A restored shop is no manual choice, so arriving at another shop's
   // location still selects that one.
   Future<void> _restoreChoice() async {
+    _recommendationsOn = await _storage.read(_recommendationsKey) == 'true';
     final (basketId, shopId) = await rememberedChoice(_storage);
     _chosenBasketId ??= basketId;
     _chosenShopId ??= shopId;
@@ -150,7 +184,15 @@ class ShoppingLists extends ChangeNotifier {
           ? <String>[]
           : await _api.shopItemOrder(shopId);
       final removed = await _api.recentlyRemoved(basketId);
+      // Also while off, for the toggle's dot.
+      final recommendations = await _recommend(
+        basketId,
+        shopId,
+        contents,
+        order,
+      );
       if (load != _contentsLoad) return;
+      _recommendations = recommendations;
       _contents = contents ?? Basket(id: basketId, name: '', items: []);
       _contentsShopId = shopId;
       _shopOrder = order;
@@ -163,6 +205,150 @@ class ShoppingLists extends ChangeNotifier {
     }
     _notify();
     unawaited(publishHomeWidgets());
+  }
+
+  // Never fails: a broken cache must not take the list down with it.
+  Future<List<Recommendation>> _recommend(
+    String basketId,
+    String? shopId,
+    Basket? contents,
+    List<String> order, {
+    bool refresh = true,
+  }) async {
+    try {
+      return await _recommendFromCache(
+        basketId,
+        shopId,
+        contents,
+        order,
+        refresh: refresh,
+      );
+    } catch (error) {
+      debugPrint('[ShoppingLists] recommendations failed: $error');
+      _hasStats = false;
+      return const [];
+    }
+  }
+
+  Future<List<Recommendation>> _recommendFromCache(
+    String basketId,
+    String? shopId,
+    Basket? contents,
+    List<String> order, {
+    required bool refresh,
+  }) async {
+    final cached = await _api.cachedBasketStats(basketId);
+    _hasStats = cached != null;
+    if (refresh &&
+        (cached == null ||
+            DateTime.now().difference(cached.fetchedAt) > _statsMaxAge)) {
+      unawaited(_refreshStats(basketId));
+    }
+    if (cached == null) return const [];
+    final items = contents?.items ?? const <BasketItem>[];
+    // Also by name: an entry added offline has no catalog id yet.
+    final namesOnList = {
+      for (final item in items) ItemEntry.canonical(item.name),
+    };
+    return [
+      for (final recommendation in recommend(
+        stats: cached.stats,
+        shopId: shopId,
+        shopOrder: order,
+        onList: {for (final item in items) item.canonicalItemId},
+        dismissed: await _api.dismissedRecommendations(basketId),
+        now: DateTime.now(),
+      ))
+        if (!namesOnList.contains(ItemEntry.canonical(recommendation.name)))
+          recommendation,
+    ];
+  }
+
+  // Offline it fails quietly and the cached statistics stay in use; the reload after it
+  // would otherwise retry at once, forever.
+  Future<void> _refreshStats(String basketId) async {
+    final lastAttempt = _statsAttempts[basketId];
+    final now = DateTime.now();
+    if (lastAttempt != null && now.difference(lastAttempt) < _statsRetry) {
+      return;
+    }
+    _statsAttempts[basketId] = now;
+    try {
+      await _api.refreshBasketStats(basketId);
+    } catch (_) {
+      return;
+    }
+    await _updateRecommendations(basketId);
+  }
+
+  // Only the recommendations: a whole load here would supersede the one running.
+  Future<void> _updateRecommendations(String basketId) async {
+    final shopId = _contentsShopId;
+    if (_disposed || !_contentsAreCurrent || _contents!.id != basketId) return;
+    final recommendations = await _recommend(
+      basketId,
+      shopId,
+      _contents,
+      _shopOrder,
+      refresh: false,
+    );
+    if (_disposed ||
+        !_contentsAreCurrent ||
+        _contents!.id != basketId ||
+        _contentsShopId != shopId) {
+      return;
+    }
+    _recommendations = recommendations;
+    _notify();
+  }
+
+  /// Switching on fetches fresh statistics right away instead of waiting for the hour.
+  Future<void> setRecommendationsOn(bool on) async {
+    _recommendationsOn = on;
+    _notify();
+    await _storage.write(_recommendationsKey, on ? 'true' : null);
+    final basketId = currentBasket?.id;
+    if (on && basketId != null) {
+      _statsAttempts.remove(basketId);
+      await _refreshStats(basketId);
+    }
+  }
+
+  Future<void> acceptRecommendation(BasketItem recommendation) => addItem(
+    recommendation.name,
+    canonicalItemId: recommendation.canonicalItemId,
+  );
+
+  /// [basketId] and [shopId] as they were when ticked: the selection may have changed
+  /// during the check-off animation.
+  Future<void> buyRecommendation(
+    BasketItem recommendation, {
+    required String basketId,
+    required String shopId,
+  }) async {
+    await _api.buyItem(
+      basketId,
+      recommendation.name,
+      recommendation.canonicalItemId,
+      shopId,
+    );
+    await _holdBackRecommendation(basketId, recommendation.canonicalItemId);
+    await _loadContents();
+  }
+
+  // The cached statistics don't know this device's purchase yet, so the item would be
+  // due again at once; held back like a dismissal until the next interval.
+  Future<void> _holdBackRecommendation(String basketId, String itemId) async {
+    if (itemId.isEmpty) return;
+    await _api.dismissRecommendation(basketId, itemId);
+  }
+
+  Future<void> dismissRecommendation(
+    BasketItem recommendation, {
+    required String basketId,
+  }) async {
+    await _api.dismissRecommendation(basketId, recommendation.canonicalItemId);
+    await _loadContents();
   }
 
   void _expireRecentlyRemoved() {
@@ -245,7 +431,14 @@ class ShoppingLists extends ChangeNotifier {
     String itemId,
     String shopId,
   ) async {
+    final canonicalItemId = contents?.items
+        .where((item) => item.itemId == itemId)
+        .firstOrNull
+        ?.canonicalItemId;
     await _api.consumeItem(basketId, itemId, shopId);
+    if (canonicalItemId != null) {
+      await _holdBackRecommendation(basketId, canonicalItemId);
+    }
     await _loadContents();
   }
 

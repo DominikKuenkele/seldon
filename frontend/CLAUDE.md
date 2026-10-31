@@ -155,6 +155,28 @@ are generated from the unreleased entries at release, so this file is the only p
 write them;
 tests keep every entry in every language and the store notes within 500 characters.
 
+## Recommendations
+
+What a list is probably due for at the selected shop, shown in its place in the learned
+order as grey rows, while the toggle at the top right is on (one setting for the whole
+device). Ticking one off adds and buys it in one transaction; deleting dismisses it on
+this device only (not in "recently removed") for one interval; tapping its name takes it
+over as a normal entry. Not in the widget. Switched on with nothing to show, a toast says
+why (no shop selected, or no rhythm known yet), so the empty list doesn't look broken.
+- The server only aggregates (`GET /items/stats`: per item the purchase days, their median
+  gap, the last purchase and the shops) and sends the thresholds along; `recommend()`
+  (`models/recommendation.dart`) decides on the device, so it works offline in the shop.
+- The answer is cached per basket (`item_stats`), fetched fresh on switching the toggle
+  on and refreshed in the background when older than an hour, also while it is off: then
+  a dot on the toggle says there would be something. A refresh only recomputes the
+  recommendations; a whole load would supersede the one running. A
+  purchase on this device holds the item back like a dismissal, since the cached
+  statistics don't know it yet; a failed refresh (offline) waits five
+  minutes, or every reload would retry it.
+- Only items bought at that shop and in its learned order, not on the list, not bought in
+  the last days, between "due" and long overdue (probably not bought any more), most due
+  first, a handful at most.
+
 ## Screen state
 
 - `ShoppingLists` is the single source of baskets, shops, the selection and the selected

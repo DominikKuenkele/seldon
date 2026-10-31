@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seldon/models/basket.dart';
 import 'package:seldon/models/removed_item.dart';
@@ -367,5 +369,164 @@ void main() {
       expect(itemNames(lists), ['Bread']);
       expect(api.amounts['Bread'], '3');
     });
+  });
+
+  group('recommendations', () {
+    String stats(Map<String, int> daysAgo) => jsonEncode({
+      'config': {
+        'due_fraction': 0.9,
+        'max_overdue_factor': 3.0,
+        'recent_days': 2,
+        'max_shown': 5,
+      },
+      'items': [
+        for (final MapEntry(key: name, value: days) in daysAgo.entries)
+          {
+            'item_id': name,
+            'name': name,
+            'purchase_days': 4,
+            'last_purchase_ms': DateTime.now()
+                .subtract(Duration(days: days))
+                .millisecondsSinceEpoch,
+            'interval_days': 7.0,
+            'shop_ids': ['market'],
+          },
+      ],
+    });
+
+    List<(String, bool)> shown(ShoppingLists lists) => [
+      for (final item in lists.displayedItems) (item.name, item.recommended),
+    ];
+
+    setUp(() {
+      api.orders['market'] = ['Milk', 'Eggs', 'Bread'];
+      api.statsPayload = stats({'Eggs': 7, 'Bread': 7});
+    });
+
+    test(
+      'are off until switched on, then stand in the shop\'s order',
+      () async {
+        await lists.reload();
+        expect(shown(lists), [('Milk', false), ('Bread', false)]);
+
+        await lists.setRecommendationsOn(true);
+
+        expect(shown(lists), [
+          ('Milk', false),
+          ('Eggs', true),
+          ('Bread', false),
+        ], reason: 'Bread is on the list already');
+      },
+    );
+
+    test('stay on for the whole device, whichever list is shown', () async {
+      await lists.reload();
+      await lists.setRecommendationsOn(true);
+
+      final restarted = ShoppingLists(api: api, storage: storage);
+      addTearDown(restarted.dispose);
+      await restarted.reload();
+      restarted.selectBasket('party');
+      await pumpEventQueue();
+
+      expect(restarted.recommendationsOn, isTrue);
+    });
+
+    test('a purchase holds the item back, the cached statistics not knowing it yet', () async {
+      api.orders['market'] = ['Milk', 'Eggs', 'Bread'];
+      api.statsPayload = stats({'Eggs': 7, 'Milk': 7});
+      await lists.reload();
+      await lists.setRecommendationsOn(true);
+      List<String> recommended() => [
+        for (final item in lists.displayedItems)
+          if (item.recommended) item.name,
+      ];
+      expect(recommended(), ['Eggs']);
+
+      await lists.buyRecommendation(
+        lists.displayedItems.firstWhere((item) => item.name == 'Eggs'),
+        basketId: 'home',
+        shopId: 'market',
+      );
+      await lists.consumeItem('home', 'Milk', 'market');
+
+      expect(recommended(), isEmpty);
+      expect(api.dismissed.keys, unorderedEquals(['Eggs', 'Milk']));
+    });
+
+    test(
+      'an entry without a catalog id yet still counts as on the list',
+      () async {
+        api.items['home'] = ['Milk', 'Bread', 'eggs'];
+        await lists.reload();
+        await lists.setRecommendationsOn(true);
+
+        expect([
+          for (final item in lists.displayedItems)
+            if (item.recommended) item,
+        ], isEmpty);
+      },
+    );
+
+    test('a broken cache leaves the list alone', () async {
+      api.statsPayload = '<html>captive portal</html>';
+      await lists.reload();
+
+      expect(lists.contentsFailed, isFalse);
+      expect(itemNames(lists), ['Milk', 'Bread']);
+      expect(lists.hasRecommendationStats, isFalse);
+    });
+
+    test('switching on fetches fresh statistics right away', () async {
+      await lists.reload();
+      await lists.setRecommendationsOn(true);
+
+      expect(api.statsRefreshes, 1);
+    });
+
+    test('while on, the statistics are refreshed once an hour old', () async {
+      await storage.write('recommendations_on', 'true');
+      await lists.reload();
+      expect(api.statsRefreshes, 0);
+
+      final later = ShoppingLists(api: api, storage: storage);
+      addTearDown(later.dispose);
+      api.statsFetchedAt = DateTime.now().subtract(const Duration(hours: 2));
+      await later.reload();
+      await pumpEventQueue();
+
+      expect(api.statsRefreshes, 1);
+    });
+
+    test(
+      'ticked off is bought, deleted is dismissed, tapped is taken over',
+      () async {
+        api.statsPayload = stats({'Eggs': 7, 'Cheese': 7, 'Butter': 8});
+        api.orders['market'] = ['Milk', 'Eggs', 'Cheese', 'Butter', 'Bread'];
+        await lists.reload();
+        await lists.setRecommendationsOn(true);
+        BasketItem recommended(String name) =>
+            lists.displayedItems.firstWhere((item) => item.name == name);
+
+        await lists.buyRecommendation(
+          recommended('Eggs'),
+          basketId: 'home',
+          shopId: 'market',
+        );
+        await lists.dismissRecommendation(
+          recommended('Cheese'),
+          basketId: 'home',
+        );
+        await lists.acceptRecommendation(recommended('Butter'));
+
+        expect(api.bought, ['Eggs']);
+        expect(api.dismissed.keys, unorderedEquals(['Eggs', 'Cheese']));
+        expect(api.items['home'], ['Milk', 'Bread', 'Butter']);
+        expect([
+          for (final item in lists.displayedItems)
+            if (item.recommended) item.name,
+        ], isEmpty);
+      },
+    );
   });
 }

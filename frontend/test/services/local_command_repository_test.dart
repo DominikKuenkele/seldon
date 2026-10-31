@@ -404,5 +404,29 @@ void main() {
 
       expect((await replica.getBasket(basket))!.items, hasLength(1));
     });
+
+    test('buying a recommendation adds and buys it at once', () async {
+      final basket = await commands.createBasket('Weekly', deviceId: device);
+
+      await commands.buyBasketItem(
+        basketId: basket,
+        name: 'Eggs',
+        canonicalItemId: 'catalog-eggs',
+        shopId: 'market',
+        deviceId: device,
+      );
+
+      expect((await replica.getBasket(basket))!.items, isEmpty);
+      final queued = (await outbox()).skip(1).toList();
+      expect(queued.map((command) => command.whichCommand().name), [
+        'addBasketItem',
+        'consumeBasketItem',
+      ]);
+      expect(
+        queued.last.consumeBasketItem.basketItemId,
+        queued.first.addBasketItem.basketItemId,
+      );
+      expect((await removedFrom(basket)).single.reason, RemovalReason.consumed);
+    });
   });
 }

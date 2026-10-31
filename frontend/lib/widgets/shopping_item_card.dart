@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/l10n.dart';
 import '../models/basket.dart';
 import '../constants/app_styles.dart';
 import 'amount_pill.dart';
@@ -96,12 +97,23 @@ class ShoppingItemCard extends StatelessWidget {
                           children: [
                             Row(
                               children: [
+                                if (item.recommended) ...[
+                                  Icon(
+                                    Icons.auto_awesome,
+                                    size: 16,
+                                    color: AppStyles.textGray,
+                                    semanticLabel: context.l10n.recommended,
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
                                 Flexible(
                                   child: Text(
                                     item.name,
                                     style: TextStyle(
                                       fontSize: 18,
-                                      color: Colors.black,
+                                      color: item.recommended
+                                          ? AppStyles.textGray
+                                          : Colors.black,
                                       decoration: isConsumed
                                           ? TextDecoration.lineThrough
                                           : null,
@@ -149,7 +161,9 @@ class ShoppingItemCard extends StatelessWidget {
           height: 24,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(color: Colors.black, width: 2),
+            border: item.recommended
+                ? Border.all(color: AppStyles.textGray, width: 1.5)
+                : Border.all(color: Colors.black, width: 2),
             color: isConsumed ? Colors.black : Colors.transparent,
           ),
           child: isConsumed

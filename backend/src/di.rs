@@ -89,9 +89,11 @@ impl DIContainer {
             notifier,
         ));
 
-        let item_handler = Arc::new(domain::item::Handler::new(Arc::new(PgItemRepository::new(
-            pool.clone(),
-        ))));
+        config.recommendations.validate()?;
+        let item_handler = Arc::new(domain::item::Handler::new(
+            Arc::new(PgItemRepository::new(pool.clone())),
+            (&config.recommendations).into(),
+        ));
         let debug_handler = Arc::new(domain::debug::Handler::new(
             Arc::new(PgOrderingInsightsRepository::new(pool)),
             decay_rate,

@@ -57,7 +57,7 @@ class DatabaseService {
     );
   }
 
-  static const _schemaVersion = 4;
+  static const _schemaVersion = 5;
 
   static Future<void> _upgradeSchema(
     Database db,
@@ -77,6 +77,27 @@ class DatabaseService {
       await db.update('sync_state', {'value': 0});
     }
     if (oldVersion < 4) await _createRemovedItems(db);
+    if (oldVersion < 5) await _createRecommendationTables(db);
+  }
+
+  // The server's purchase statistics per basket, cached for offline use, and what this
+  // device dismissed.
+  static Future<void> _createRecommendationTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE item_stats (
+        basket_id TEXT PRIMARY KEY,
+        payload TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE dismissed_recommendations (
+        basket_id TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        dismissed_at INTEGER NOT NULL,
+        PRIMARY KEY (basket_id, item_id)
+      )
+    ''');
   }
 
   static Future<void> _createRemovedItems(Database db) async {
@@ -160,6 +181,7 @@ class DatabaseService {
       'CREATE INDEX idx_outbox_state_sequence ON outbox_commands(state, sequence)',
     );
     await _createRemovedItems(db);
+    await _createRecommendationTables(db);
   }
 
   Future<void> close() async {
@@ -176,6 +198,8 @@ class DatabaseService {
     await db.transaction((transaction) async {
       await transaction.delete('basket_items');
       await transaction.delete('removed_items');
+      await transaction.delete('item_stats');
+      await transaction.delete('dismissed_recommendations');
       await transaction.delete('baskets');
       await transaction.delete('shops');
       await transaction.delete('sync_state');
@@ -187,6 +211,8 @@ class DatabaseService {
     await db.transaction((transaction) async {
       await transaction.delete('basket_items');
       await transaction.delete('removed_items');
+      await transaction.delete('item_stats');
+      await transaction.delete('dismissed_recommendations');
       await transaction.delete('baskets');
       await transaction.delete('shops');
       await transaction.delete('outbox_commands');
@@ -201,6 +227,8 @@ class DatabaseService {
     await db.transaction((transaction) async {
       await transaction.delete('basket_items');
       await transaction.delete('removed_items');
+      await transaction.delete('item_stats');
+      await transaction.delete('dismissed_recommendations');
       await transaction.delete('baskets');
       await transaction.delete('shops');
       await transaction.delete('sync_state');

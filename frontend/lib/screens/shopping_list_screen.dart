@@ -57,6 +57,8 @@ class ShoppingListScreen extends StatefulWidget {
   final WhatsNewService? whatsNew;
   final Future<void> Function()? loadProfile;
 
+  static const recommendationsDotKey = Key('recommendations-dot');
+
   const ShoppingListScreen({
     this.api,
     this.auth,
@@ -327,7 +329,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     await _addItemToBasket(itemName, amount, canonicalItemId: canonicalItemId);
   }
 
-  Future<void> _toggleItemConsumption(String itemId) async {
+  Future<void> _toggleItemConsumption(BasketItem item) async {
+    final itemId = item.itemId;
     if (consumedItems.contains(itemId)) return;
 
     final basket = _lists.currentBasket;
@@ -347,7 +350,15 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     if (!mounted) return;
 
     try {
-      await _lists.consumeItem(basket.id, itemId, shop.id);
+      if (item.recommended) {
+        await _lists.buyRecommendation(
+          item,
+          basketId: basket.id,
+          shopId: shop.id,
+        );
+      } else {
+        await _lists.consumeItem(basket.id, itemId, shop.id);
+      }
     } catch (_) {
       if (mounted) showToast(context, context.l10n.errorGeneric);
     }
@@ -358,7 +369,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     });
   }
 
-  Future<void> _deleteItem(String itemId) async {
+  Future<void> _deleteItem(BasketItem item) async {
+    final itemId = item.itemId;
     final basket = _lists.currentBasket;
     if (basket == null || deletingItems.contains(itemId)) return;
 
@@ -367,7 +379,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     if (!mounted) return;
 
     try {
-      await _lists.removeItem(basket.id, itemId);
+      await _remove(basket.id, item);
     } catch (_) {
       if (mounted) showToast(context, context.l10n.errorGeneric);
     }
@@ -375,17 +387,23 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   }
 
   // A dismissed Dismissible must leave the tree on the next frame.
-  Future<void> _swipeDeleteItem(String itemId) async {
+  Future<void> _swipeDeleteItem(BasketItem item) async {
+    final itemId = item.itemId;
     final basket = _lists.currentBasket;
     if (basket == null) return;
     setState(() => _swipedAwayItems.add(itemId));
     try {
-      await _lists.removeItem(basket.id, itemId);
+      await _remove(basket.id, item);
     } catch (_) {
       if (mounted) showToast(context, context.l10n.errorGeneric);
     }
     if (mounted) setState(() => _swipedAwayItems.remove(itemId));
   }
+
+  // A recommendation isn't on the list: deleting it only dismisses it.
+  Future<void> _remove(String basketId, BasketItem item) => item.recommended
+      ? _lists.dismissRecommendation(item, basketId: basketId)
+      : _lists.removeItem(basketId, item.itemId);
 
   Future<void> _deleteSearchItem(String itemId) async {
     setState(() => suggestions.removeWhere((item) => item.id == itemId));
@@ -424,6 +442,15 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
                 ),
         );
       }
+    } catch (_) {
+      if (mounted) showToast(context, context.l10n.errorGeneric);
+    }
+  }
+
+  Future<void> _acceptRecommendation(BasketItem item) async {
+    if (isFabExpanded) return _collapseFab();
+    try {
+      await _lists.acceptRecommendation(item);
     } catch (_) {
       if (mounted) showToast(context, context.l10n.errorGeneric);
     }
@@ -953,7 +980,61 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         Positioned(
           right: 12,
           top: 12,
-          child: WhatsNewButton(service: _whatsNew, onOpen: _showWhatsNew),
+          child: Row(
+            children: [
+              WhatsNewButton(service: _whatsNew, onOpen: _showWhatsNew),
+              _buildRecommendationsToggle(),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Switched on with nothing to show, the empty list would look broken.
+  Future<void> _toggleRecommendations(bool on) async {
+    await _lists.setRecommendationsOn(on);
+    if (!on || !mounted || _lists.hasRecommendations) return;
+    showToast(
+      context,
+      _lists.currentShop == null
+          ? context.l10n.recommendationsNeedShop
+          : _lists.hasRecommendationStats
+          ? context.l10n.recommendationsNoneYet
+          : context.l10n.recommendationsUnavailable,
+    );
+  }
+
+  // While off, a dot says there would be something: found when it's useful.
+  Widget _buildRecommendationsToggle() {
+    final on = _lists.recommendationsOn;
+    final toggle = FloatingActionButton.small(
+      heroTag: 'recommendations',
+      elevation: 0,
+      backgroundColor: on ? AppStyles.primaryBlack : AppStyles.lightGray,
+      foregroundColor: on ? Colors.white : AppStyles.primaryBlack,
+      tooltip: context.l10n.recommendations,
+      onPressed: () => _toggleRecommendations(!on),
+      child: Icon(on ? Icons.auto_awesome : Icons.auto_awesome_outlined),
+    );
+    if (on || !_lists.hasRecommendations) return toggle;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        toggle,
+        const Positioned(
+          right: 6,
+          top: 6,
+          child: SizedBox.square(
+            key: ShoppingListScreen.recommendationsDotKey,
+            dimension: 7,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppStyles.primaryBlack,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
         ),
       ],
     );
@@ -1075,7 +1156,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       );
     }
 
-    final items = contents.items
+    final items = _lists.displayedItems
         .where((item) => !_swipedAwayItems.contains(item.itemId))
         .toList();
     if (items.isEmpty) {
@@ -1100,10 +1181,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
           isConsumed: consumedItems.contains(item.itemId),
           isSliding: slidingItems.contains(item.itemId),
           isDeleting: deletingItems.contains(item.itemId),
-          onConsume: () => _toggleItemConsumption(item.itemId),
-          onDelete: () => _deleteItem(item.itemId),
-          onSwipeDelete: () => _swipeDeleteItem(item.itemId),
-          onEdit: () => _editItem(item),
+          onConsume: () => _toggleItemConsumption(item),
+          onDelete: () => _deleteItem(item),
+          onSwipeDelete: () => _swipeDeleteItem(item),
+          onEdit: () =>
+              item.recommended ? _acceptRecommendation(item) : _editItem(item),
           debugCaption: _debugService.enabled ? _debugCaption(item) : null,
         );
       },

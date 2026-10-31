@@ -178,6 +178,15 @@ only data path**, so a lost message loses nothing.
   `pg_trgm`) and keeps one folding; a stored search column with a trigram index is the
   upgrade path if users ever have far more items. No typo tolerance yet: it would crowd
   the five suggestions the app shows.
+- `GET /items/stats?basket_id=` gives the app what it recommends from: per item of one
+  basket's whole purchase history (only its members may ask; purchases by former members
+  still count, as for the learned order), the distinct purchase days, their median gap as
+  the interval, the last purchase and the shops, for items with enough history, capped per
+  shop so a basket's main shop can't crowd out a smaller one; plus the thresholds from
+  `recommendations` in the config, so they change without an app release. Inconsistent
+  thresholds refuse to start, since they'd silently recommend nothing.
+  The app caches it and decides what is due. It isn't part of the basket snapshot, which
+  every basket command builds inside the global lock and logs to every member.
 - `basket_items` are soft-deleted. Re-adding reactivates the old row so its purchase
   history stays on one id; the row adopts the client's new id (the foreign key cascades
   on update), and `added_at` is reset.

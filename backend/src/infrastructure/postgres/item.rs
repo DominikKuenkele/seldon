@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::{
     domain::{error::StorageError, item::ItemRepository},
-    entities::item::ItemCandidate,
+    entities::item::{ItemCandidate, Purchase},
 };
 
 pub struct PgItemRepository {
@@ -66,6 +66,40 @@ impl ItemRepository for PgItemRepository {
                 name,
                 purchases,
                 last_used_ms,
+            })
+            .collect())
+    }
+
+    #[tracing::instrument(skip_all, name = "db.items.basket_purchases")]
+    async fn basket_purchases(
+        &self,
+        user_id: Uuid,
+        basket_id: Uuid,
+        limit: i64,
+    ) -> Result<Vec<Purchase>, StorageError> {
+        let rows: Vec<(Uuid, String, Uuid, i64)> = sqlx::query_as(
+            "SELECT bi.item_id, bi.display_name, ch.shop_id, \
+                 (EXTRACT(EPOCH FROM ch.consumed_at) * 1000)::BIGINT \
+             FROM consumption_history ch \
+             JOIN baskets b ON b.id = ch.basket_id AND b.deleted_at IS NULL \
+             JOIN basket_members m ON m.basket_id = ch.basket_id AND m.user_id = $1 \
+             JOIN basket_items bi ON bi.id = ch.basket_item_id \
+             WHERE ch.basket_id = $2 \
+             ORDER BY ch.sequence DESC \
+             LIMIT $3",
+        )
+        .bind(user_id)
+        .bind(basket_id)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(item_id, name, shop_id, consumed_at_ms)| Purchase {
+                item_id,
+                name,
+                shop_id,
+                consumed_at_ms,
             })
             .collect())
     }
