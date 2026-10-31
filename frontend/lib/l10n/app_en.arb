@@ -100,6 +100,15 @@
   "emptyNoShops": "No shops yet",
   "settings": "Settings",
   "about": "About",
+  "widgetAllDone": "All done",
+  "widgetListGone": "This list or shop no longer exists",
+  "widgetAsOf": "As of {time}",
+  "@widgetAsOf": {
+    "placeholders": {
+      "time": {"type": "String"}
+    }
+  },
+  "widgetSetupNeedsData": "Create a list and a shop in Seldon first.",
   "recentlyRemoved": "Recently removed",
   "restoreItem": "Put back on the list",
   "removedConsumed": "ticked off",

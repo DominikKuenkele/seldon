@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="list_widget_label">Einkaufsliste</string>
+    <string name="list_widget_description">Eine Liste in der Reihenfolge eines Ladens. Artikel direkt hier abhaken.</string>
+    <string name="list_widget_tick">Abhaken</string>
+    <string name="list_widget_loading">Wird geladen…</string>
+    <string name="list_widget_preview_bananas">Bananen</string>
+    <string name="list_widget_preview_bread">Brot</string>
+    <string name="list_widget_preview_milk">Milch</string>
+    <string name="list_widget_preview_coffee">Kaffee</string>
+    <string name="list_widget_preview_unsorted">Noch nicht sortiert</string>
+    <string name="list_widget_preview_as_of">Stand 14:32</string>
+    <string name="list_widget_preview_basket">Wocheneinkauf</string>
+    <string name="list_widget_preview_shop">Markt</string>
+    <string name="list_widget_delete">Löschen</string>
+</resources>

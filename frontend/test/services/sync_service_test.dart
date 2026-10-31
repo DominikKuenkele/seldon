@@ -304,6 +304,38 @@ void main() {
     sync.dispose();
   });
 
+  test('commands another engine left in flight are sent again', () async {
+    final database = newInMemoryDatabase();
+    final commands = LocalCommandRepository(database: database);
+    await commands.createBasket('Weekly', deviceId: device);
+    final db = await database.database;
+    await db.update('outbox_commands', {'state': 'in_flight'});
+    final pushed = <String>[];
+    final sync = _syncService(database, (request) async {
+      if (request.url.path == '/sync') {
+        final push = PushCommandsRequest.fromBuffer(request.bodyBytes);
+        pushed.addAll(push.commands.map((command) => command.commandId));
+        return _protobuf(
+          PushCommandsResponse(
+            results: [
+              for (final command in push.commands)
+                CommandResult(
+                  commandId: command.commandId,
+                  status: CommandStatus.COMMAND_STATUS_ACCEPTED,
+                ),
+            ],
+          ),
+        );
+      }
+      return _protobuf(PullChangesResponse());
+    });
+
+    await sync.sync(force: true);
+
+    expect(pushed, hasLength(1));
+    sync.dispose();
+  });
+
   test('starting does not wait for a server that never answers', () async {
     final database = newInMemoryDatabase();
     final hanging = Completer<http.Response>();

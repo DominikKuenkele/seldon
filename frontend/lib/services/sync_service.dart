@@ -14,6 +14,7 @@ import 'app_update.dart';
 import 'auth_service.dart';
 import 'connectivity_service.dart';
 import 'database.dart';
+import 'home_widgets.dart';
 import 'local_command_repository.dart';
 import 'removed_items.dart';
 import 'server_config.dart';
@@ -142,6 +143,7 @@ class SyncService {
         final db = await _database.database;
         if (await _hasUnrebasedConflicts(db)) await _reconcile(sessionToken);
         await _pruneOutbox(db);
+        unawaited(publishHomeWidgets(syncedAt: DateTime.now()));
       }
       return succeeded;
     } finally {
@@ -179,6 +181,9 @@ class SyncService {
   Future<bool> _push(String sessionToken) async {
     final rejections = <SyncRejection>[];
     try {
+      // The widget's engines share this outbox and may die mid-push; resending is
+      // safe, the server deduplicates by command id.
+      await _revertInFlight(await _database.database);
       return await _pushLoop(sessionToken, rejections);
     } catch (error) {
       debugPrint('[SyncService] push failed: $error');

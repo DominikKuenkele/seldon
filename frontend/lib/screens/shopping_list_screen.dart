@@ -15,6 +15,7 @@ import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/debug_service.dart';
+import '../services/home_widgets.dart';
 import '../services/locale_service.dart';
 import '../services/location_source.dart';
 import '../services/profile_service.dart';
@@ -62,6 +63,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   final _textController = AmountHighlightingController();
   final FocusNode _focusNode = FocusNode();
   StreamSubscription<void>? _dataRefreshSubscription;
+  StreamSubscription<WidgetLaunch>? _widgetLaunchSubscription;
+  late final Future<void> _firstLoad;
   StreamSubscription<SyncRejection>? _rejectionSubscription;
   StreamSubscription<void>? _authenticationFailureSubscription;
 
@@ -90,7 +93,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   @override
   void initState() {
     super.initState();
-    _initialLoad();
+    _firstLoad = _initialLoad();
+    _widgetLaunchSubscription = widgetLaunches().listen(_openFromWidget);
     _textController.addListener(_onSearchChanged);
     _onboarding.addListener(_onOnboardingChanged);
     _focusNode.addListener(_onFocusChanged);
@@ -100,12 +104,20 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     refreshProfile();
     _lifecycleListener = AppLifecycleListener(
       onShow: () {
+        // The widget's popups may have changed the lists meanwhile.
+        _reload();
         _syncService.sync(force: true);
         refreshProfile();
         _startLocationChecks();
       },
       onHide: _stopLocationChecks,
     );
+  }
+
+  Future<void> _openFromWidget(WidgetLaunch launch) async {
+    await _firstLoad;
+    if (!mounted) return;
+    _lists.openFromWidget(launch);
   }
 
   void _onDebugChanged() {
@@ -154,6 +166,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _lists.dispose();
     _onboarding.dispose();
     _dataRefreshSubscription?.cancel();
+    _widgetLaunchSubscription?.cancel();
     _rejectionSubscription?.cancel();
     _authenticationFailureSubscription?.cancel();
     _debugService.removeListener(_onDebugChanged);

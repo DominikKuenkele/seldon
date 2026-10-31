@@ -8,6 +8,7 @@ import '../models/item_entry.dart';
 import '../models/removed_item.dart';
 import '../models/shop_metadata.dart';
 import 'api_service.dart';
+import 'home_widgets.dart';
 import 'key_value_store.dart';
 import 'removed_items.dart';
 
@@ -78,13 +79,14 @@ class ShoppingLists extends ChangeNotifier {
     await _loadContents();
   }
 
+  static Future<(String?, String?)> rememberedChoice([
+    KeyValueStore storage = const SecureKeyValueStore(),
+  ]) => (storage.read(_basketKey), storage.read(_shopKey)).wait;
+
   // A restored shop is no manual choice, so arriving at another shop's
   // location still selects that one.
   Future<void> _restoreChoice() async {
-    final (basketId, shopId) = await (
-      _storage.read(_basketKey),
-      _storage.read(_shopKey),
-    ).wait;
+    final (basketId, shopId) = await rememberedChoice(_storage);
     _chosenBasketId ??= basketId;
     _chosenShopId ??= shopId;
   }
@@ -101,6 +103,16 @@ class ShoppingLists extends ChangeNotifier {
 
   void selectBasket(String id) {
     _chooseBasketId(id);
+    _notify();
+    _loadContents();
+  }
+
+  void openFromWidget(WidgetLaunch launch) {
+    _chooseBasketId(launch.basketId);
+    if (launch.shopId.isNotEmpty) {
+      _manualShopChoice = true;
+      _chooseShopId(launch.shopId);
+    }
     _notify();
     _loadContents();
   }
@@ -127,7 +139,10 @@ class ShoppingLists extends ChangeNotifier {
   Future<void> _loadContents() async {
     final basketId = currentBasket?.id;
     final shopId = currentShop?.id;
-    if (basketId == null) return;
+    if (basketId == null) {
+      unawaited(publishHomeWidgets());
+      return;
+    }
     final load = ++_contentsLoad;
     try {
       final contents = await _api.getBasket(basketId, shopId: shopId);
@@ -147,6 +162,7 @@ class ShoppingLists extends ChangeNotifier {
       _contentsFailed = true;
     }
     _notify();
+    unawaited(publishHomeWidgets());
   }
 
   void _expireRecentlyRemoved() {
