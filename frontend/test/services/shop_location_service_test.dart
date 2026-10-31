@@ -30,7 +30,7 @@ class FakeSource implements LocationSource {
   Future<bool> requestPermission() async => permitted;
 
   @override
-  Future<PositionFix?> currentPosition() async {
+  Future<PositionFix?> currentPosition({required double accurateTo}) async {
     reads++;
     final point = position;
     return point == null ? null : PositionFix(point, accuracy, DateTime.now());

@@ -125,9 +125,10 @@ follows this split.
 `api/middleware/client.rs` reads `X-Seldon-Client` on every request: span fields, the
 `seldon.http.client.requests` counter, and the session's `client_platform`/`app_version`
 (kept when a request lacks it, e.g. live updates). `domain::client::UpdatePolicy` answers
-with `X-Seldon-Update: recommended|required`; `required` is refused with `426`, except the
-legal pages. Requests without the header come from apps that predate it and are never
-refused. `build.rs` reads `frontend/pubspec.yaml`, so the Docker context includes it.
+with `X-Seldon-Update: recommended|required`; `required` is refused with `426` on the
+lists (sync, items, sharing, debug), never on `/auth` and the legal pages, so an outdated
+app can still sign out and delete its account. Requests without the header come from apps
+that predate it and are never refused. `build.rs` reads `frontend/pubspec.yaml`, so the Docker context includes it.
 The "Seldon app versions" dashboard (`app_versions.json`) shows who a minimum would cut off.
 
 ## Legal pages

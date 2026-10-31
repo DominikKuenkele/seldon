@@ -513,6 +513,80 @@ void main() {
       sync.dispose();
     });
 
+    test('include what we added earlier and someone else removed', () async {
+      final database = newInMemoryDatabase();
+      final server = ScriptedLogServer([
+        basketVersion(1, 'weekly', ['Milk']),
+      ]);
+      final sync = _syncService(database, server.handle);
+      await syncAll(sync, 1);
+      final commands = LocalCommandRepository(database: database);
+      await commands.addBasketItem(
+        basketId: 'weekly',
+        name: 'Eggs',
+        deviceId: device,
+      );
+      final db = await database.database;
+      final addedAt = DateTime.now().subtract(const Duration(minutes: 10));
+      await db.update('outbox_commands', {
+        'state': 'acknowledged',
+        'created_at': addedAt.millisecondsSinceEpoch,
+      });
+      final eggs = (await db.query(
+        'basket_items',
+        where: "name = 'Eggs'",
+      )).single;
+      server.changes.addAll([
+        ChangeEnvelope(
+          cursor: Int64(2),
+          commandId: 'someone-else-2',
+          createdAtMs: Int64(
+            addedAt.add(const Duration(minutes: 1)).millisecondsSinceEpoch,
+          ),
+          basket: BasketChange(
+            operation: ChangeOperation.CHANGE_OPERATION_UPSERT,
+            basketId: 'weekly',
+            version: Int64(2),
+            snapshot: BasketSnapshot(
+              id: 'weekly',
+              name: 'Weekly',
+              version: Int64(2),
+              memberCount: 2,
+              items: [
+                BasketItemSnapshot(id: 'item-Milk', name: 'Milk'),
+                BasketItemSnapshot(id: eggs['id'] as String, name: 'Eggs'),
+              ],
+            ),
+          ),
+        ),
+        basketVersion(3, 'weekly', ['Milk']),
+      ]);
+
+      await syncAll(sync, 3);
+
+      expect(await removedOnOtherDevices(database, 'weekly'), ['Eggs']);
+      sync.dispose();
+    });
+
+    test('are not taken from an older version pulled again', () async {
+      final database = newInMemoryDatabase();
+      final server = ScriptedLogServer([
+        basketVersion(1, 'weekly', ['Milk']),
+        basketVersion(2, 'weekly', ['Milk', 'Eggs']),
+      ]);
+      final sync = _syncService(database, server.handle);
+      await syncAll(sync, 2);
+      final db = await database.database;
+      await db.update('sync_state', {
+        'value': 0,
+      }, where: "key = 'server_cursor'");
+
+      await syncAll(sync, 2);
+
+      expect(await removedOnOtherDevices(database, 'weekly'), isEmpty);
+      sync.dispose();
+    });
+
     test('never include our own removals or additions', () async {
       final database = newInMemoryDatabase();
       final server = ScriptedLogServer([

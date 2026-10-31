@@ -44,7 +44,8 @@ class FakeLocation implements LocationSource {
   }
 
   @override
-  Future<PositionFix?> currentPosition() async => null;
+  Future<PositionFix?> currentPosition({required double accurateTo}) async =>
+      null;
 
   @override
   Stream<PositionFix> watchPosition() => fixes.stream;

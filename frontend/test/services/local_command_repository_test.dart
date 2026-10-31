@@ -382,5 +382,27 @@ void main() {
       expect(await removedFrom(basket), isEmpty);
       expect((await outbox()).last.hasAddBasketItem(), isTrue);
     });
+
+    test('putting the same item back twice adds it once', () async {
+      final basket = await commands.createBasket('Weekly', deviceId: device);
+      final milk = await commands.addBasketItem(
+        basketId: basket,
+        name: 'Milk',
+        deviceId: device,
+      );
+      await commands.removeBasketItem(
+        basketId: basket,
+        basketItemId: milk,
+        deviceId: device,
+      );
+      final removed = (await removedFrom(basket)).single;
+
+      await Future.wait([
+        commands.restoreRemovedItem(removed, deviceId: device),
+        commands.restoreRemovedItem(removed, deviceId: device),
+      ]);
+
+      expect((await replica.getBasket(basket))!.items, hasLength(1));
+    });
   });
 }
