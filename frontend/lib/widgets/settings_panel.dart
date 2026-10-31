@@ -23,6 +23,7 @@ void showSettingsPanel(
   required Profile profile,
   required VoidCallback onAccount,
   required VoidCallback onTutorial,
+  required VoidCallback? onWhatsNew,
   required VoidCallback onServerChanged,
 }) {
   void closeThen(BuildContext panelContext, VoidCallback action) {
@@ -59,6 +60,9 @@ void showSettingsPanel(
               () => changeServer(context, onSwitched: onServerChanged),
             ),
             onTutorial: () => closeThen(panelContext, onTutorial),
+            onWhatsNew: onWhatsNew == null
+                ? null
+                : () => closeThen(panelContext, onWhatsNew),
             onAbout: () => closeThen(panelContext, () => _showAbout(context)),
           ),
         ),
@@ -83,6 +87,7 @@ class _SettingsPanel extends StatelessWidget {
   final VoidCallback onLanguage;
   final VoidCallback onServer;
   final VoidCallback onTutorial;
+  final VoidCallback? onWhatsNew;
   final VoidCallback onAbout;
 
   const _SettingsPanel({
@@ -93,6 +98,7 @@ class _SettingsPanel extends StatelessWidget {
     required this.onLanguage,
     required this.onServer,
     required this.onTutorial,
+    required this.onWhatsNew,
     required this.onAbout,
   });
 
@@ -124,6 +130,8 @@ class _SettingsPanel extends StatelessWidget {
       if (ServerConfig.isChoosable)
         _tile(Icons.dns, l10n.server, onServer, subtitle: ServerConfig.url),
       _tile(Icons.help_outline, l10n.tutorial, onTutorial),
+      if (onWhatsNew case final onWhatsNew?)
+        _tile(Icons.new_releases_outlined, l10n.whatsNew, onWhatsNew),
       _tile(Icons.info_outline, l10n.about, onAbout),
     ];
     final twoColumns =

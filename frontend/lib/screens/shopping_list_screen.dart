@@ -23,6 +23,7 @@ import '../services/replica_repository.dart';
 import '../services/shop_location_service.dart';
 import '../services/shopping_lists.dart';
 import '../services/sync_service.dart';
+import '../services/whats_new_service.dart';
 import '../widgets/amount_pill.dart';
 import '../widgets/app_sheet.dart';
 import 'account_screen.dart';
@@ -45,6 +46,8 @@ import '../widgets/shop_ordered_list.dart';
 import '../widgets/shopping_item_card.dart';
 import '../widgets/toast.dart';
 import '../widgets/vertical_swipe_detector.dart';
+import '../widgets/whats_new_sheet.dart';
+import '../models/whats_new.dart';
 
 class ShoppingListScreen extends StatefulWidget {
   const ShoppingListScreen({super.key});
@@ -69,6 +72,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   StreamSubscription<void>? _authenticationFailureSubscription;
 
   final ShoppingLists _lists = ShoppingLists();
+  final WhatsNewService _whatsNew = WhatsNewService();
   final LocationSource _locationSource = PlatformLocationSource();
   late final ShopLocationService _shopLocation = ShopLocationService(
     _lists,
@@ -165,6 +169,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   void dispose() {
     _stopLocationChecks();
     _lists.dispose();
+    _whatsNew.dispose();
     _onboarding.dispose();
     _dataRefreshSubscription?.cancel();
     _widgetLaunchSubscription?.cancel();
@@ -237,6 +242,12 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     if (mounted) _startLocationChecks();
     if (mounted) {
       _onboarding.onFirstLoad(hasBaskets: _lists.baskets.isNotEmpty);
+      unawaited(
+        _whatsNew.load(
+          existingUser:
+              _lists.baskets.isNotEmpty || Onboarding.tutorialSeen.isSet,
+        ),
+      );
     }
   }
 
@@ -703,8 +714,45 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         if (isFabExpanded) _collapseFab();
         _onboarding.startTutorial();
       },
+      onWhatsNew: _whatsNew.all.isEmpty
+          ? null
+          : () => _showWhatsNew(_whatsNew.all),
       onServerChanged: _startOver,
     );
+  }
+
+  Future<void> _showWhatsNew(List<WhatsNewRelease> releases) {
+    return showAppSheet<void>(
+      context,
+      (sheetContext) => WhatsNewSheet(
+        releases: releases,
+        canRun: (action) =>
+            action != WhatsNewAction.recentlyRemoved ||
+            _lists.recentlyRemoved.isNotEmpty,
+        onAction: (action) {
+          Navigator.of(sheetContext).pop();
+          _runWhatsNewAction(action);
+        },
+      ),
+    );
+  }
+
+  void _runWhatsNewAction(WhatsNewAction action) {
+    switch (action) {
+      case WhatsNewAction.none:
+        break;
+      case WhatsNewAction.basketSheet:
+        _showBottomSheet('basket');
+      case WhatsNewAction.shopSheet:
+        _showBottomSheet('shop');
+      case WhatsNewAction.recentlyRemoved:
+        _showRecentlyRemoved();
+      case WhatsNewAction.settings:
+        _showSettings();
+      case WhatsNewAction.tutorial:
+        if (isFabExpanded) _collapseFab();
+        _onboarding.startTutorial();
+    }
   }
 
   void _showRecentlyRemoved() {
@@ -884,6 +932,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
               if (_debugService.isDebugUser) _buildDebugButtons(),
             ],
           ),
+        ),
+        Positioned(
+          right: 12,
+          top: 12,
+          child: WhatsNewButton(service: _whatsNew, onOpen: _showWhatsNew),
         ),
       ],
     );

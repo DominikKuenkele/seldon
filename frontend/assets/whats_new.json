@@ -1,0 +1,43 @@
+{
+  "entries": [
+    {
+      "release": null,
+      "icon": "widgets",
+      "action": "none",
+      "en": {
+        "title": "Home screen widget",
+        "text": "Your list in the shop's order, to tick off, delete and add without opening the app."
+      },
+      "de": {
+        "title": "Widget für den Startbildschirm",
+        "text": "Deine Liste in der Reihenfolge des Ladens, zum Abhaken, Löschen und Hinzufügen, ohne die App zu öffnen."
+      }
+    },
+    {
+      "release": null,
+      "icon": "edit",
+      "action": "none",
+      "en": {
+        "title": "Change amounts",
+        "text": "Tap an item to change its amount."
+      },
+      "de": {
+        "title": "Mengen ändern",
+        "text": "Tippe auf einen Eintrag, um seine Menge zu ändern."
+      }
+    },
+    {
+      "release": null,
+      "icon": "restore",
+      "action": "recentlyRemoved",
+      "en": {
+        "title": "Recently removed",
+        "text": "Put back what was ticked off or deleted by accident, also by others."
+      },
+      "de": {
+        "title": "Zuletzt entfernt",
+        "text": "Versehentlich Abgehaktes oder Gelöschtes zurückholen, auch von anderen."
+      }
+    }
+  ]
+}
