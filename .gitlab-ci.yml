@@ -150,6 +150,39 @@ build_map:
   script:
     - ci/build-image.sh map map "$CI_REGISTRY_IMAGE/map:$VERSION,$CI_REGISTRY_IMAGE/map:latest"
 
+# Renovate merges once the MR pipeline passes, so what main delivers must build here first.
+.merge_request_build:
+  extends: .docker
+  stage: build
+  needs: []
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+check_backend_image:
+  extends: .merge_request_build
+  script:
+    - ci/build-image.sh . backend "" RUST_VERSION="$RUST_VERSION"
+
+check_frontend_image:
+  extends: .merge_request_build
+  script:
+    - ci/build-image.sh frontend frontend "" FLUTTER_IMAGE="$FLUTTER_IMAGE"
+
+check_map_image:
+  extends: .merge_request_build
+  script:
+    - ci/build-image.sh map map ""
+
+# Built from FLUTTER_IMAGE of the last main pipeline, like check
+check_ci_images:
+  extends: .merge_request_build
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [ci/flutter-android/**/*, ci/check/**/*]
+  script:
+    - ci/build-image.sh ci/flutter-android ci/flutter-android "" FLUTTER_VERSION="$FLUTTER_VERSION"
+    - ci/build-image.sh ci/check ci/check "" FLUTTER_IMAGE="$FLUTTER_IMAGE" RUST_VERSION="$RUST_VERSION"
+
 deploy_test:
   extends: .test_slot_deploy
   script:
