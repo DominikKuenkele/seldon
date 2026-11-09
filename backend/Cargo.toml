@@ -38,8 +38,8 @@ lettre = { version = "0.11.23", default-features = false, features = ["builder",
 reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 base32 = "0.5.1"
-webauthn-rs = { version = "0.5.5", features = ["danger-allow-state-serialisation", "conditional-ui"] }
-webauthn-rs-proto = "0.5.5"
+webauthn-rs = { version = "0.6.0", features = ["danger-allow-state-serialisation", "conditional-ui"] }
+webauthn-rs-proto = "0.6.0"
 opentelemetry = { version = "0.33", features = ["trace", "metrics", "logs"] }
 opentelemetry_sdk = { version = "0.33", features = ["rt-tokio", "trace", "metrics", "logs"] }
 opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "reqwest-blocking-client", "trace", "metrics", "logs"] }
@@ -75,4 +75,4 @@ ed25519-dalek = "3.0.0"
 futures-util = "0.3.34"
 tokio-tungstenite = "0.30.0"
 tower = { version = "0.5.3", features = ["util"] }
-webauthn-authenticator-rs = { version = "0.5", features = ["softpasskey"] }
+webauthn-authenticator-rs = { version = "0.6", features = ["softpasskey"] }

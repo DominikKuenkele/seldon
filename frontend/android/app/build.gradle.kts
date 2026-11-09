@@ -105,12 +105,12 @@ flutter {
 // The maplibre plugin asks for 13.5.+, which would change with every MapLibre release and
 // break reproducible builds.
 configurations.configureEach {
-    resolutionStrategy.force("org.maplibre.gl:android-sdk-opengl:13.5.3")
+    resolutionStrategy.force("org.maplibre.gl:android-sdk-opengl:13.7.1")
 }
 
 dependencies {
     // Credential Manager alone, without its Google Play Services bridge.
     implementation("androidx.credentials:credentials:1.6.0")
     implementation("androidx.glance:glance-appwidget:1.2.0")
-    implementation("androidx.work:work-runtime-ktx:2.11.2")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
 }
