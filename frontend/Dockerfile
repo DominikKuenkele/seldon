@@ -18,7 +18,7 @@ RUN dart run sqflite_common_ffi_web:setup \
            || { echo "build/web/$reserved is unreachable: /$reserved/ goes to another service" >&2; exit 1; }; \
        done
 
-FROM nginx:alpine
+FROM nginx:alpine@sha256:713fc2ebfd92e8217db451477182ee91944b123d2b1ee9fd5a8c6e91ca6c3a11
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/build/web /usr/share/nginx/html
