@@ -90,9 +90,9 @@ check:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   image: $CHECK_IMAGE
   services:
-    - name: postgres:16-alpine
+    - name: postgres:18-alpine@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395
       alias: postgres-test
-    - name: postgres:16-alpine
+    - name: postgres:18-alpine@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395
       alias: postgres-e2e
     - name: axllent/mailpit
       alias: mailpit
