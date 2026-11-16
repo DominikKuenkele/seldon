@@ -27,10 +27,11 @@ multiple-versions = "allow"
 wildcards = "deny"
 deny = [
     { crate = "rsa", wrappers = ["jsonwebtoken"], reason = "the RUSTSEC-2023-0071 ignore only holds for jsonwebtoken's OIDC signature checks" },
-    { crate = "p256", wrappers = ["jsonwebtoken"], reason = "the RUSTSEC-2026-0387 ignore only holds for jsonwebtoken's OIDC signature checks" },
-    { crate = "p384", wrappers = ["jsonwebtoken"], reason = "the RUSTSEC-2026-0387 ignore only holds for jsonwebtoken's OIDC signature checks" },
-    { crate = "elliptic-curve", wrappers = ["ecdsa", "p256", "p384", "primeorder"], reason = "the RUSTSEC-2026-0387 ignore only holds for jsonwebtoken's OIDC signature checks" },
-    { crate = "crypto-bigint", wrappers = ["elliptic-curve"], reason = "the RUSTSEC-2026-0387 ignore only holds for jsonwebtoken's OIDC signature checks" },
+    { crate = "p256:<0.14", wrappers = ["jsonwebtoken"], reason = "the RUSTSEC-2026-0387 ignore only holds for jsonwebtoken's OIDC signature checks" },
+    { crate = "p384:<0.14", wrappers = ["jsonwebtoken"], reason = "the RUSTSEC-2026-0387 ignore only holds for jsonwebtoken's OIDC signature checks" },
+    { crate = "elliptic-curve:<0.14", wrappers = ["ecdsa", "p256", "p384", "primeorder"], reason = "the RUSTSEC-2026-0387 ignore only holds for jsonwebtoken's OIDC signature checks" },
+    { crate = "crypto-bigint:<0.6", wrappers = ["elliptic-curve"], reason = "the RUSTSEC-2026-0387 ignore only holds for jsonwebtoken's OIDC signature checks" },
+    { crate = "crypto-bigint:>=0.6, <0.7.6", reason = "RUSTSEC-2026-0387, fixed in 0.7.6" },
 ]
 
 [sources]
