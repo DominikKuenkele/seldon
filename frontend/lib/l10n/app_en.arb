@@ -34,7 +34,7 @@
   "rejectionBasketNotFound": "the basket no longer exists",
   "rejectionShopNotFound": "the shop no longer exists",
   "rejectionItemNotFound": "the item is no longer in the basket",
-  "rejectionItemAlreadyInBasket": "the item is already in the basket",
+  "rejectionItemAlreadyInBasket": "the item is already in the basket. Tap it there to change its amount",
   "rejectionInvalidAmount": "the amount is too long",
   "rejectionInvalidItemName": "the item name is empty or too long",
   "rejectionInvalidName": "the name is empty or too long",

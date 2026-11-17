@@ -20,7 +20,7 @@
   "rejectionBasketNotFound": "der Korb existiert nicht mehr",
   "rejectionShopNotFound": "der Laden existiert nicht mehr",
   "rejectionItemNotFound": "der Artikel ist nicht mehr im Korb",
-  "rejectionItemAlreadyInBasket": "der Artikel ist bereits im Korb",
+  "rejectionItemAlreadyInBasket": "der Artikel ist bereits im Korb. Tippe ihn dort an, um die Menge zu ändern",
   "rejectionInvalidAmount": "die Menge ist zu lang",
   "rejectionInvalidItemName": "der Artikelname ist leer oder zu lang",
   "rejectionInvalidName": "der Name ist leer oder zu lang",
