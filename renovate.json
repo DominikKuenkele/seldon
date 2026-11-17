@@ -1,0 +1,16 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "packageRules": [
+    {
+      "description": "Flutter goes with FLUTTER_VERSION in .gitlab-ci.yml and the F-Droid recipe, so only by hand",
+      "matchManagers": ["pub"],
+      "matchDepNames": ["flutter"],
+      "enabled": false
+    },
+    {
+      "description": "AGP 9.5's Compose Preview task fails Flutter's release build (see the AGP 9.4.1 commit)",
+      "matchDepNames": ["com.android.application"],
+      "allowedVersions": "<9.5.0"
+    }
+  ]
+}
