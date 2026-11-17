@@ -10,7 +10,8 @@ stages:
   - publish
 
 variables:
-  # Must match the F-Droid recipe's flutter srclib, or F-Droid's build won't reproduce ours.
+  # Must match the F-Droid recipe's flutter srclib, or F-Droid's build won't reproduce ours,
+  # and environment.flutter in frontend/pubspec.yaml.
   FLUTTER_VERSION: "3.47.5"
   RUST_VERSION: "1.98.1"
   FLUTTER_IMAGE: $CI_REGISTRY_IMAGE/ci/flutter-android:$FLUTTER_VERSION
