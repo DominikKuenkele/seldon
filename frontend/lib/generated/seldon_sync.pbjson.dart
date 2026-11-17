@@ -172,6 +172,15 @@ const CommandEnvelope$json = {
       '9': 0,
       '10': 'setShopLocation'
     },
+    {
+      '1': 'move_basket_item',
+      '3': 21,
+      '4': 1,
+      '5': 11,
+      '6': '.seldon.sync.v1.MoveBasketItem',
+      '9': 0,
+      '10': 'moveBasketItem'
+    },
   ],
   '8': [
     {'1': 'command'},
@@ -196,8 +205,9 @@ final $typed_data.Uint8List commandEnvelopeDescriptor = $convert.base64Decode(
     '5zZWxkb24uc3luYy52MS5SZW5hbWVTaG9wSABSCnJlbmFtZVNob3ASWgoWc2V0X2Jhc2tldF9p'
     'dGVtX2Ftb3VudBgTIAEoCzIjLnNlbGRvbi5zeW5jLnYxLlNldEJhc2tldEl0ZW1BbW91bnRIAF'
     'ITc2V0QmFza2V0SXRlbUFtb3VudBJNChFzZXRfc2hvcF9sb2NhdGlvbhgUIAEoCzIfLnNlbGRv'
-    'bi5zeW5jLnYxLlNldFNob3BMb2NhdGlvbkgAUg9zZXRTaG9wTG9jYXRpb25CCQoHY29tbWFuZA'
-    '==');
+    'bi5zeW5jLnYxLlNldFNob3BMb2NhdGlvbkgAUg9zZXRTaG9wTG9jYXRpb24SSgoQbW92ZV9iYX'
+    'NrZXRfaXRlbRgVIAEoCzIeLnNlbGRvbi5zeW5jLnYxLk1vdmVCYXNrZXRJdGVtSABSDm1vdmVC'
+    'YXNrZXRJdGVtQgkKB2NvbW1hbmQ=');
 
 @$core.Deprecated('Use createBasketDescriptor instead')
 const CreateBasket$json = {
@@ -392,6 +402,46 @@ final $typed_data.Uint8List removeBasketItemDescriptor = $convert.base64Decode(
     'ChBSZW1vdmVCYXNrZXRJdGVtEhsKCWJhc2tldF9pZBgBIAEoCVIIYmFza2V0SWQSJAoOYmFza2'
     'V0X2l0ZW1faWQYAiABKAlSDGJhc2tldEl0ZW1JZBI2ChdleHBlY3RlZF9iYXNrZXRfdmVyc2lv'
     'bhgDIAEoA1IVZXhwZWN0ZWRCYXNrZXRWZXJzaW9u');
+
+@$core.Deprecated('Use moveBasketItemDescriptor instead')
+const MoveBasketItem$json = {
+  '1': 'MoveBasketItem',
+  '2': [
+    {'1': 'source_basket_id', '3': 1, '4': 1, '5': 9, '10': 'sourceBasketId'},
+    {'1': 'basket_item_id', '3': 2, '4': 1, '5': 9, '10': 'basketItemId'},
+    {
+      '1': 'expected_source_version',
+      '3': 3,
+      '4': 1,
+      '5': 3,
+      '10': 'expectedSourceVersion'
+    },
+    {'1': 'target_basket_id', '3': 4, '4': 1, '5': 9, '10': 'targetBasketId'},
+    {
+      '1': 'target_basket_item_id',
+      '3': 5,
+      '4': 1,
+      '5': 9,
+      '10': 'targetBasketItemId'
+    },
+    {
+      '1': 'expected_target_version',
+      '3': 6,
+      '4': 1,
+      '5': 3,
+      '10': 'expectedTargetVersion'
+    },
+  ],
+};
+
+/// Descriptor for `MoveBasketItem`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List moveBasketItemDescriptor = $convert.base64Decode(
+    'Cg5Nb3ZlQmFza2V0SXRlbRIoChBzb3VyY2VfYmFza2V0X2lkGAEgASgJUg5zb3VyY2VCYXNrZX'
+    'RJZBIkCg5iYXNrZXRfaXRlbV9pZBgCIAEoCVIMYmFza2V0SXRlbUlkEjYKF2V4cGVjdGVkX3Nv'
+    'dXJjZV92ZXJzaW9uGAMgASgDUhVleHBlY3RlZFNvdXJjZVZlcnNpb24SKAoQdGFyZ2V0X2Jhc2'
+    'tldF9pZBgEIAEoCVIOdGFyZ2V0QmFza2V0SWQSMQoVdGFyZ2V0X2Jhc2tldF9pdGVtX2lkGAUg'
+    'ASgJUhJ0YXJnZXRCYXNrZXRJdGVtSWQSNgoXZXhwZWN0ZWRfdGFyZ2V0X3ZlcnNpb24YBiABKA'
+    'NSFWV4cGVjdGVkVGFyZ2V0VmVyc2lvbg==');
 
 @$core.Deprecated('Use consumeBasketItemDescriptor instead')
 const ConsumeBasketItem$json = {
@@ -669,6 +719,13 @@ const BasketChange$json = {
     },
     {'1': 'basket_id', '3': 3, '4': 1, '5': 9, '10': 'basketId'},
     {'1': 'version', '3': 4, '4': 1, '5': 3, '10': 'version'},
+    {
+      '1': 'moved_out_item_ids',
+      '3': 5,
+      '4': 3,
+      '5': 9,
+      '10': 'movedOutItemIds'
+    },
   ],
 };
 
@@ -677,7 +734,8 @@ final $typed_data.Uint8List basketChangeDescriptor = $convert.base64Decode(
     'CgxCYXNrZXRDaGFuZ2USPQoJb3BlcmF0aW9uGAEgASgOMh8uc2VsZG9uLnN5bmMudjEuQ2hhbm'
     'dlT3BlcmF0aW9uUglvcGVyYXRpb24SOgoIc25hcHNob3QYAiABKAsyHi5zZWxkb24uc3luYy52'
     'MS5CYXNrZXRTbmFwc2hvdFIIc25hcHNob3QSGwoJYmFza2V0X2lkGAMgASgJUghiYXNrZXRJZB'
-    'IYCgd2ZXJzaW9uGAQgASgDUgd2ZXJzaW9u');
+    'IYCgd2ZXJzaW9uGAQgASgDUgd2ZXJzaW9uEisKEm1vdmVkX291dF9pdGVtX2lkcxgFIAMoCVIP'
+    'bW92ZWRPdXRJdGVtSWRz');
 
 @$core.Deprecated('Use shopChangeDescriptor instead')
 const ShopChange$json = {

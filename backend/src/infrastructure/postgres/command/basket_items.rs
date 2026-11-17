@@ -2,7 +2,21 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use super::PgCommandUnitOfWork;
-use crate::domain::{command::BasketItemRepository, error::StorageError};
+use crate::{
+    domain::{command::BasketItemRepository, error::StorageError},
+    entities::basket::BasketItemSnapshot,
+};
+
+type ItemRow = (Uuid, Uuid, String, String);
+
+fn to_snapshot((id, canonical_item_id, name, amount): ItemRow) -> BasketItemSnapshot {
+    BasketItemSnapshot {
+        id,
+        canonical_item_id,
+        name,
+        amount,
+    }
+}
 
 #[async_trait]
 impl BasketItemRepository for PgCommandUnitOfWork {
@@ -14,6 +28,40 @@ impl BasketItemRepository for PgCommandUnitOfWork {
                 .fetch_one(&mut *self.transaction)
                 .await?,
         )
+    }
+
+    #[tracing::instrument(skip_all, name = "db.basket_items.active")]
+    async fn active(
+        &mut self,
+        basket_id: Uuid,
+        basket_item_id: Uuid,
+    ) -> Result<Option<BasketItemSnapshot>, StorageError> {
+        let row: Option<ItemRow> = sqlx::query_as(
+            "SELECT id, item_id, display_name, amount FROM basket_items \
+             WHERE id = $1 AND basket_id = $2 AND removed_at IS NULL",
+        )
+        .bind(basket_item_id)
+        .bind(basket_id)
+        .fetch_optional(&mut *self.transaction)
+        .await?;
+        Ok(row.map(to_snapshot))
+    }
+
+    #[tracing::instrument(skip_all, name = "db.basket_items.active_for_item")]
+    async fn active_for_item(
+        &mut self,
+        basket_id: Uuid,
+        item_id: Uuid,
+    ) -> Result<Option<BasketItemSnapshot>, StorageError> {
+        let row: Option<ItemRow> = sqlx::query_as(
+            "SELECT id, item_id, display_name, amount FROM basket_items \
+             WHERE basket_id = $1 AND item_id = $2 AND removed_at IS NULL",
+        )
+        .bind(basket_id)
+        .bind(item_id)
+        .fetch_optional(&mut *self.transaction)
+        .await?;
+        Ok(row.map(to_snapshot))
     }
 
     #[tracing::instrument(skip_all, name = "db.basket_items.reactivate")]

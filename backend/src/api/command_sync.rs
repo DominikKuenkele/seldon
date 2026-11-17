@@ -179,6 +179,24 @@ pub fn to_domain(envelope: &CommandEnvelope) -> Result<(Uuid, Command), CommandO
             basket_item_id: parse_id(&command.basket_item_id)?,
             expected_basket_version: command.expected_basket_version,
         },
+        command_envelope::Command::MoveBasketItem(command) => {
+            let source_basket_id = parse_id(&command.source_basket_id)?;
+            let target_basket_id = parse_id(&command.target_basket_id)?;
+            if source_basket_id == target_basket_id {
+                return Err(CommandOutcome::rejected(
+                    RejectionCode::InvalidEntityId,
+                    "Source and target basket are the same",
+                ));
+            }
+            Command::MoveBasketItem {
+                source_basket_id,
+                basket_item_id: parse_id(&command.basket_item_id)?,
+                expected_source_version: command.expected_source_version,
+                target_basket_id,
+                target_basket_item_id: parse_id(&command.target_basket_item_id)?,
+                expected_target_version: command.expected_target_version,
+            }
+        }
         command_envelope::Command::ConsumeBasketItem(command) => Command::ConsumeBasketItem {
             basket_id: parse_id(&command.basket_id)?,
             basket_item_id: parse_id(&command.basket_item_id)?,
@@ -270,11 +288,13 @@ fn to_wire_change(change: Change) -> ChangeEnvelope {
             id,
             version,
             snapshot,
+            moved_out,
         } => change_envelope::Change::Basket(BasketChange {
             operation: operation(snapshot.is_none()),
             snapshot: snapshot.map(to_wire_basket),
             basket_id: id.to_string(),
             version,
+            moved_out_item_ids: moved_out.iter().map(Uuid::to_string).collect(),
         }),
         ChangedEntity::Shop {
             id,
@@ -335,7 +355,9 @@ fn to_wire_shop(snapshot: ShopSnapshot) -> WireShopSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::protocol::sync::{AddBasketItem, CreateBasket, SetShopLocation};
+    use crate::api::protocol::sync::{
+        AddBasketItem, CreateBasket, MoveBasketItem, SetShopLocation,
+    };
 
     fn envelope(command_id: &str, command: Option<command_envelope::Command>) -> CommandEnvelope {
         CommandEnvelope {
@@ -421,6 +443,26 @@ mod tests {
         });
         assert_eq!(
             rejection_code(to_domain(&envelope(&Uuid::new_v4().to_string(), Some(add)))),
+            RejectionCode::InvalidEntityId
+        );
+    }
+
+    #[test]
+    fn moving_within_the_same_basket_is_rejected() {
+        let basket_id = Uuid::new_v4().to_string();
+        let move_item = command_envelope::Command::MoveBasketItem(MoveBasketItem {
+            source_basket_id: basket_id.clone(),
+            basket_item_id: Uuid::new_v4().to_string(),
+            expected_source_version: 1,
+            target_basket_id: basket_id,
+            target_basket_item_id: Uuid::new_v4().to_string(),
+            expected_target_version: 1,
+        });
+        assert_eq!(
+            rejection_code(to_domain(&envelope(
+                &Uuid::new_v4().to_string(),
+                Some(move_item)
+            ))),
             RejectionCode::InvalidEntityId
         );
     }

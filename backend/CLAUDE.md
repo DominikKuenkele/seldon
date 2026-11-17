@@ -61,6 +61,11 @@ follows this split.
   shop attribute like the name: set by `SetShopLocation`, shared with every member, kept
   by purchases. The server only stores it; matching a position against it (a fixed radius)
   happens in the app, so a user's position never reaches the server.
+- `MoveBasketItem` deactivates the source entry, so its purchase history stays with the
+  source basket, and merges into the target's entry for the same item (the moved amount
+  wins unless empty) or adds one under the client's new id. Both baskets are bumped;
+  the source's change lists the entry in `moved_out_item_ids`, so clients don't show it
+  as removed.
 - Basket, shop and basket item ids are client-generated UUIDs, so they can be created
   offline. An id that exists anywhere is rejected as `id_conflict`, checked under the lock.
 - Limits keep anonymous guests from bloating the shared catalog: names 1–200 characters,

@@ -53,6 +53,14 @@ pub enum Command {
         basket_item_id: Uuid,
         expected_basket_version: i64,
     },
+    MoveBasketItem {
+        source_basket_id: Uuid,
+        basket_item_id: Uuid,
+        expected_source_version: i64,
+        target_basket_id: Uuid,
+        target_basket_item_id: Uuid,
+        expected_target_version: i64,
+    },
     ConsumeBasketItem {
         basket_id: Uuid,
         basket_item_id: Uuid,
@@ -76,6 +84,7 @@ impl Command {
             Self::AddBasketItem { .. } => "add_basket_item",
             Self::SetBasketItemAmount { .. } => "set_basket_item_amount",
             Self::RemoveBasketItem { .. } => "remove_basket_item",
+            Self::MoveBasketItem { .. } => "move_basket_item",
             Self::ConsumeBasketItem { .. } => "consume_basket_item",
         }
     }

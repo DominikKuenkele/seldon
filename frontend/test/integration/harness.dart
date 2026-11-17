@@ -3,10 +3,12 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:http/http.dart' as http;
+import 'package:seldon/models/removed_item.dart';
 import 'package:seldon/models/shop_metadata.dart';
 import 'package:seldon/services/auth_service.dart';
 import 'package:seldon/services/database.dart';
 import 'package:seldon/services/local_command_repository.dart';
+import 'package:seldon/services/removed_items.dart';
 import 'package:seldon/services/replica_repository.dart';
 import 'package:seldon/services/server_config.dart';
 import 'package:seldon/services/sync_service.dart';
@@ -280,6 +282,24 @@ class Device {
       deviceId: deviceId,
     );
   }
+
+  Future<void> moveItems(
+    String sourceBasketId,
+    List<String> itemNames,
+    String targetBasketId,
+  ) async {
+    await commands.moveBasketItems(
+      sourceBasketId: sourceBasketId,
+      basketItemIds: [
+        for (final name in itemNames) await _itemId(sourceBasketId, name),
+      ],
+      targetBasketId: targetBasketId,
+      deviceId: deviceId,
+    );
+  }
+
+  Future<List<RemovedItem>> recentlyRemovedFrom(String basketId) async =>
+      recentlyRemoved(await database.database, basketId);
 
   Future<void> consume(String basketId, String itemName, String shopId) async {
     await commands.consumeBasketItem(

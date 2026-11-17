@@ -17,6 +17,7 @@ pub enum ChangedEntity {
         id: Uuid,
         version: i64,
         snapshot: Option<BasketSnapshot>,
+        moved_out: Vec<Uuid>,
     },
     Shop {
         id: Uuid,

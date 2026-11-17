@@ -165,6 +165,29 @@ class FakeApi implements ApiService {
       items[basketId]?.remove(itemId);
 
   @override
+  Future<void> removeItemsFromBasket(
+    String basketId,
+    Iterable<String> itemIds,
+  ) async {
+    for (final itemId in itemIds) {
+      items[basketId]?.remove(itemId);
+    }
+  }
+
+  @override
+  Future<void> moveItems(
+    String sourceBasketId,
+    Iterable<String> itemIds,
+    String targetBasketId,
+  ) async {
+    for (final itemId in itemIds) {
+      if (items[sourceBasketId]?.remove(itemId) ?? false) {
+        (items[targetBasketId] ??= []).add(itemId);
+      }
+    }
+  }
+
+  @override
   Future<void> consumeItem(String basketId, String itemId, String shopId) =>
       removeItemFromBasket(basketId, itemId);
 

@@ -6,6 +6,7 @@ use uuid::Uuid;
 use crate::{
     domain::error::StorageError,
     entities::{
+        basket::BasketItemSnapshot,
         command::CommandOutcome,
         membership::{Member, SharedEntity},
         ordering::ShopConsumption,
@@ -83,6 +84,16 @@ pub trait BasketRepository: Send {
 #[async_trait]
 pub trait BasketItemRepository: Send {
     async fn id_taken(&mut self, basket_item_id: Uuid) -> Result<bool, StorageError>;
+    async fn active(
+        &mut self,
+        basket_id: Uuid,
+        basket_item_id: Uuid,
+    ) -> Result<Option<BasketItemSnapshot>, StorageError>;
+    async fn active_for_item(
+        &mut self,
+        basket_id: Uuid,
+        item_id: Uuid,
+    ) -> Result<Option<BasketItemSnapshot>, StorageError>;
     async fn reactivate(
         &mut self,
         user_id: Uuid,

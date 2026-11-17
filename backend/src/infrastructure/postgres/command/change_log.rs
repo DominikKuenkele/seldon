@@ -39,11 +39,14 @@ impl ChangeLog for PgCommandUnitOfWork {
                 id,
                 version,
                 snapshot,
+                moved_out,
             } => (
                 EntityType::Basket,
                 *id,
                 *version,
-                snapshot.as_ref().map(SnapshotJson::from_basket),
+                snapshot
+                    .as_ref()
+                    .map(|snapshot| SnapshotJson::from_basket(snapshot, moved_out)),
             ),
             ChangedEntity::Shop {
                 id,
@@ -116,18 +119,25 @@ impl ChangeLog for PgCommandUnitOfWork {
             created_at_ms,
         ) in rows
         {
-            let snapshot: Option<SnapshotJson> = match snapshot {
+            let mut snapshot: Option<SnapshotJson> = match snapshot {
                 Some(Json(value)) if operation == ChangeOperation::Upsert => {
                     Some(serde_json::from_value(value)?)
                 }
                 _ => None,
             };
             let entity = match entity_type {
-                EntityType::Basket => ChangedEntity::Basket {
-                    id: entity_id,
-                    version,
-                    snapshot: snapshot.map(|s| s.into_basket(entity_id)),
-                },
+                EntityType::Basket => {
+                    let moved_out = snapshot
+                        .as_mut()
+                        .map(|s| std::mem::take(&mut s.moved_out_item_ids))
+                        .unwrap_or_default();
+                    ChangedEntity::Basket {
+                        id: entity_id,
+                        version,
+                        snapshot: snapshot.map(|s| s.into_basket(entity_id)),
+                        moved_out,
+                    }
+                }
                 EntityType::Shop => ChangedEntity::Shop {
                     id: entity_id,
                     version,
@@ -169,6 +179,8 @@ pub(super) struct SnapshotJson {
     member_count: i32,
     #[serde(skip_serializing_if = "Option::is_none")]
     location: Option<LocationJson>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    moved_out_item_ids: Vec<Uuid>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -187,7 +199,7 @@ struct BasketItemJson {
 }
 
 impl SnapshotJson {
-    fn from_basket(snapshot: &BasketSnapshot) -> Self {
+    fn from_basket(snapshot: &BasketSnapshot, moved_out: &[Uuid]) -> Self {
         Self {
             id: snapshot.id,
             name: snapshot.name.clone(),
@@ -207,6 +219,7 @@ impl SnapshotJson {
             ordered_canonical_item_ids: None,
             member_count: snapshot.member_count,
             location: None,
+            moved_out_item_ids: moved_out.to_vec(),
         }
     }
 
@@ -222,6 +235,7 @@ impl SnapshotJson {
                 latitude: location.latitude,
                 longitude: location.longitude,
             }),
+            moved_out_item_ids: Vec::new(),
         }
     }
 

@@ -113,6 +113,23 @@ pub(super) async fn apply(
                 .remove_basket_item(*basket_id, *basket_item_id, *expected_basket_version)
                 .await
         }
+        Command::MoveBasketItem {
+            source_basket_id,
+            basket_item_id,
+            expected_source_version,
+            target_basket_id,
+            target_basket_item_id,
+            expected_target_version,
+        } => {
+            applying
+                .move_basket_item(
+                    (*source_basket_id, *expected_source_version),
+                    *basket_item_id,
+                    (*target_basket_id, *expected_target_version),
+                    *target_basket_item_id,
+                )
+                .await
+        }
         Command::ConsumeBasketItem {
             basket_id,
             basket_item_id,
@@ -180,6 +197,7 @@ impl Applying<'_> {
             id: basket_id,
             version,
             snapshot: None,
+            moved_out: Vec::new(),
         })
         .await
     }
@@ -386,6 +404,89 @@ impl Applying<'_> {
         self.append_basket_upsert(basket_id).await
     }
 
+    async fn move_basket_item(
+        &mut self,
+        (source_basket_id, expected_source_version): (Uuid, i64),
+        basket_item_id: Uuid,
+        (target_basket_id, expected_target_version): (Uuid, i64),
+        target_basket_item_id: Uuid,
+    ) -> Applied {
+        if let Some(rejection) = self
+            .check_basket(source_basket_id, expected_source_version)
+            .await?
+        {
+            return Ok(rejection);
+        }
+        if let Some(rejection) = self
+            .check_basket(target_basket_id, expected_target_version)
+            .await?
+        {
+            return Ok(rejection);
+        }
+        if self
+            .unit
+            .basket_items()
+            .id_taken(target_basket_item_id)
+            .await?
+        {
+            return Ok(id_conflict());
+        }
+        let items = self.unit.basket_items();
+        let Some(moved) = items.active(source_basket_id, basket_item_id).await? else {
+            return Ok(basket_item_not_found());
+        };
+        items
+            .remove(self.user_id, source_basket_id, basket_item_id)
+            .await?;
+        match items
+            .active_for_item(target_basket_id, moved.canonical_item_id)
+            .await?
+        {
+            Some(existing) => {
+                if !moved.amount.is_empty() {
+                    items
+                        .set_amount(self.user_id, target_basket_id, existing.id, &moved.amount)
+                        .await?;
+                }
+            }
+            None => {
+                let reactivated = items
+                    .reactivate(
+                        self.user_id,
+                        target_basket_id,
+                        target_basket_item_id,
+                        moved.canonical_item_id,
+                        &moved.name,
+                        &moved.amount,
+                    )
+                    .await?;
+                if !reactivated {
+                    items
+                        .insert(
+                            self.user_id,
+                            target_basket_id,
+                            target_basket_item_id,
+                            moved.canonical_item_id,
+                            &moved.name,
+                            &moved.amount,
+                        )
+                        .await?;
+                }
+            }
+        }
+
+        self.unit
+            .baskets()
+            .increment_version(source_basket_id, self.user_id)
+            .await?;
+        let mut source = self.unit.baskets().current_state(source_basket_id).await?;
+        if let ChangedEntity::Basket { moved_out, .. } = &mut source {
+            moved_out.push(basket_item_id);
+        }
+        self.append(&source).await?;
+        self.append_basket_upsert(target_basket_id).await
+    }
+
     async fn consume_basket_item(
         &mut self,
         basket_id: Uuid,
@@ -587,6 +688,7 @@ fn basket_upsert(snapshot: BasketSnapshot) -> ChangedEntity {
         id: snapshot.id,
         version: snapshot.version,
         snapshot: Some(snapshot),
+        moved_out: Vec::new(),
     }
 }
 

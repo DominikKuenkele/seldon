@@ -319,11 +319,32 @@ class ApiService {
     unawaited(_syncService.sync());
   }
 
-  Future<void> removeItemFromBasket(String basketId, String itemId) async {
+  Future<void> removeItemFromBasket(String basketId, String itemId) =>
+      removeItemsFromBasket(basketId, [itemId]);
+
+  Future<void> removeItemsFromBasket(
+    String basketId,
+    Iterable<String> itemIds,
+  ) async {
     final deviceId = await _deviceId.getDeviceId();
-    await _commands.removeBasketItem(
+    await _commands.removeBasketItems(
       basketId: basketId,
-      basketItemId: itemId,
+      basketItemIds: itemIds,
+      deviceId: deviceId,
+    );
+    unawaited(_syncService.sync());
+  }
+
+  Future<void> moveItems(
+    String sourceBasketId,
+    Iterable<String> itemIds,
+    String targetBasketId,
+  ) async {
+    final deviceId = await _deviceId.getDeviceId();
+    await _commands.moveBasketItems(
+      sourceBasketId: sourceBasketId,
+      basketItemIds: itemIds,
+      targetBasketId: targetBasketId,
       deviceId: deviceId,
     );
     unawaited(_syncService.sync());

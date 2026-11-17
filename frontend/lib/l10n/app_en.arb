@@ -320,5 +320,40 @@
   "serverSwitch": "Switch",
   "serverSwitchWarning": "Switching servers signs you out and removes the lists from this device. Lists of an account stay on the old server; a guest's lists are lost.",
   "accountDelete": "Delete account",
-  "accountDeleteWarning": "This deletes your account, your purchase history and every basket and shop that only you use. Shared baskets and shops stay with their other members. This can't be undone."
+  "accountDeleteWarning": "This deletes your account, your purchase history and every basket and shop that only you use. Shared baskets and shops stay with their other members. This can't be undone.",
+  "itemsSelected": "{count} selected",
+  "@itemsSelected": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "cancelSelection": "Cancel selection",
+  "move": "Move",
+  "moveItemsTo": "{count, plural, =1{Move 1 item to…} other{Move {count} items to…}}",
+  "@moveItemsTo": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "noOtherBasket": "There is no other basket yet",
+  "itemsMoved": "{count, plural, =1{1 item moved to {basket}} other{{count} items moved to {basket}}}",
+  "@itemsMoved": {
+    "placeholders": {
+      "count": {"type": "int"},
+      "basket": {"type": "String"}
+    }
+  },
+  "show": "Show",
+  "deleteItems": "Delete {count} items?",
+  "@deleteItems": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "deleteItemsWarning": "Only the last {kept} can be put back afterwards.",
+  "@deleteItemsWarning": {
+    "placeholders": {
+      "kept": {"type": "int"}
+    }
+  }
 }

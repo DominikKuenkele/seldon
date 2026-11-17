@@ -113,6 +113,7 @@ impl BasketRepository for PgCommandUnitOfWork {
                 id: basket_id,
                 version,
                 snapshot: None,
+                moved_out: Vec::new(),
             });
         }
         let items: Vec<(Uuid, Uuid, String, String)> = sqlx::query_as(
@@ -140,6 +141,7 @@ impl BasketRepository for PgCommandUnitOfWork {
                     .collect(),
                 member_count,
             }),
+            moved_out: Vec::new(),
         })
     }
 }
