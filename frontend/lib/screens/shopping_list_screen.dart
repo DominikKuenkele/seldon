@@ -19,6 +19,7 @@ import '../services/home_widgets.dart';
 import '../services/locale_service.dart';
 import '../services/location_source.dart';
 import '../services/profile_service.dart';
+import '../services/removed_items.dart';
 import '../services/replica_repository.dart';
 import '../services/shop_location_service.dart';
 import '../services/shopping_lists.dart';
@@ -110,6 +111,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   final Set<String> slidingItems = {};
   final Set<String> deletingItems = {};
   final Set<String> _swipedAwayItems = {};
+  final Set<String> _selectedItemIds = {};
 
   late AnimationController _fabAnimationController;
   late Animation<double> _fabAnimation;
@@ -125,6 +127,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     _initializeAnimation();
     _setupSyncListener();
     _debugService.addListener(_onDebugChanged);
+    _lists.addListener(_forgetVanishedSelection);
     _loadProfile();
     _lifecycleListener = AppLifecycleListener(
       onShow: () {
@@ -400,6 +403,102 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
     if (mounted) setState(() => _swipedAwayItems.remove(itemId));
   }
 
+  // Matched against the list on every build, so entries removed meanwhile drop out.
+  List<BasketItem> get _selection => _lists.displayedItems
+      .where(
+        (item) => !item.recommended && _selectedItemIds.contains(item.itemId),
+      )
+      .toList();
+
+  bool _isLeaving(BasketItem item) =>
+      consumedItems.contains(item.itemId) ||
+      slidingItems.contains(item.itemId) ||
+      deletingItems.contains(item.itemId);
+
+  // An id that left the list must not come back selected if the entry reappears.
+  void _forgetVanishedSelection() {
+    if (_selectedItemIds.isEmpty) return;
+    final visible = {for (final item in _selection) item.itemId};
+    if (visible.length == _selectedItemIds.length) return;
+    setState(() => _selectedItemIds.retainAll(visible));
+  }
+
+  void _toggleSelection(BasketItem item) {
+    if (_isLeaving(item)) return;
+    if (isFabExpanded) _collapseFab();
+    final selected = {for (final item in _selection) item.itemId};
+    if (!selected.remove(item.itemId)) selected.add(item.itemId);
+    setState(
+      () => _selectedItemIds
+        ..clear()
+        ..addAll(selected),
+    );
+  }
+
+  void _clearSelection() => setState(_selectedItemIds.clear);
+
+  Future<void> _moveSelection() async {
+    final basket = _lists.currentBasket;
+    final itemIds = [for (final item in _selection) item.itemId];
+    if (basket == null || itemIds.isEmpty) return;
+    final target = await showAppSheet<BasketMetadata>(
+      context,
+      (sheetContext) => ListenableBuilder(
+        listenable: _lists,
+        builder: (sheetContext, _) => SelectionSheet<BasketMetadata>(
+          title: sheetContext.l10n.moveItemsTo(itemIds.length),
+          emptyText: sheetContext.l10n.noOtherBasket,
+          createLabel: '',
+          createHint: '',
+          items: [
+            for (final other in _lists.baskets)
+              if (other.id != basket.id) other,
+          ],
+          isLoading: _lists.isLoadingLists,
+          getLabel: (basket) => basket.name,
+          getId: (basket) => basket.id,
+          icon: Icons.shopping_basket,
+          onSelect: (target) => Navigator.of(sheetContext).pop(target),
+        ),
+      ),
+    );
+    if (target == null || !mounted) return;
+    try {
+      await _lists.moveItems(basket.id, itemIds, target.id);
+    } catch (_) {
+      if (mounted) showToast(context, context.l10n.errorGeneric);
+      return;
+    }
+    if (!mounted) return;
+    _clearSelection();
+    showToast(
+      context,
+      context.l10n.itemsMoved(itemIds.length, target.name),
+      actionLabel: context.l10n.show,
+      onAction: () => _showMovedTo(target.id),
+    );
+  }
+
+  Future<void> _deleteSelection() async {
+    final basket = _lists.currentBasket;
+    final itemIds = [for (final item in _selection) item.itemId];
+    if (basket == null || itemIds.isEmpty) return;
+    if (itemIds.length > removedItemsKept) {
+      final confirmed = await _showConfirmDialog(
+        context.l10n.deleteItems(itemIds.length),
+        context.l10n.deleteItemsWarning(removedItemsKept),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    try {
+      await _lists.removeItems(basket.id, itemIds);
+    } catch (_) {
+      if (mounted) showToast(context, context.l10n.errorGeneric);
+      return;
+    }
+    if (mounted) _clearSelection();
+  }
+
   // A recommendation isn't on the list: deleting it only dismisses it.
   Future<void> _remove(String basketId, BasketItem item) => item.recommended
       ? _lists.dismissRecommendation(item, basketId: basketId)
@@ -528,6 +627,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
   void _switchBasket(BasketMetadata basket) {
     Navigator.of(context).pop();
     _lists.selectBasket(basket.id);
+  }
+
+  void _showMovedTo(String basketId) {
+    _clearSelection();
+    _lists.selectBasket(basketId);
   }
 
   void _switchShop(ShopMetadata shop) {
@@ -831,11 +935,13 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
 
   @override
   Widget build(BuildContext context) {
-    // Back closes the open "add item" field first instead of leaving the app.
+    // Back closes the open "add item" field or ends selecting instead of leaving the app.
     return PopScope(
-      canPop: !isFabExpanded,
+      canPop: !isFabExpanded && _selection.isEmpty,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && isFabExpanded) _collapseFab();
+        if (didPop) return;
+        if (isFabExpanded) _collapseFab();
+        _clearSelection();
       },
       child: Stack(
         children: [
@@ -872,6 +978,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
         child: LayoutBuilder(
           builder: (safeAreaContext, constraints) {
             final compact = constraints.maxHeight < _compactHeight;
+            final selectedCount = _selection.length;
             final inputCenter = BottomActionBar.inputCenterFromBottom(
               safeAreaContext,
               compact: compact,
@@ -922,6 +1029,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
                               onFabTap: _expandFab,
                               onFabSubmit: _submitItem,
                               compact: compact,
+                              selectedCount: selectedCount,
+                              onCancelSelection: _clearSelection,
+                              onMoveSelection: _moveSelection,
+                              onDeleteSelection: _deleteSelection,
                               basketKey: _onboarding.targets.basketButton,
                               shopKey: _onboarding.targets.shopButton,
                               fabKey: _onboarding.targets.addButton,
@@ -1168,6 +1279,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       );
     }
 
+    final selecting = _selection.isNotEmpty;
     return ShopOrderedList(
       padding: const EdgeInsets.only(bottom: 0, top: AppStyles.spacingSmall),
       physics: PullUpToRefresh.physics,
@@ -1187,6 +1299,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
           onEdit: () =>
               item.recommended ? _acceptRecommendation(item) : _editItem(item),
           debugCaption: _debugService.enabled ? _debugCaption(item) : null,
+          selecting: selecting,
+          isSelected: _selectedItemIds.contains(item.itemId),
+          onToggleSelection: item.recommended || _isLeaving(item)
+              ? null
+              : () => _toggleSelection(item),
         );
       },
     );

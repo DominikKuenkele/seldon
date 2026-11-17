@@ -429,4 +429,172 @@ void main() {
       expect((await removedFrom(basket)).single.reason, RemovalReason.consumed);
     });
   });
+
+  group('moving', () {
+    Future<List<(String, String, String)>> entries(String basketId) async => [
+      for (final item in (await replica.getBasket(basketId))!.items)
+        (item.itemId, item.name, item.amount),
+    ];
+
+    test('takes entries out of the source and adds them to the target under a '
+        'new id, one command each', () async {
+      final weekly = await commands.createBasket('Weekly', deviceId: device);
+      final party = await commands.createBasket('Party', deviceId: device);
+      final milk = await commands.addBasketItem(
+        basketId: weekly,
+        name: 'Milk',
+        amount: '1l',
+        canonicalItemId: 'catalog-milk',
+        deviceId: device,
+      );
+      final bread = await commands.addBasketItem(
+        basketId: weekly,
+        name: 'Bread',
+        deviceId: device,
+      );
+
+      await commands.moveBasketItems(
+        sourceBasketId: weekly,
+        basketItemIds: [milk, bread],
+        targetBasketId: party,
+        deviceId: device,
+      );
+
+      expect(await entries(weekly), isEmpty);
+      final moves = [
+        for (final command in await outbox())
+          if (command.hasMoveBasketItem()) command.moveBasketItem,
+      ];
+      expect(moves.map((move) => move.basketItemId), [milk, bread]);
+      expect(
+        moves.map(
+          (move) => (
+            move.expectedSourceVersion.toInt(),
+            move.expectedTargetVersion.toInt(),
+          ),
+        ),
+        [(3, 1), (4, 2)],
+      );
+      expect(await entries(party), [
+        (moves[0].targetBasketItemId, 'Milk', '1l'),
+        (moves[1].targetBasketItemId, 'Bread', ''),
+      ]);
+      expect(
+        (await replica.getBasket(party))!.items.first.canonicalItemId,
+        'catalog-milk',
+      );
+      expect(
+        await recentlyRemoved(await database.database, weekly),
+        isEmpty,
+        reason: 'a move is no removal',
+      );
+    });
+
+    test('merges into an entry of the same name, where the moved amount wins '
+        'unless it is empty', () async {
+      for (final (moved, existing, merged) in [
+        ('2l', '1l', '2l'),
+        ('2l', '', '2l'),
+        ('', '1l', '1l'),
+      ]) {
+        final weekly = await commands.createBasket('Weekly', deviceId: device);
+        final party = await commands.createBasket('Party', deviceId: device);
+        final kept = await commands.addBasketItem(
+          basketId: party,
+          name: 'Milk',
+          amount: existing,
+          deviceId: device,
+        );
+        final milk = await commands.addBasketItem(
+          basketId: weekly,
+          name: 'milk',
+          amount: moved,
+          deviceId: device,
+        );
+
+        await commands.moveBasketItems(
+          sourceBasketId: weekly,
+          basketItemIds: [milk],
+          targetBasketId: party,
+          deviceId: device,
+        );
+
+        expect(await entries(weekly), isEmpty);
+        expect(await entries(party), [(kept, 'Milk', merged)]);
+      }
+    });
+
+    test('skips what is no longer in the source', () async {
+      final weekly = await commands.createBasket('Weekly', deviceId: device);
+      final party = await commands.createBasket('Party', deviceId: device);
+
+      await commands.moveBasketItems(
+        sourceBasketId: weekly,
+        basketItemIds: ['gone'],
+        targetBasketId: party,
+        deviceId: device,
+      );
+
+      expect((await outbox()).where((c) => c.hasMoveBasketItem()), isEmpty);
+    });
+  });
+
+  test('deleting skips entries that are gone already', () async {
+    final weekly = await commands.createBasket('Weekly', deviceId: device);
+    final milk = await commands.addBasketItem(
+      basketId: weekly,
+      name: 'Milk',
+      deviceId: device,
+    );
+
+    await commands.removeBasketItems(
+      basketId: weekly,
+      basketItemIds: ['gone', milk],
+      deviceId: device,
+    );
+
+    final removals = [
+      for (final command in await outbox())
+        if (command.hasRemoveBasketItem()) command.removeBasketItem,
+    ];
+    expect(
+      removals.map((r) => (r.basketItemId, r.expectedBasketVersion.toInt())),
+      [(milk, 2)],
+    );
+  });
+
+  test('deleting several entries queues a removal for each and remembers '
+      'them', () async {
+    final weekly = await commands.createBasket('Weekly', deviceId: device);
+    final milk = await commands.addBasketItem(
+      basketId: weekly,
+      name: 'Milk',
+      deviceId: device,
+    );
+    final bread = await commands.addBasketItem(
+      basketId: weekly,
+      name: 'Bread',
+      deviceId: device,
+    );
+
+    await commands.removeBasketItems(
+      basketId: weekly,
+      basketItemIds: [milk, bread],
+      deviceId: device,
+    );
+
+    expect((await replica.getBasket(weekly))!.items, isEmpty);
+    final removals = [
+      for (final command in await outbox())
+        if (command.hasRemoveBasketItem()) command.removeBasketItem,
+    ];
+    expect(
+      removals.map((r) => (r.basketItemId, r.expectedBasketVersion.toInt())),
+      [(milk, 3), (bread, 4)],
+    );
+    expect(
+      await recentlyRemoved(await database.database, weekly),
+      hasLength(2),
+    );
+  });
 }

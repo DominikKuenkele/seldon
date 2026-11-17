@@ -155,6 +155,20 @@ are generated from the unreleased entries at release, so this file is the only p
 write them;
 tests keep every entry in every language and the store notes within 500 characters.
 
+## Selecting items
+
+A long press on an entry starts selecting; taps then select and deselect, Back or the
+last deselection ends it. The tick's circle becomes the marker (a dot when selected) and
+selected rows get a teal fill; the ×, swipes and editing are off, and recommendations
+can't be selected. The selection bar replaces the pills in their slot at the same height,
+so the list doesn't move: one full-width pill, never the basket and shop pills
+relabelled, holding cancel with the count, and the header's round buttons: Delete (light
+red) and Move (black, like a switched-on toggle). Move opens the basket sheet as a picker
+of the other baskets, then a toast opens the target; Delete asks first only when more
+than `removedItemsKept` would be gone, since only those can be put back. A move is one
+`MoveBasketItem` per entry, merged locally the way the server merges; it is neither a
+purchase nor a removal, also on other devices (`moved_out_item_ids`).
+
 ## Recommendations
 
 What a list is probably due for at the selected shop, shown in its place in the learned
@@ -278,8 +292,8 @@ follows it once, since guests are created without any screen.
 
 The app only applies the server's solved order to the basket. Items not in it (never
 bought at that shop, or added offline and not yet matched to the catalog) go to the end in
-their own order. A quiet "Not sorted yet" divider separates them, but only when
-the list has both kinds: with nothing learned yet it would sit above everything.
+their own order. A quiet "Not sorted yet" divider, with an arrow on each side pointing up
+to them, separates them, but only when the list has both kinds: with nothing learned yet it would sit above everything.
 A new entry takes its catalog id from the picked suggestion, a loaded suggestion with
 exactly the typed name, or another entry on the device with that name (bought entries are
 deleted locally), so a known item is sorted before the server matches it.

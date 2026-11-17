@@ -447,6 +447,20 @@ class ShoppingLists extends ChangeNotifier {
     await _loadContents();
   }
 
+  Future<void> removeItems(String basketId, Iterable<String> itemIds) async {
+    await _api.removeItemsFromBasket(basketId, itemIds);
+    await _loadContents();
+  }
+
+  Future<void> moveItems(
+    String sourceBasketId,
+    Iterable<String> itemIds,
+    String targetBasketId,
+  ) async {
+    await _api.moveItems(sourceBasketId, itemIds, targetBasketId);
+    await _loadContents();
+  }
+
   Future<void> createBasket(String name) async {
     _chooseBasketId(await _api.createBasket(name));
     await reload();

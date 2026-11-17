@@ -143,6 +143,7 @@ impl Handler {
                 id,
                 version,
                 snapshot: None,
+                moved_out: Vec::new(),
             },
             SharedEntity::Shop(id) => ChangedEntity::Shop {
                 id,

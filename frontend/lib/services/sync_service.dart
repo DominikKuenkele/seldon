@@ -459,6 +459,8 @@ class SyncService {
         return _rebuildSetBasketItemAmount(transaction, original);
       case CommandEnvelope_Command.consumeBasketItem:
         return _rebuildConsumeBasketItem(transaction, original);
+      case CommandEnvelope_Command.moveBasketItem:
+        return _rebuildMoveBasketItem(transaction, original);
       case CommandEnvelope_Command.deleteBasket:
         return _rebuildDeleteBasket(transaction, original);
       case CommandEnvelope_Command.deleteShop:
@@ -694,6 +696,58 @@ class SyncService {
           basketItemId: consume.basketItemId,
           shopId: consume.shopId,
           expectedBasketVersion: Int64(expectedVersion),
+        ),
+      ),
+    );
+  }
+
+  Future<_RetryOutcome> _rebuildMoveBasketItem(
+    Transaction transaction,
+    CommandEnvelope original,
+  ) async {
+    final move = original.moveBasketItem;
+    final versions = <String, int>{};
+    for (final basketId in [move.sourceBasketId, move.targetBasketId]) {
+      final rows = await transaction.query(
+        'baskets',
+        columns: ['version'],
+        where: 'id = ? AND deleted_at IS NULL',
+        whereArgs: [basketId],
+      );
+      if (rows.isEmpty) return const _RetryOutcome.abandoned();
+      versions[basketId] = rows.single['version'] as int;
+    }
+    final moved = await moveBasketItemLocally(
+      transaction,
+      sourceBasketId: move.sourceBasketId,
+      basketItemId: move.basketItemId,
+      targetBasketId: move.targetBasketId,
+      targetBasketItemId: move.targetBasketItemId,
+    );
+    if (!moved) return const _RetryOutcome.abandoned();
+    for (final MapEntry(key: basketId, value: version) in versions.entries) {
+      await transaction.update(
+        'baskets',
+        {
+          'version': version + 1,
+          'updated_at': DateTime.now().millisecondsSinceEpoch,
+        },
+        where: 'id = ?',
+        whereArgs: [basketId],
+      );
+    }
+    return _RetryOutcome.rebuilt(
+      CommandEnvelope(
+        commandId: _uuid.v4(),
+        deviceId: original.deviceId,
+        clientTimestampMs: Int64(DateTime.now().millisecondsSinceEpoch),
+        moveBasketItem: MoveBasketItem(
+          sourceBasketId: move.sourceBasketId,
+          basketItemId: move.basketItemId,
+          expectedSourceVersion: Int64(versions[move.sourceBasketId]!),
+          targetBasketId: move.targetBasketId,
+          targetBasketItemId: move.targetBasketItemId,
+          expectedTargetVersion: Int64(versions[move.targetBasketId]!),
         ),
       ),
     );
@@ -1061,7 +1115,10 @@ class SyncService {
         (ours.single['version'] as int) > snapshot.version.toInt()) {
       return;
     }
-    final kept = {for (final item in snapshot.items) item.id};
+    final kept = {
+      for (final item in snapshot.items) item.id,
+      ...envelope.basket.movedOutItemIds,
+    };
     final ownAdditions = await _ownAddedItemIds(transaction, changedAt);
     final local = await transaction.query(
       'basket_items',
@@ -1092,12 +1149,16 @@ class SyncService {
       where: "state IN ('pending', 'in_flight') OR created_at > ?",
       whereArgs: [changedAt.subtract(_clockSkewMargin).millisecondsSinceEpoch],
     );
-    return {
-      for (final row in rows)
-        if (CommandEnvelope.fromBuffer(row['command'] as List<int>)
-            case final command when command.hasAddBasketItem())
-          command.addBasketItem.basketItemId,
-    };
+    final ids = <String>{};
+    for (final row in rows) {
+      final command = CommandEnvelope.fromBuffer(row['command'] as List<int>);
+      if (command.hasAddBasketItem()) {
+        ids.add(command.addBasketItem.basketItemId);
+      } else if (command.hasMoveBasketItem()) {
+        ids.add(command.moveBasketItem.targetBasketItemId);
+      }
+    }
+    return ids;
   }
 
   Future<void> _upsertBasket(

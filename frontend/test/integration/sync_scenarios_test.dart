@@ -86,6 +86,40 @@ void main() {
       }
     });
 
+    test('items moved offline while the target changed arrive once, merged, '
+        'and nowhere count as removed', () async {
+      final (user, phone) = await registered('move');
+      final tablet = await secondDevice(user);
+      final weekly = await phone.createBasket('Weekly');
+      final party = await phone.createBasket('Party');
+      await phone.addItem(weekly, 'Milk', amount: '1l');
+      await phone.addItem(weekly, 'Bread');
+      await settleAll([phone, tablet]);
+
+      phone.goOffline();
+      tablet.goOffline();
+      await phone.moveItems(weekly, ['Milk', 'Bread'], party);
+      await tablet.addItem(party, 'milk', amount: '2l');
+      await tablet.addItem(party, 'Eggs');
+      phone.goOnline();
+      tablet.goOnline();
+      await settleAll([phone, tablet]);
+
+      for (final device in [phone, tablet]) {
+        expect(await device.itemsOf(weekly), isEmpty);
+        final amounts = await device.amountsOf(party);
+        expect(
+          {
+            for (final MapEntry(:key, :value) in amounts.entries)
+              key.toLowerCase(): value,
+          },
+          {'milk': '1l', 'bread': '', 'eggs': ''},
+        );
+        expect(await device.recentlyRemovedFrom(weekly), isEmpty);
+        expect(await device.pendingCommands(), 0);
+      }
+    });
+
     test('offline edits to a basket deleted meanwhile are dropped', () async {
       final (user, phone) = await registered('deleted');
       final tablet = await secondDevice(user);

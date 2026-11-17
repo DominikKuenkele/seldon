@@ -14,6 +14,9 @@ class ShoppingItemCard extends StatelessWidget {
   final VoidCallback onDelete;
   final VoidCallback onSwipeDelete;
   final VoidCallback? onEdit;
+  final bool selecting;
+  final bool isSelected;
+  final VoidCallback? onToggleSelection;
 
   final String? debugCaption;
   final bool hasBottomBorder;
@@ -27,6 +30,9 @@ class ShoppingItemCard extends StatelessWidget {
     required this.onDelete,
     required this.onSwipeDelete,
     this.onEdit,
+    this.selecting = false,
+    this.isSelected = false,
+    this.onToggleSelection,
     this.debugCaption,
     this.hasBottomBorder = true,
     super.key,
@@ -36,7 +42,9 @@ class ShoppingItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Dismissible(
       key: ValueKey(item.itemId),
-      direction: DismissDirection.horizontal,
+      direction: selecting
+          ? DismissDirection.none
+          : DismissDirection.horizontal,
       confirmDismiss: (direction) async {
         if (direction == DismissDirection.endToStart) {
           if (!isConsumed && !isSliding && !isDeleting) {
@@ -73,78 +81,128 @@ class ShoppingItemCard extends StatelessWidget {
           offset: isSliding
               ? const Offset(-1, 0)
               : (isDeleting ? const Offset(1, 0) : Offset.zero),
-          child: Container(
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: hasBottomBorder
-                    ? const BorderSide(color: AppStyles.lineGray, width: 1)
-                    : BorderSide.none,
+          child: GestureDetector(
+            onLongPress: selecting ? null : onToggleSelection,
+            child: _buildRow(context),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRow(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: isSelected ? AppStyles.brandTeal.withValues(alpha: 0.12) : null,
+        border: Border(
+          bottom: hasBottomBorder
+              ? const BorderSide(color: AppStyles.lineGray, width: 1)
+              : BorderSide.none,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 8, right: 20),
+        child: Row(
+          children: [
+            if (!selecting)
+              _buildCheckbox()
+            else if (onToggleSelection != null)
+              _buildSelectionMarker()
+            else
+              const SizedBox(width: 48),
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: selecting ? onToggleSelection : onEdit,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          if (item.recommended) ...[
+                            Icon(
+                              Icons.auto_awesome,
+                              size: 16,
+                              color: AppStyles.textGray,
+                              semanticLabel: context.l10n.recommended,
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Flexible(
+                            child: Text(
+                              item.name,
+                              style: TextStyle(
+                                fontSize: 18,
+                                color: item.recommended
+                                    ? AppStyles.textGray
+                                    : Colors.black,
+                                decoration: isConsumed
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                              ),
+                            ),
+                          ),
+                          if (item.amount.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            AmountPill(item.amount),
+                          ],
+                        ],
+                      ),
+                      if (debugCaption != null)
+                        Text(
+                          debugCaption!,
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 11,
+                            color: AppStyles.textGray,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
-            child: Padding(
-              padding: const EdgeInsets.only(left: 8, right: 20),
-              child: Row(
-                children: [
-                  _buildCheckbox(),
-                  Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: onEdit,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                if (item.recommended) ...[
-                                  Icon(
-                                    Icons.auto_awesome,
-                                    size: 16,
-                                    color: AppStyles.textGray,
-                                    semanticLabel: context.l10n.recommended,
-                                  ),
-                                  const SizedBox(width: 6),
-                                ],
-                                Flexible(
-                                  child: Text(
-                                    item.name,
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      color: item.recommended
-                                          ? AppStyles.textGray
-                                          : Colors.black,
-                                      decoration: isConsumed
-                                          ? TextDecoration.lineThrough
-                                          : null,
-                                    ),
-                                  ),
-                                ),
-                                if (item.amount.isNotEmpty) ...[
-                                  const SizedBox(width: 8),
-                                  AmountPill(item.amount),
-                                ],
-                              ],
-                            ),
-                            if (debugCaption != null)
-                              Text(
-                                debugCaption!,
-                                style: TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: 11,
-                                  color: AppStyles.textGray,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
+            Visibility(
+              visible: !selecting,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: _buildDeleteButton(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSelectionMarker() {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onToggleSelection,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+        child: Container(
+          key: const ValueKey('selection-marker'),
+          width: 24,
+          height: 24,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.black, width: 2),
+          ),
+          child: isSelected
+              ? const SizedBox.square(
+                  dimension: 10,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black,
+                      shape: BoxShape.circle,
                     ),
                   ),
-                  _buildDeleteButton(),
-                ],
-              ),
-            ),
-          ),
+                )
+              : null,
         ),
       ),
     );

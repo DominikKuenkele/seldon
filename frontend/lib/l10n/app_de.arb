@@ -20,7 +20,7 @@
   "rejectionBasketNotFound": "der Korb existiert nicht mehr",
   "rejectionShopNotFound": "der Laden existiert nicht mehr",
   "rejectionItemNotFound": "der Artikel ist nicht mehr im Korb",
-  "rejectionItemAlreadyInBasket": "der Artikel ist bereits im Korb",
+  "rejectionItemAlreadyInBasket": "der Artikel ist bereits im Korb. Tippe ihn dort an, um die Menge zu ändern",
   "rejectionInvalidAmount": "die Menge ist zu lang",
   "rejectionInvalidItemName": "der Artikelname ist leer oder zu lang",
   "rejectionInvalidName": "der Name ist leer oder zu lang",
@@ -203,5 +203,14 @@
   "serverSwitch": "Wechseln",
   "serverSwitchWarning": "Beim Wechsel wirst du abgemeldet und die Listen werden von diesem Gerät entfernt. Die Listen eines Kontos bleiben auf dem alten Server, die eines Gasts gehen verloren.",
   "accountDelete": "Konto löschen",
-  "accountDeleteWarning": "Damit werden dein Konto, dein Einkaufsverlauf und alle Körbe und Läden gelöscht, die nur du nutzt. Geteilte Körbe und Läden bleiben für die anderen Mitglieder erhalten. Das lässt sich nicht rückgängig machen."
+  "accountDeleteWarning": "Damit werden dein Konto, dein Einkaufsverlauf und alle Körbe und Läden gelöscht, die nur du nutzt. Geteilte Körbe und Läden bleiben für die anderen Mitglieder erhalten. Das lässt sich nicht rückgängig machen.",
+  "itemsSelected": "{count} ausgewählt",
+  "cancelSelection": "Auswahl aufheben",
+  "move": "Verschieben",
+  "moveItemsTo": "{count, plural, =1{1 Artikel verschieben nach…} other{{count} Artikel verschieben nach…}}",
+  "noOtherBasket": "Es gibt noch keinen anderen Korb",
+  "itemsMoved": "{count, plural, =1{1 Artikel nach {basket} verschoben} other{{count} Artikel nach {basket} verschoben}}",
+  "show": "Anzeigen",
+  "deleteItems": "{count} Artikel löschen?",
+  "deleteItemsWarning": "Nur die letzten {kept} lassen sich danach zurückholen."
 }

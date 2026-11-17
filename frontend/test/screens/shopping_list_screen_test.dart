@@ -303,4 +303,173 @@ void main() {
       expect(api.bought, isEmpty);
     });
   });
+
+  group('selecting items', () {
+    final selectionBar = find.byKey(const ValueKey('selection-bar'));
+    final markers = find.byKey(const ValueKey('selection-marker'));
+
+    Future<void> select(WidgetTester tester, String name) async {
+      await tester.longPress(find.text(name));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a long press starts it, and the bar takes the pills\' place', (
+      tester,
+    ) async {
+      await pumpScreen(tester);
+      final milkTop = tester.getTopLeft(find.text('Milk')).dy;
+
+      await select(tester, 'Milk');
+
+      expect(selectionBar, findsOneWidget);
+      expect(find.text('1 selected'), findsOneWidget);
+      expect(markers, findsNWidgets(2));
+      expect(find.text('×').hitTestable(), findsNothing);
+      expect(find.text('Home'), findsNothing);
+      expect(tester.getTopLeft(find.text('Milk')).dy, milkTop);
+    });
+
+    testWidgets('taps select more and deselect, the last one ends it', (
+      tester,
+    ) async {
+      await pumpScreen(tester);
+      await select(tester, 'Milk');
+
+      await tester.tap(find.text('Bread'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 selected'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+
+      await tester.tap(find.text('Bread'));
+      await tester.tap(find.text('Milk'));
+      await tester.pumpAndSettle();
+      expect(selectionBar, findsNothing);
+      expect(find.text('Home'), findsOneWidget);
+    });
+
+    testWidgets('back and the cancel button end it', (tester) async {
+      await pumpScreen(tester);
+      await select(tester, 'Milk');
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(selectionBar, findsNothing);
+
+      await select(tester, 'Milk');
+      await tester.tap(find.byTooltip('Cancel selection'));
+      await tester.pumpAndSettle();
+      expect(selectionBar, findsNothing);
+      expect(api.items['home'], ['Milk', 'Bread']);
+    });
+
+    testWidgets('an item being ticked off can\'t be selected', (tester) async {
+      await pumpScreen(tester);
+
+      await tester.tap(
+        find
+            .descendant(
+              of: find.ancestor(
+                of: find.text('Milk'),
+                matching: find.byType(ShoppingItemCard),
+              ),
+              matching: find.byType(DecoratedBox),
+            )
+            .at(1),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.longPress(find.text('Milk'));
+      await tester.pump();
+
+      expect(selectionBar, findsNothing);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+      'an item removed meanwhile is forgotten, also if it comes back',
+      (tester) async {
+        await pumpScreen(tester);
+        final lists = tester
+            .widget<ShoppingListScreen>(find.byType(ShoppingListScreen))
+            .lists!;
+        await select(tester, 'Milk');
+
+        api.items['home'] = ['Bread'];
+        await lists.reload();
+        await tester.pumpAndSettle();
+        expect(selectionBar, findsNothing);
+
+        api.items['home'] = ['Milk', 'Bread'];
+        await lists.reload();
+        await tester.pumpAndSettle();
+        expect(selectionBar, findsNothing);
+        expect(markers, findsNothing);
+      },
+    );
+
+    testWidgets(
+      'move offers the other baskets, and the toast shows the target',
+      (tester) async {
+        api.baskets['party'] = 'Party';
+        await pumpScreen(tester);
+        await select(tester, 'Milk');
+        await tester.tap(find.text('Bread'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Move'));
+        await tester.pumpAndSettle();
+        expect(find.text('Move 2 items to…'), findsOneWidget);
+        expect(find.text('Home'), findsNothing);
+        await tester.tap(find.text('Party'));
+        await tester.pumpAndSettle();
+
+        expect(api.items['home'], isEmpty);
+        expect(api.items['party'], ['Milk', 'Bread']);
+        expect(selectionBar, findsNothing);
+        expect(find.text('2 items moved to Party'), findsOneWidget);
+
+        await tester.tap(find.text('Show'));
+        await tester.pumpAndSettle();
+        expect(find.text('Party'), findsOneWidget);
+        expect(find.text('Milk'), findsOneWidget);
+      },
+    );
+
+    testWidgets('delete removes the selected items', (tester) async {
+      await pumpScreen(tester);
+      await select(tester, 'Bread');
+
+      await tester.tap(find.byTooltip('Delete'));
+      await tester.pumpAndSettle();
+
+      expect(api.items['home'], ['Milk']);
+      expect(selectionBar, findsNothing);
+    });
+
+    testWidgets('deleting more than can be put back asks first', (
+      tester,
+    ) async {
+      api.items['home'] = [for (var i = 0; i < 11; i++) 'Item $i'];
+      await tester.binding.setSurfaceSize(const Size(400, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await pumpScreen(tester);
+      await select(tester, 'Item 0');
+      for (var i = 1; i < 11; i++) {
+        await tester.tap(find.text('Item $i'));
+      }
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete 11 items?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(api.items['home'], hasLength(11));
+
+      await tester.tap(find.byTooltip('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(api.items['home'], isEmpty);
+    });
+  });
 }

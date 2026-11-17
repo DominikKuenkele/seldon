@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:seldon/l10n/l10n.dart';
 import 'package:seldon/models/basket.dart';
 import 'package:seldon/widgets/shopping_item_card.dart';
 
@@ -128,5 +129,69 @@ void main() {
 
     await pumpCard(hasBottomBorder: false);
     expect(bottomLine(), BorderSide.none);
+  });
+
+  group('while selecting', () {
+    Future<void> pumpCard(
+      WidgetTester tester, {
+      required BasketItem item,
+      VoidCallback? onToggleSelection,
+      VoidCallback? onEdit,
+      VoidCallback? onConsume,
+    }) => tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: ShoppingItemCard(
+            item: item,
+            isConsumed: false,
+            isSliding: false,
+            isDeleting: false,
+            onConsume: onConsume ?? () {},
+            onDelete: () {},
+            onSwipeDelete: () {},
+            onEdit: onEdit,
+            selecting: true,
+            onToggleSelection: onToggleSelection,
+          ),
+        ),
+      ),
+    );
+
+    testWidgets('a tap toggles the item instead of editing or ticking it off', (
+      tester,
+    ) async {
+      var toggled = 0;
+      var edited = 0;
+      var consumed = 0;
+      await pumpCard(
+        tester,
+        item: BasketItem(itemId: 'a', name: 'Milk', canonicalItemId: 'a'),
+        onToggleSelection: () => toggled++,
+        onEdit: () => edited++,
+        onConsume: () => consumed++,
+      );
+
+      await tester.tap(find.text('Milk'));
+      await tester.tap(find.byKey(const ValueKey('selection-marker')));
+      await tester.drag(find.text('Milk'), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+
+      expect((toggled, edited, consumed), (2, 0, 0));
+    });
+
+    testWidgets('a recommendation has no marker', (tester) async {
+      await pumpCard(
+        tester,
+        item: BasketItem(
+          itemId: 'a',
+          name: 'Eggs',
+          canonicalItemId: 'a',
+          recommended: true,
+        ),
+      );
+
+      expect(find.byKey(const ValueKey('selection-marker')), findsNothing);
+    });
   });
 }

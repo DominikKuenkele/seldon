@@ -51,6 +51,19 @@
         "title": "Empfehlungen",
         "text": "Oben rechts einschalten: Was wahrscheinlich fällig ist, steht an seinem Platz in der Liste."
       }
+    },
+    {
+      "release": null,
+      "icon": "move",
+      "action": "none",
+      "en": {
+        "title": "Move and delete several items",
+        "text": "Long-press an item to select it, then select more and move them to another basket or delete them."
+      },
+      "de": {
+        "title": "Mehrere Artikel verschieben und löschen",
+        "text": "Halte einen Artikel gedrückt, um ihn auszuwählen, wähle weitere aus und verschiebe sie in einen anderen Korb oder lösche sie."
+      }
     }
   ]
 }

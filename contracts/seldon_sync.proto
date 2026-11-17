@@ -19,6 +19,7 @@ message CommandEnvelope {
     RenameShop rename_shop = 18;
     SetBasketItemAmount set_basket_item_amount = 19;
     SetShopLocation set_shop_location = 20;
+    MoveBasketItem move_basket_item = 21;
   }
 }
 
@@ -85,6 +86,16 @@ message RemoveBasketItem {
   string basket_id = 1;
   string basket_item_id = 2;
   int64 expected_basket_version = 3;
+}
+
+// Merges into the target's entry for the same item; the moved amount wins unless empty.
+message MoveBasketItem {
+  string source_basket_id = 1;
+  string basket_item_id = 2;
+  int64 expected_source_version = 3;
+  string target_basket_id = 4;
+  string target_basket_item_id = 5;
+  int64 expected_target_version = 6;
 }
 
 message ConsumeBasketItem {
@@ -166,6 +177,7 @@ message BasketChange {
   BasketSnapshot snapshot = 2;
   string basket_id = 3;
   int64 version = 4;
+  repeated string moved_out_item_ids = 5;
 }
 
 message ShopChange {

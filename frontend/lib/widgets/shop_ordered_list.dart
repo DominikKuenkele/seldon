@@ -51,6 +51,14 @@ class UnsortedDivider extends StatelessWidget {
     const line = Expanded(
       child: Divider(height: 1, thickness: 1, color: AppStyles.lineGray),
     );
+    final arrow = WidgetSpan(
+      alignment: PlaceholderAlignment.middle,
+      // A text line's middle sits below its capitals', so the arrow is lifted to theirs.
+      child: Transform.translate(
+        offset: Offset(0, -1.75),
+        child: Icon(Icons.arrow_upward, size: 12, color: AppStyles.textGray),
+      ),
+    );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => showToast(context, context.l10n.unsortedExplanation),
@@ -66,8 +74,14 @@ class UnsortedDivider extends StatelessWidget {
               padding: const EdgeInsets.symmetric(
                 horizontal: AppStyles.spacingSmall,
               ),
-              child: Text(
-                context.l10n.unsortedLabel,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    arrow,
+                    TextSpan(text: ' ${context.l10n.unsortedLabel} '),
+                    arrow,
+                  ],
+                ),
                 style: const TextStyle(fontSize: 12, color: AppStyles.textGray),
               ),
             ),

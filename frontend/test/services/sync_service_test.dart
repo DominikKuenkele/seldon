@@ -155,6 +155,44 @@ class ConflictOnceServer {
   }
 }
 
+/// Its tables have both baskets further along than the device; the first move conflicts.
+class MoveConflictServer {
+  MoveConflictServer(this.state);
+
+  final SyncStateResponse state;
+  final List<MoveBasketItem> moves = [];
+  final List<String> moveCommandIds = [];
+
+  Future<http.Response> handle(http.Request request) async {
+    if (request.url.path == '/sync') {
+      final push = PushCommandsRequest.fromBuffer(request.bodyBytes);
+      return _protobuf(
+        PushCommandsResponse(
+          results: [for (final command in push.commands) _result(command)],
+        ),
+      );
+    }
+    if (request.url.path == '/sync/state') return _protobuf(state);
+    final pull = PullChangesRequest.fromBuffer(request.bodyBytes);
+    return _protobuf(PullChangesResponse(nextCursor: pull.afterCursor));
+  }
+
+  CommandResult _result(CommandEnvelope command) {
+    final conflicts = command.hasMoveBasketItem() && moves.isEmpty;
+    if (command.hasMoveBasketItem()) {
+      moves.add(command.moveBasketItem);
+      moveCommandIds.add(command.commandId);
+    }
+    return CommandResult(
+      commandId: command.commandId,
+      status: conflicts
+          ? CommandStatus.COMMAND_STATUS_REJECTED
+          : CommandStatus.COMMAND_STATUS_ACCEPTED,
+      rejectionCode: conflicts ? 'version_conflict' : '',
+    );
+  }
+}
+
 /// Its log still shows a basket that its tables say is gone.
 class DriftedLogServer {
   DriftedLogServer(this.basketId);
@@ -235,6 +273,7 @@ ChangeEnvelope basketVersion(
   String basketId,
   List<String> itemNames, {
   DateTime? at,
+  List<String> movedOut = const [],
 }) => ChangeEnvelope(
   cursor: Int64(cursor),
   commandId: 'someone-else-$cursor',
@@ -243,6 +282,7 @@ ChangeEnvelope basketVersion(
     operation: ChangeOperation.CHANGE_OPERATION_UPSERT,
     basketId: basketId,
     version: Int64(cursor),
+    movedOutItemIds: [for (final name in movedOut) 'item-$name'],
     snapshot: BasketSnapshot(
       id: basketId,
       name: 'Weekly',
@@ -426,6 +466,62 @@ void main() {
     sync.dispose();
   });
 
+  test('a conflicting move is rebased onto both baskets\' versions on the '
+      'server', () async {
+    final database = newInMemoryDatabase();
+    final commands = LocalCommandRepository(database: database);
+    final weekly = await commands.createBasket('Weekly', deviceId: device);
+    final party = await commands.createBasket('Party', deviceId: device);
+    final milk = await commands.addBasketItem(
+      basketId: weekly,
+      name: 'Milk',
+      amount: '1l',
+      deviceId: device,
+    );
+    await commands.moveBasketItems(
+      sourceBasketId: weekly,
+      basketItemIds: [milk],
+      targetBasketId: party,
+      deviceId: device,
+    );
+    final server = MoveConflictServer(
+      SyncStateResponse(
+        baskets: [
+          BasketSnapshot(
+            id: weekly,
+            name: 'Weekly',
+            version: Int64(5),
+            memberCount: 2,
+            items: [BasketItemSnapshot(id: milk, name: 'Milk', amount: '1l')],
+          ),
+          BasketSnapshot(
+            id: party,
+            name: 'Party',
+            version: Int64(7),
+            memberCount: 2,
+          ),
+        ],
+        cursor: Int64(9),
+      ),
+    );
+    final sync = _syncService(database, server.handle);
+    final db = await database.database;
+
+    await _syncUntilIdle(sync);
+
+    expect(server.moves, hasLength(2));
+    expect(server.moveCommandIds.toSet(), hasLength(2));
+    final rebased = server.moves.last;
+    expect(rebased.expectedSourceVersion, Int64(5));
+    expect(rebased.expectedTargetVersion, Int64(7));
+    expect(rebased.targetBasketItemId, server.moves.first.targetBasketItemId);
+    final items = await db.query('basket_items');
+    expect(items.map((row) => (row['basket_id'], row['name'], row['amount'])), [
+      (party, 'Milk', '1l'),
+    ]);
+    sync.dispose();
+  });
+
   test('a replica that differs from the server\'s tables is reloaded from '
       'them, once', () async {
     final database = newInMemoryDatabase();
@@ -597,6 +693,20 @@ void main() {
       await syncAll(sync, 3);
 
       expect(await removedOnOtherDevices(database, 'weekly'), ['Eggs']);
+      sync.dispose();
+    });
+
+    test('do not include what was moved to another basket', () async {
+      final database = newInMemoryDatabase();
+      final server = ScriptedLogServer([
+        basketVersion(1, 'weekly', ['Milk', 'Bread']),
+        basketVersion(2, 'weekly', ['Milk'], movedOut: ['Bread']),
+      ]);
+      final sync = _syncService(database, server.handle);
+
+      await syncAll(sync, 2);
+
+      expect(await removedOnOtherDevices(database, 'weekly'), isEmpty);
       sync.dispose();
     });
 

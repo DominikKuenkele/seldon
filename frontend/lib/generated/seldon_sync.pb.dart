@@ -33,6 +33,7 @@ enum CommandEnvelope_Command {
   renameShop,
   setBasketItemAmount,
   setShopLocation,
+  moveBasketItem,
   notSet
 }
 
@@ -52,6 +53,7 @@ class CommandEnvelope extends $pb.GeneratedMessage {
     RenameShop? renameShop,
     SetBasketItemAmount? setBasketItemAmount,
     SetShopLocation? setShopLocation,
+    MoveBasketItem? moveBasketItem,
   }) {
     final result = CommandEnvelope._();
     if (commandId != null) result.commandId = commandId;
@@ -69,6 +71,7 @@ class CommandEnvelope extends $pb.GeneratedMessage {
     if (setBasketItemAmount != null)
       result.setBasketItemAmount = setBasketItemAmount;
     if (setShopLocation != null) result.setShopLocation = setShopLocation;
+    if (moveBasketItem != null) result.moveBasketItem = moveBasketItem;
     return result;
   }
 
@@ -94,13 +97,14 @@ class CommandEnvelope extends $pb.GeneratedMessage {
     18: CommandEnvelope_Command.renameShop,
     19: CommandEnvelope_Command.setBasketItemAmount,
     20: CommandEnvelope_Command.setShopLocation,
+    21: CommandEnvelope_Command.moveBasketItem,
     0: CommandEnvelope_Command.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CommandEnvelope',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'seldon.sync.v1'),
       createEmptyInstance: CommandEnvelope.$_createMessage)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
+    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21])
     ..aOS(1, _omitFieldNames ? '' : 'commandId')
     ..aOS(2, _omitFieldNames ? '' : 'deviceId')
     ..aInt64(3, _omitFieldNames ? '' : 'clientTimestampMs')
@@ -126,6 +130,8 @@ class CommandEnvelope extends $pb.GeneratedMessage {
         subBuilder: SetBasketItemAmount.$_createMessage)
     ..aOM<SetShopLocation>(20, _omitFieldNames ? '' : 'setShopLocation',
         subBuilder: SetShopLocation.$_createMessage)
+    ..aOM<MoveBasketItem>(21, _omitFieldNames ? '' : 'moveBasketItem',
+        subBuilder: MoveBasketItem.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -161,6 +167,7 @@ class CommandEnvelope extends $pb.GeneratedMessage {
   @$pb.TagNumber(18)
   @$pb.TagNumber(19)
   @$pb.TagNumber(20)
+  @$pb.TagNumber(21)
   CommandEnvelope_Command whichCommand() =>
       _CommandEnvelope_CommandByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
@@ -174,6 +181,7 @@ class CommandEnvelope extends $pb.GeneratedMessage {
   @$pb.TagNumber(18)
   @$pb.TagNumber(19)
   @$pb.TagNumber(20)
+  @$pb.TagNumber(21)
   void clearCommand() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -323,6 +331,17 @@ class CommandEnvelope extends $pb.GeneratedMessage {
   void clearSetShopLocation() => $_clearField(20);
   @$pb.TagNumber(20)
   SetShopLocation ensureSetShopLocation() => $_ensure(13);
+
+  @$pb.TagNumber(21)
+  MoveBasketItem get moveBasketItem => $_getN(14);
+  @$pb.TagNumber(21)
+  set moveBasketItem(MoveBasketItem value) => $_setField(21, value);
+  @$pb.TagNumber(21)
+  $core.bool hasMoveBasketItem() => $_has(14);
+  @$pb.TagNumber(21)
+  void clearMoveBasketItem() => $_clearField(21);
+  @$pb.TagNumber(21)
+  MoveBasketItem ensureMoveBasketItem() => $_ensure(14);
 }
 
 class CreateBasket extends $pb.GeneratedMessage {
@@ -1194,6 +1213,127 @@ class RemoveBasketItem extends $pb.GeneratedMessage {
   void clearExpectedBasketVersion() => $_clearField(3);
 }
 
+/// Merges into the target's entry for the same item; the moved amount wins unless empty.
+class MoveBasketItem extends $pb.GeneratedMessage {
+  factory MoveBasketItem({
+    $core.String? sourceBasketId,
+    $core.String? basketItemId,
+    $fixnum.Int64? expectedSourceVersion,
+    $core.String? targetBasketId,
+    $core.String? targetBasketItemId,
+    $fixnum.Int64? expectedTargetVersion,
+  }) {
+    final result = MoveBasketItem._();
+    if (sourceBasketId != null) result.sourceBasketId = sourceBasketId;
+    if (basketItemId != null) result.basketItemId = basketItemId;
+    if (expectedSourceVersion != null)
+      result.expectedSourceVersion = expectedSourceVersion;
+    if (targetBasketId != null) result.targetBasketId = targetBasketId;
+    if (targetBasketItemId != null)
+      result.targetBasketItemId = targetBasketItemId;
+    if (expectedTargetVersion != null)
+      result.expectedTargetVersion = expectedTargetVersion;
+    return result;
+  }
+
+  MoveBasketItem._();
+
+  factory MoveBasketItem.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MoveBasketItem()..mergeFromBuffer(data, registry);
+  factory MoveBasketItem.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      MoveBasketItem()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MoveBasketItem',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'seldon.sync.v1'),
+      createEmptyInstance: MoveBasketItem.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'sourceBasketId')
+    ..aOS(2, _omitFieldNames ? '' : 'basketItemId')
+    ..aInt64(3, _omitFieldNames ? '' : 'expectedSourceVersion')
+    ..aOS(4, _omitFieldNames ? '' : 'targetBasketId')
+    ..aOS(5, _omitFieldNames ? '' : 'targetBasketItemId')
+    ..aInt64(6, _omitFieldNames ? '' : 'expectedTargetVersion')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MoveBasketItem clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MoveBasketItem copyWith(void Function(MoveBasketItem) updates) =>
+      super.copyWith((message) => updates(message as MoveBasketItem))
+          as MoveBasketItem;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use MoveBasketItem() / MoveBasketItem.new instead')
+  static MoveBasketItem create() => MoveBasketItem._();
+  static $pb.GeneratedMessage $_createMessage() => MoveBasketItem._();
+  @$core.override
+  MoveBasketItem createEmptyInstance() => MoveBasketItem._();
+  @$core.pragma('dart2js:noInline')
+  static MoveBasketItem getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<MoveBasketItem>(
+          MoveBasketItem.$_createMessage);
+  static MoveBasketItem? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get sourceBasketId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set sourceBasketId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSourceBasketId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSourceBasketId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get basketItemId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set basketItemId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasBasketItemId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearBasketItemId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get expectedSourceVersion => $_getI64(2);
+  @$pb.TagNumber(3)
+  set expectedSourceVersion($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasExpectedSourceVersion() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearExpectedSourceVersion() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get targetBasketId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set targetBasketId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTargetBasketId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTargetBasketId() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get targetBasketItemId => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set targetBasketItemId($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasTargetBasketItemId() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearTargetBasketItemId() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $fixnum.Int64 get expectedTargetVersion => $_getI64(5);
+  @$pb.TagNumber(6)
+  set expectedTargetVersion($fixnum.Int64 value) => $_setInt64(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasExpectedTargetVersion() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearExpectedTargetVersion() => $_clearField(6);
+}
+
 class ConsumeBasketItem extends $pb.GeneratedMessage {
   factory ConsumeBasketItem({
     $core.String? basketId,
@@ -1999,12 +2139,14 @@ class BasketChange extends $pb.GeneratedMessage {
     BasketSnapshot? snapshot,
     $core.String? basketId,
     $fixnum.Int64? version,
+    $core.Iterable<$core.String>? movedOutItemIds,
   }) {
     final result = BasketChange._();
     if (operation != null) result.operation = operation;
     if (snapshot != null) result.snapshot = snapshot;
     if (basketId != null) result.basketId = basketId;
     if (version != null) result.version = version;
+    if (movedOutItemIds != null) result.movedOutItemIds.addAll(movedOutItemIds);
     return result;
   }
 
@@ -2027,6 +2169,7 @@ class BasketChange extends $pb.GeneratedMessage {
         subBuilder: BasketSnapshot.$_createMessage)
     ..aOS(3, _omitFieldNames ? '' : 'basketId')
     ..aInt64(4, _omitFieldNames ? '' : 'version')
+    ..pPS(5, _omitFieldNames ? '' : 'movedOutItemIds')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2088,6 +2231,9 @@ class BasketChange extends $pb.GeneratedMessage {
   $core.bool hasVersion() => $_has(3);
   @$pb.TagNumber(4)
   void clearVersion() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $pb.PbList<$core.String> get movedOutItemIds => $_getList(4);
 }
 
 class ShopChange extends $pb.GeneratedMessage {
