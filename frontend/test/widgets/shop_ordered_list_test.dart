@@ -47,6 +47,26 @@ void main() {
     );
   });
 
+  testWidgets('arrows on both sides of the label point up to the unsorted '
+      'items', (tester) async {
+    await pumpList(tester, ['Milk', 'Candles'], sortedCount: 1);
+
+    final arrows = find.descendant(
+      of: find.byType(UnsortedDivider),
+      matching: find.byIcon(Icons.arrow_upward),
+    );
+    expect(arrows, findsNWidgets(2));
+    final label = find.textContaining('Not sorted yet');
+    expect(
+      tester.getCenter(arrows.first).dx,
+      lessThan(tester.getCenter(label).dx),
+    );
+    expect(
+      tester.getCenter(arrows.last).dx,
+      greaterThan(tester.getCenter(label).dx),
+    );
+  });
+
   testWidgets('only the item right above the divider is told so', (
     tester,
   ) async {
@@ -75,7 +95,7 @@ void main() {
   testWidgets('tapping the label explains it', (tester) async {
     await pumpList(tester, ['Milk', 'Candles'], sortedCount: 1);
 
-    await tester.tap(find.text('Not sorted yet'));
+    await tester.tap(find.textContaining('Not sorted yet'));
     await tester.pump();
 
     expect(
@@ -87,6 +107,6 @@ void main() {
   testWidgets('the label is translated', (tester) async {
     await pumpList(tester, ['Milch', 'Kerzen'], sortedCount: 1, locale: 'de');
 
-    expect(find.text('Noch nicht sortiert'), findsOneWidget);
+    expect(find.textContaining('Noch nicht sortiert'), findsOneWidget);
   });
 }

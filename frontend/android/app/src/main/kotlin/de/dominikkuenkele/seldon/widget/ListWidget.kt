@@ -251,8 +251,24 @@ class ListWidget : GlanceAppWidget() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(modifier = GlanceModifier.defaultWeight()) { Line() }
-            Text(label, style = serif(11.sp, textGray), modifier = GlanceModifier.padding(horizontal = 8.dp))
+            Spacer(modifier = GlanceModifier.width(8.dp))
+            UpArrow()
+            Text(label, style = serif(11.sp, textGray), modifier = GlanceModifier.padding(horizontal = 4.dp))
+            UpArrow()
+            Spacer(modifier = GlanceModifier.width(8.dp))
             Box(modifier = GlanceModifier.defaultWeight()) { Line() }
+        }
+    }
+
+    // Centred on the row, the arrow sits a little above the capitals' middle.
+    @Composable
+    private fun UpArrow() {
+        Box(modifier = GlanceModifier.padding(top = 1.dp)) {
+            Image(
+                provider = ImageProvider(R.drawable.widget_arrow_up),
+                contentDescription = null,
+                modifier = GlanceModifier.size(11.dp),
+            )
         }
     }
 

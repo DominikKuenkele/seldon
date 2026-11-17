@@ -292,8 +292,8 @@ follows it once, since guests are created without any screen.
 
 The app only applies the server's solved order to the basket. Items not in it (never
 bought at that shop, or added offline and not yet matched to the catalog) go to the end in
-their own order. A quiet "Not sorted yet" divider separates them, but only when
-the list has both kinds: with nothing learned yet it would sit above everything.
+their own order. A quiet "Not sorted yet" divider, with an arrow on each side pointing up
+to them, separates them, but only when the list has both kinds: with nothing learned yet it would sit above everything.
 A new entry takes its catalog id from the picked suggestion, a loaded suggestion with
 exactly the typed name, or another entry on the device with that name (bought entries are
 deleted locally), so a known item is sorted before the server matches it.
