@@ -6,6 +6,11 @@
       "matchManagers": ["pub"],
       "matchDepNames": ["flutter"],
       "enabled": false
+    },
+    {
+      "description": "AGP 9.5's Compose Preview task fails Flutter's release build (see the AGP 9.4.1 commit)",
+      "matchDepNames": ["com.android.application"],
+      "allowedVersions": "<9.5.0"
     }
   ]
 }
