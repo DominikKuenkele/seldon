@@ -13,7 +13,7 @@
       "allowedVersions": "<9.5.0"
     },
     {
-      "description": "webauthn 0.6's crypto-glue needs rsa 0.10 with a sha2 feature that only its release candidates have, which conflicts with jsonwebtoken 12's rsa 0.10.0",
+      "description": "webauthn 0.6's crypto-glue needs rsa 0.10 with a sha2 feature that only its release candidates have, which conflicts with jsonwebtoken 12's rsa 0.10.0; lift once crypto-glue releases its fix (kanidm/crypto-glue#53)",
       "matchManagers": ["cargo"],
       "matchDepNames": ["webauthn-rs", "webauthn-rs-proto", "webauthn-authenticator-rs"],
       "allowedVersions": "<0.6.0"
