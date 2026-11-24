@@ -2,10 +2,7 @@
 all-features = false
 
 [advisories]
-ignore = [
-    { id = "RUSTSEC-2023-0071", reason = "rsa only verifies OIDC ID token signatures with public keys; the timing leak needs private-key operations" },
-    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 is pinned by jsonwebtoken's p256/p384 (elliptic-curve 0.13) with no patched release; they only verify OIDC ID token signatures with public keys, so no secret integers are processed" },
-]
+ignore = []
 
 [licenses]
 allow = [
@@ -26,11 +23,6 @@ allow = [
 multiple-versions = "allow"
 wildcards = "deny"
 deny = [
-    { crate = "rsa", wrappers = ["jsonwebtoken"], reason = "the RUSTSEC-2023-0071 ignore only holds for jsonwebtoken's OIDC signature checks" },
-    { crate = "p256:<0.14", wrappers = ["jsonwebtoken"], reason = "the RUSTSEC-2026-0387 ignore only holds for jsonwebtoken's OIDC signature checks" },
-    { crate = "p384:<0.14", wrappers = ["jsonwebtoken"], reason = "the RUSTSEC-2026-0387 ignore only holds for jsonwebtoken's OIDC signature checks" },
-    { crate = "elliptic-curve:<0.14", wrappers = ["ecdsa", "p256", "p384", "primeorder"], reason = "the RUSTSEC-2026-0387 ignore only holds for jsonwebtoken's OIDC signature checks" },
-    { crate = "crypto-bigint:<0.6", wrappers = ["elliptic-curve"], reason = "the RUSTSEC-2026-0387 ignore only holds for jsonwebtoken's OIDC signature checks" },
     { crate = "crypto-bigint:>=0.6, <0.7.6", reason = "RUSTSEC-2026-0387, fixed in 0.7.6" },
 ]
 

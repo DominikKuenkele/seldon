@@ -25,7 +25,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: ^0.20.3
-  flutter_web_auth_2: ^5.1.0
+  flutter_web_auth_2: ^6.0.0
   crypto: ^3.0.7
   qr_flutter: ^4.1.0
   material_ui: ^1.8.0

@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_DB: seldon
       POSTGRES_USER: seldon
@@ -24,7 +24,7 @@ services:
 
   authentik-postgresql:
     profiles: ["auth"]
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_DB: authentik
       POSTGRES_USER: authentik
@@ -39,7 +39,7 @@ services:
 
   authentik-server:
     profiles: ["auth"]
-    image: ghcr.io/goauthentik/server:2026.8.5
+    image: ghcr.io/goauthentik/server:2026.8.6
     command: server
     environment: &authentik-environment
       AUTHENTIK_POSTGRESQL__HOST: authentik-postgresql
@@ -59,7 +59,7 @@ services:
 
   authentik-worker:
     profiles: ["auth"]
-    image: ghcr.io/goauthentik/server:2026.8.5
+    image: ghcr.io/goauthentik/server:2026.8.6
     command: worker
     environment: *authentik-environment
     depends_on:

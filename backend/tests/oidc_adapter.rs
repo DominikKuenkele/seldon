@@ -85,7 +85,7 @@ impl Issuer {
         if let Some(secret) = &*self.shared_secret.lock().unwrap() {
             let mut header = Header::new(Algorithm::HS256);
             header.kid = Some("shared".to_string());
-            return encode(&header, &claims, &EncodingKey::from_secret(secret)).unwrap();
+            return encode(&header, &claims, &EncodingKey::from_secret(secret).unwrap()).unwrap();
         }
         match &*self.signing.lock().unwrap() {
             Some(other) => other.sign(&claims),
