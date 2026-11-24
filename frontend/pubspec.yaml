@@ -25,14 +25,14 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: ^0.20.3
-  flutter_web_auth_2: ^5.1.0
+  flutter_web_auth_2: ^6.0.0
   crypto: ^3.0.7
   qr_flutter: ^4.1.0
   material_ui: ^1.8.0
   url_launcher: ^6.3.3
   markdown: ^7.3.1
   flutter_svg: ^2.2.0
-  maplibre: ^0.3.7
+  maplibre: ^0.4.0
   home_widget: ^0.10.0
 
 dev_dependencies:
