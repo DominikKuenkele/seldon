@@ -11,6 +11,18 @@
       "description": "AGP 9.5's Compose Preview task fails Flutter's release build (see the AGP 9.4.1 commit)",
       "matchDepNames": ["com.android.application"],
       "allowedVersions": "<9.5.0"
+    },
+    {
+      "description": "webauthn 0.6's crypto-glue needs rsa 0.10 with a sha2 feature that only its release candidates have, which conflicts with jsonwebtoken 12's rsa 0.10.0",
+      "matchManagers": ["cargo"],
+      "matchDepNames": ["webauthn-rs", "webauthn-rs-proto", "webauthn-authenticator-rs"],
+      "allowedVersions": "<0.6.0"
+    },
+    {
+      "description": "maplibre 0.4 loads maplibre-gl-js from jsDelivr on web and downloads prebuilt native binaries on Android, which F-Droid builds from source; needs a decision first",
+      "matchManagers": ["pub"],
+      "matchDepNames": ["maplibre"],
+      "allowedVersions": "<0.4.0"
     }
   ]
 }
