@@ -105,7 +105,7 @@ flutter {
 // The maplibre plugin asks for 13.5.+, which would change with every MapLibre release and
 // break reproducible builds.
 configurations.configureEach {
-    resolutionStrategy.force("org.maplibre.gl:android-sdk-opengl:13.7.1")
+    resolutionStrategy.force("org.maplibre.gl:android-sdk-opengl:13.8.0")
 }
 
 dependencies {
