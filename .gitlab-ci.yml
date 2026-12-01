@@ -65,7 +65,7 @@ app_release_check:
 
 # The runner mounts the socket of its own rootless daemon, which only runs CI.
 .docker:
-  image: docker:29.10.0-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509b7d7a7030740d6d
+  image: docker:29.10.1-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25
 
 # Built on every main and app pipeline, but unchanged layers come from the daemon's build cache,
 # so this is quick unless its Dockerfile or FLUTTER_VERSION changed.
@@ -95,7 +95,7 @@ check:
       alias: postgres-test
     - name: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
       alias: postgres-e2e
-    - name: axllent/mailpit@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+    - name: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
       alias: mailpit
   variables:
     # gitleaks scans the whole history.
@@ -287,7 +287,7 @@ publish_play:
   extends: .app_release
   stage: publish
   environment: play
-  image: ruby:4.0-slim-trixie@sha256:67fb5dbef860bb2205a3c69799f7f1c4f5b01c943ae089de436bc266ea8c102e
+  image: ruby:4.0-slim-trixie@sha256:ccc3afdcf3fdf474e7faea6b82ee071e5744c1c045bbf126cc9ecd407f8ce0df
   needs: [app_release_check, build_android]
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $PLAY_SERVICE_ACCOUNT_JSON && $CI_PIPELINE_SOURCE == "web"
