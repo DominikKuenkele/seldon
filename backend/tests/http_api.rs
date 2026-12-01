@@ -734,15 +734,18 @@ async fn older_apps_get_a_hint_and_apps_below_the_minimum_are_refused() {
     let (app, _) = app_with_clients(seldon::config::Clients {
         min_app_version: Some("1.1.0+3".to_owned()),
         recommended_app_version: Some("1.2.0+4".to_owned()),
+        update_url: Some("https://example.org/releases/{version}".to_owned()),
     })
     .await;
     let session = guest(&app).await;
-    let update = |response: &axum::response::Response| {
+    let header = |response: &axum::response::Response, name: &str| {
         response
             .headers()
-            .get("x-seldon-update")
+            .get(name)
             .map(|value| value.to_str().unwrap().to_owned())
     };
+    let update = |response: &axum::response::Response| header(response, "x-seldon-update");
+    let update_url = |response: &axum::response::Response| header(response, "x-seldon-update-url");
 
     let current = app
         .clone()
@@ -751,6 +754,7 @@ async fn older_apps_get_a_hint_and_apps_below_the_minimum_are_refused() {
         .unwrap();
     assert_eq!(current.status(), StatusCode::OK);
     assert_eq!(update(&current), None);
+    assert_eq!(update_url(&current), None);
 
     let older = app
         .clone()
@@ -759,6 +763,10 @@ async fn older_apps_get_a_hint_and_apps_below_the_minimum_are_refused() {
         .unwrap();
     assert_eq!(older.status(), StatusCode::OK);
     assert_eq!(update(&older).as_deref(), Some("recommended"));
+    assert_eq!(
+        update_url(&older).as_deref(),
+        Some("https://example.org/releases/1.2.0")
+    );
 
     let outdated = app
         .clone()
@@ -771,6 +779,10 @@ async fn older_apps_get_a_hint_and_apps_below_the_minimum_are_refused() {
         .unwrap();
     assert_eq!(outdated.status(), StatusCode::UPGRADE_REQUIRED);
     assert_eq!(update(&outdated).as_deref(), Some("required"));
+    assert_eq!(
+        update_url(&outdated).as_deref(),
+        Some("https://example.org/releases/1.2.0")
+    );
     let body = to_bytes(outdated.into_body(), usize::MAX).await.unwrap();
     assert_eq!(
         serde_json::from_slice::<Value>(&body).unwrap()["error"],

@@ -24,7 +24,7 @@ which signs out, wipes local data and forgets the old operator's legal links.
 ## App updates
 
 `clientHeaders()` names the app version on every request; `AppUpdateService` keeps the
-server's last `X-Seldon-Update`. A recommended update is a dot on the header and a tile at
+server's last `X-Seldon-Update` and the https link it sends along to open for it. A recommended update is a dot on the header and a tile at
 the top of the settings panel, never a dialog; a required one also says under the title
 that syncing stopped.
 

@@ -338,5 +338,6 @@ fn cors(web_origins: &[String]) -> CorsLayer {
         .expose_headers([
             HeaderName::from_static(crate::api::middleware::telemetry::TRACE_ID_HEADER),
             crate::api::middleware::client::UPDATE_HEADER,
+            crate::api::middleware::client::UPDATE_URL_HEADER,
         ])
 }

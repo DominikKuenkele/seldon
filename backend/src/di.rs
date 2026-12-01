@@ -103,8 +103,16 @@ impl DIContainer {
             domain::client::UpdatePolicy::new(
                 config.clients.min_app_version.as_deref(),
                 config.clients.recommended_app_version.as_deref(),
+                config.clients.update_url.as_deref(),
             )
-            .map_err(|_| "clients.*_app_version must look like 1.2.0+4")?,
+            .map_err(|error| match error {
+                domain::client::InvalidUpdatePolicy::Version => {
+                    "clients.*_app_version must look like 1.2.0+4"
+                }
+                domain::client::InvalidUpdatePolicy::Url => {
+                    "clients.update_url must start with https://"
+                }
+            })?,
         );
 
         Ok(Self {

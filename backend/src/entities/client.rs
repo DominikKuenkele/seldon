@@ -56,6 +56,12 @@ impl FromStr for AppVersion {
     }
 }
 
+impl AppVersion {
+    pub fn name(&self) -> String {
+        format!("{}.{}.{}", self.major, self.minor, self.patch)
+    }
+}
+
 impl fmt::Display for AppVersion {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
@@ -116,6 +122,11 @@ mod tests {
             }
         );
         assert_eq!(version("1.2.0+4").to_string(), "1.2.0+4");
+    }
+
+    #[test]
+    fn names_the_version_like_its_release_tag() {
+        assert_eq!(version("1.12.0+34").name(), "1.12.0");
     }
 
     #[test]

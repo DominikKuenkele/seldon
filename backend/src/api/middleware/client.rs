@@ -16,6 +16,7 @@ use crate::{
 
 pub const CLIENT_HEADER: HeaderName = HeaderName::from_static("x-seldon-client");
 pub const UPDATE_HEADER: HeaderName = HeaderName::from_static("x-seldon-update");
+pub const UPDATE_URL_HEADER: HeaderName = HeaderName::from_static("x-seldon-update-url");
 
 pub async fn identify_client(
     State(policy): State<Arc<UpdatePolicy>>,
@@ -60,9 +61,11 @@ pub async fn identify_client(
         UpdateNeed::Recommended => "recommended",
         UpdateNeed::Required => "required",
     };
-    response
-        .headers_mut()
-        .insert(UPDATE_HEADER, HeaderValue::from_static(hint));
+    let headers = response.headers_mut();
+    headers.insert(UPDATE_HEADER, HeaderValue::from_static(hint));
+    if let Ok(url) = HeaderValue::from_str(policy.update_url()) {
+        headers.insert(UPDATE_URL_HEADER, url);
+    }
     response
 }
 
