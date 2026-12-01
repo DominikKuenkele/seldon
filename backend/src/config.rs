@@ -43,6 +43,10 @@ pub struct Clients {
     /// Older apps get a quiet hint; unset means the version this backend was built with.
     #[serde(default)]
     pub recommended_app_version: Option<String>,
+    /// Where the update hint leads, `{version}` replaced by the recommended one (`1.2.0`).
+    /// Unset means the GitLab release of that version.
+    #[serde(default)]
+    pub update_url: Option<String>,
 }
 
 /// Item recommendations: the aggregation's limits and the thresholds the app decides with.

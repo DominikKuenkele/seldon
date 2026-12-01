@@ -178,12 +178,14 @@ class _SettingsPanel extends StatelessWidget {
 
   Widget? _updateTile(BuildContext context) {
     final l10n = context.l10n;
+    final url = AppUpdateService().updateUrl;
+    final openUpdate = kIsWeb || url == null ? null : () => launchUrl(url);
     return switch (AppUpdateService().value) {
       AppUpdate.none => null,
       AppUpdate.recommended => _tile(
         Icons.system_update,
         l10n.updateRecommended,
-        kIsWeb ? null : () => launchUrl(Uri.parse(AppConstants.releasesUrl)),
+        openUpdate,
         subtitle: kIsWeb
             ? l10n.updateRecommendedWeb
             : l10n.updateRecommendedApp,
@@ -191,7 +193,7 @@ class _SettingsPanel extends StatelessWidget {
       AppUpdate.required => _tile(
         Icons.system_update,
         l10n.updateRequired,
-        kIsWeb ? null : () => launchUrl(Uri.parse(AppConstants.releasesUrl)),
+        openUpdate,
         subtitle: l10n.updateRequiredHint,
         color: AppStyles.danger,
       ),

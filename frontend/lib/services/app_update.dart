@@ -9,7 +9,11 @@ class AppUpdateService extends ValueNotifier<AppUpdate> {
 
   AppUpdateService.detached() : super(AppUpdate.none);
 
+  Uri? updateUrl;
+
   void observe(http.BaseResponse response) {
+    final url = Uri.tryParse(response.headers['x-seldon-update-url'] ?? '');
+    updateUrl = url != null && url.isScheme('https') ? url : null;
     value = switch (response.headers['x-seldon-update']) {
       'required' => AppUpdate.required,
       'recommended' => AppUpdate.recommended,
