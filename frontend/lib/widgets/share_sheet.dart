@@ -246,6 +246,7 @@ class _ShareSheetState extends State<ShareSheet> {
               const SizedBox(height: 8),
               EntryField(
                 controller: _emailController,
+                autofocus: true,
                 label: l10n.addByEmailHint,
                 confirmLabel: l10n.add,
                 keyboardType: TextInputType.emailAddress,

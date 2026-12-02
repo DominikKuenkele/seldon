@@ -99,6 +99,7 @@ class _ServerDialogState extends State<_ServerDialog> {
           Text(l10n.serverHint),
           TextField(
             controller: _controller,
+            autofocus: true,
             keyboardType: TextInputType.url,
             autocorrect: false,
             decoration: InputDecoration(errorText: _error),
