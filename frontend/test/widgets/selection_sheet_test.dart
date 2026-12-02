@@ -47,7 +47,7 @@ void main() {
 
     expect(renamed, [('Weekly', 'Groceries')]);
     expect(deleteAsked, isFalse);
-    expect(find.byType(TextField), findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
     expect(find.text('Weekly'), findsOneWidget, reason: 'the row stays');
   });
 
@@ -92,5 +92,41 @@ void main() {
 
     await pumpSheet(onShareTapped: () {});
     expect(rowHeight(), SelectionSheet.rowHeight);
+  });
+
+  testWidgets('the create button focuses the name field in the tap itself', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SelectionSheet<String>(
+            title: 'Shops',
+            emptyText: 'None',
+            createLabel: 'Create',
+            createHint: 'Name',
+            items: const ['Market'],
+            isLoading: false,
+            getLabel: (name) => name,
+            getId: (name) => name,
+            icon: Icons.store,
+            onSelect: (_) {},
+            onCreate: (_) {},
+          ),
+        ),
+      ),
+    );
+    bool focused() =>
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus;
+    expect(focused(), isFalse);
+
+    await tester.tap(find.text('Create'));
+
+    expect(focused(), isTrue);
   });
 }
