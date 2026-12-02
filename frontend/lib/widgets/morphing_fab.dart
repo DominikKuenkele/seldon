@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../constants/app_styles.dart';
@@ -51,7 +53,13 @@ class MorphingFab extends StatelessWidget {
                 ),
                 borderRadius: BorderRadius.circular(radius),
               ),
-              child: isExpanded ? _buildTextField(context) : _buildPlusButton(),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _buildHiddenWhenCollapsed(context, width),
+                  if (!isExpanded) _buildPlusButton(),
+                ],
+              ),
             ),
           ),
         );
@@ -59,13 +67,31 @@ class MorphingFab extends StatelessWidget {
     );
   }
 
-  Widget _buildTextField(BuildContext context) {
-    return PillInput(
-      controller: controller,
-      focusNode: focusNode,
-      hint: context.l10n.addItemHint,
-      confirmLabel: context.l10n.add,
-      onSubmit: onSubmit,
+  // Stays mounted while collapsed: iOS Safari only opens the keyboard when the
+  // DOM input is focused synchronously inside the tap, so the field must
+  // already exist when the plus is pressed.
+  Widget _buildHiddenWhenCollapsed(BuildContext context, double width) {
+    final fieldWidth = math.max(width - 16, 160.0);
+    return ExcludeSemantics(
+      excluding: !isExpanded,
+      child: IgnorePointer(
+        ignoring: !isExpanded,
+        child: Opacity(
+          opacity: isExpanded ? 1 : 0,
+          child: OverflowBox(
+            alignment: Alignment.centerLeft,
+            minWidth: fieldWidth,
+            maxWidth: fieldWidth,
+            child: PillInput(
+              controller: controller,
+              focusNode: focusNode,
+              hint: context.l10n.addItemHint,
+              confirmLabel: context.l10n.add,
+              onSubmit: onSubmit,
+            ),
+          ),
+        ),
+      ),
     );
   }
 

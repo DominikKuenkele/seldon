@@ -566,9 +566,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
+    _focusNode.requestFocus();
     setState(() => isFabExpanded = true);
     _fabAnimationController.forward();
-    _focusNode.requestFocus();
   }
 
   Future<void> _saveEdit(
@@ -594,9 +594,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen>
       showToast(context, context.l10n.selectBasketBeforeAdding);
       return;
     }
+    _focusNode.requestFocus();
     setState(() => isFabExpanded = true);
     _fabAnimationController.forward();
-    _focusNode.requestFocus();
   }
 
   void _collapseFab() {

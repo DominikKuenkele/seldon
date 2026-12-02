@@ -68,6 +68,53 @@ void main() {
   String fieldText(WidgetTester tester) =>
       tester.widget<TextField>(find.byType(TextField)).controller!.text;
 
+  group('the add field', () {
+    bool focused(WidgetTester tester) =>
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus;
+
+    testWidgets('is focused in the tap itself, before any frame', (
+      tester,
+    ) async {
+      await pumpScreen(tester);
+      expect(focused(tester), isFalse);
+
+      await tester.tap(find.text('+'));
+
+      expect(focused(tester), isTrue);
+    });
+
+    testWidgets('is focused in the tap on an item name', (tester) async {
+      await pumpScreen(tester);
+
+      await tester.tap(find.text('Milk'));
+
+      expect(focused(tester), isTrue);
+    });
+
+    testWidgets('collapsing unfocuses and clears it', (tester) async {
+      await pumpScreen(tester);
+      await tester.tap(find.text('+'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Tomat');
+
+      await tester.tap(find.text('Bread'));
+      await tester.pumpAndSettle();
+
+      expect(focused(tester), isFalse);
+      expect(fieldText(tester), isEmpty);
+      expect(find.text('+'), findsOneWidget);
+    });
+
+    testWidgets('while collapsed is not hit-testable nor in semantics', (
+      tester,
+    ) async {
+      await pumpScreen(tester);
+
+      expect(find.byType(TextField).hitTestable(), findsNothing);
+      expect(find.bySemanticsLabel('Add'), findsNothing);
+    });
+  });
+
   group('editing an item', () {
     testWidgets('a tap on its name opens the field with its amount', (
       tester,
@@ -94,7 +141,7 @@ void main() {
 
       expect(api.amounts['Milk'], '2l');
       expect(api.items['home'], ['Milk', 'Bread']);
-      expect(find.byType(TextField), findsNothing);
+      expect(tester.testTextInput.isVisible, isFalse);
     });
 
     testWidgets('an emptied field changes nothing', (tester) async {
@@ -107,7 +154,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(api.amounts['Milk'], '1l');
-      expect(find.byType(TextField), findsNothing);
+      expect(tester.testTextInput.isVisible, isFalse);
     });
 
     testWidgets('with the field already open, a tap on an item closes it', (
@@ -121,7 +168,7 @@ void main() {
       await tester.tap(find.text('Bread'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(TextField), findsNothing);
+      expect(tester.testTextInput.isVisible, isFalse);
       expect(api.amounts, {'Milk': '1l'});
     });
   });
@@ -338,7 +385,7 @@ void main() {
       await tester.tap(find.text('Bread'));
       await tester.pumpAndSettle();
       expect(find.text('2 selected'), findsOneWidget);
-      expect(find.byType(TextField), findsNothing);
+      expect(tester.testTextInput.isVisible, isFalse);
 
       await tester.tap(find.text('Bread'));
       await tester.tap(find.text('Milk'));
