@@ -515,12 +515,14 @@ class _AskForDialogState extends State<_AskForDialog> {
             if (fields[i].$2 == _Input.password)
               TextField(
                 controller: _controllers[i],
+                autofocus: i == 0,
                 obscureText: true,
                 decoration: InputDecoration(labelText: fields[i].$1),
               )
             else if (fields[i].$2 == _Input.email)
               TextField(
                 controller: _controllers[i],
+                autofocus: i == 0,
                 keyboardType: TextInputType.emailAddress,
                 autocorrect: false,
                 decoration: InputDecoration(labelText: fields[i].$1),
@@ -528,6 +530,7 @@ class _AskForDialogState extends State<_AskForDialog> {
             else
               CodeField(
                 controller: _controllers[i],
+                autofocus: i == 0,
                 decoration: InputDecoration(labelText: fields[i].$1),
                 acceptsRecoveryCode: fields[i].$2 == _Input.secondFactor,
               ),

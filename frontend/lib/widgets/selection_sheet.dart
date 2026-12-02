@@ -57,6 +57,7 @@ class SelectionSheet<T> extends StatefulWidget {
 
 class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
   final _nameController = TextEditingController();
+  final _nameFocus = FocusNode();
   bool _creating = false;
   T? _renaming;
 
@@ -65,6 +66,7 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
   @override
   void dispose() {
     _nameController.dispose();
+    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -80,22 +82,33 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
     _cancelEditing();
   }
 
-  void _startRenaming(T item) => setState(() {
-    _renaming = item;
-    _nameController.value = TextEditingValue(
-      text: widget.getLabel(item),
-      selection: TextSelection(
-        baseOffset: 0,
-        extentOffset: widget.getLabel(item).length,
-      ),
-    );
-  });
+  void _startRenaming(T item) {
+    _nameFocus.requestFocus();
+    setState(() {
+      _renaming = item;
+      _nameController.value = TextEditingValue(
+        text: widget.getLabel(item),
+        selection: TextSelection(
+          baseOffset: 0,
+          extentOffset: widget.getLabel(item).length,
+        ),
+      );
+    });
+  }
 
-  void _cancelEditing() => setState(() {
-    _creating = false;
-    _renaming = null;
-    _nameController.clear();
-  });
+  void _startCreating() {
+    _nameFocus.requestFocus();
+    setState(() => _creating = true);
+  }
+
+  void _cancelEditing() {
+    _nameFocus.unfocus();
+    setState(() {
+      _creating = false;
+      _renaming = null;
+      _nameController.clear();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -274,27 +287,20 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
                       ),
                     ),
                   ),
-                if (_renaming != null)
+                if (widget.onCreate != null && !_editing)
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: _buildNameField(),
-                  )
-                else if (widget.onCreate != null) ...[
-                  if (!_creating) const SizedBox(height: 8),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                     child: SizedBox(
                       width: double.infinity,
-                      child: _creating
-                          ? _buildNameField()
-                          : OutlinedButton.icon(
-                              onPressed: () => setState(() => _creating = true),
-                              icon: const Icon(Icons.add),
-                              label: Text(widget.createLabel),
-                            ),
+                      child: OutlinedButton.icon(
+                        onPressed: _startCreating,
+                        icon: const Icon(Icons.add),
+                        label: Text(widget.createLabel),
+                      ),
                     ),
                   ),
-                ],
+                if (widget.onCreate != null || widget.onRename != null)
+                  _buildNameField(),
                 SizedBox(
                   height: keyboardHeight > 0
                       ? 12
@@ -308,17 +314,34 @@ class _SelectionSheetState<T> extends State<SelectionSheet<T>> {
     );
   }
 
+  // Stays mounted while not editing: iOS Safari only opens the keyboard when the
+  // DOM input is focused synchronously inside the tap.
   Widget _buildNameField() {
-    return EntryField(
-      controller: _nameController,
-      label: widget.createHint,
-      confirmLabel: _renaming == null
-          ? widget.createLabel
-          : context.l10n.rename,
-      onSubmit: _submitName,
-      onTapOutside: (_) => _cancelEditing(),
-      autofocus: true,
-      textCapitalization: TextCapitalization.sentences,
+    return Align(
+      heightFactor: _editing ? null : 0,
+      child: ExcludeSemantics(
+        excluding: !_editing,
+        child: IgnorePointer(
+          ignoring: !_editing,
+          child: Opacity(
+            opacity: _editing ? 1 : 0,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: EntryField(
+                controller: _nameController,
+                focusNode: _nameFocus,
+                label: widget.createHint,
+                confirmLabel: _renaming == null
+                    ? widget.createLabel
+                    : context.l10n.rename,
+                onSubmit: _submitName,
+                onTapOutside: (_) => _cancelEditing(),
+                textCapitalization: TextCapitalization.sentences,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

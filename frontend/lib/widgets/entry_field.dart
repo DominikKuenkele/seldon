@@ -9,6 +9,7 @@ class EntryField extends StatelessWidget {
   final String confirmLabel;
   final VoidCallback onSubmit;
   final TapRegionCallback? onTapOutside;
+  final FocusNode? focusNode;
   final bool autofocus;
   final TextCapitalization textCapitalization;
   final TextInputType? keyboardType;
@@ -19,6 +20,7 @@ class EntryField extends StatelessWidget {
     required this.confirmLabel,
     required this.onSubmit,
     this.onTapOutside,
+    this.focusNode,
     this.autofocus = false,
     this.textCapitalization = TextCapitalization.none,
     this.keyboardType,
@@ -30,6 +32,7 @@ class EntryField extends StatelessWidget {
     final email = keyboardType == TextInputType.emailAddress;
     return TextField(
       controller: controller,
+      focusNode: focusNode,
       autofocus: autofocus,
       textCapitalization: textCapitalization,
       keyboardType: keyboardType,
