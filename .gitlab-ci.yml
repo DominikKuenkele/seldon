@@ -46,7 +46,7 @@ variables:
 app_release_check:
   extends: .app_release
   stage: prepare
-  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+  image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
   before_script: []
   script:
     - apk add --no-cache git
@@ -65,7 +65,7 @@ app_release_check:
 
 # The runner mounts the socket of its own rootless daemon, which only runs CI.
 .docker:
-  image: docker:29.10.1-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25
+  image: docker:29.10.1-cli@sha256:f65e9c50deb9606383e317aabf6ea5336a5e81721ff038de7ec988b998a6336c
 
 # Built on every main and app pipeline, but unchanged layers come from the daemon's build cache,
 # so this is quick unless its Dockerfile or FLUTTER_VERSION changed.
@@ -91,9 +91,9 @@ check:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   image: $CHECK_IMAGE
   services:
-    - name: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    - name: postgres:19-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa
       alias: postgres-test
-    - name: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    - name: postgres:19-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa
       alias: postgres-e2e
     - name: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
       alias: mailpit
@@ -120,7 +120,7 @@ publish_dashboards:
   extends: .delivery
   stage: publish
   environment: grafana
-  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+  image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $GRAFANA_URL
   script:
@@ -262,7 +262,7 @@ build_android:
 publish_apk:
   extends: .app_release
   stage: publish
-  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+  image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
   needs: [app_release_check, build_android]
   script:
     - apk add --no-cache curl jq
@@ -304,7 +304,7 @@ publish_play:
 deliver:
   extends: .delivery
   stage: publish
-  image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+  image: alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
   variables:
     GIT_DEPTH: 0
   script:
