@@ -39,7 +39,7 @@ services:
 
   authentik-server:
     profiles: ["auth"]
-    image: ghcr.io/goauthentik/server:2026.8.7
+    image: ghcr.io/goauthentik/server:2026.11.0
     command: server
     environment: &authentik-environment
       AUTHENTIK_POSTGRESQL__HOST: authentik-postgresql
@@ -59,7 +59,7 @@ services:
 
   authentik-worker:
     profiles: ["auth"]
-    image: ghcr.io/goauthentik/server:2026.8.7
+    image: ghcr.io/goauthentik/server:2026.11.0
     command: worker
     environment: *authentik-environment
     depends_on:
