@@ -12,6 +12,8 @@ import 'screens/auth_screen.dart';
 import 'screens/shopping_list_screen.dart';
 import 'screens/widget_popup.dart';
 import 'services/auth_service.dart';
+import 'services/database.dart';
+import 'services/diagnostics_log.dart';
 import 'services/home_widgets.dart';
 import 'services/legal_service.dart';
 import 'services/locale_service.dart';
@@ -32,6 +34,8 @@ void main() async {
   await LegalService().loadCached();
   await Onboarding.tutorialSeen.load();
   unawaited(LegalService().refresh());
+  final diagnostics = DiagnosticsLog()..watchLifecycle();
+  await diagnostics.checkOutbox(await DatabaseService().database);
   await SyncService().initialize();
   SyncEventsService().initialize();
   unawaited(registerHomeWidgetCallback());

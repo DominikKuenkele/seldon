@@ -7,8 +7,9 @@ search, sharing, account settings).
 ## Platforms
 
 - Android and web run the same code. Platform-specific code exists only for passkeys,
-  the server choice (mobile only) and SQLite on web (`sqflite_common_ffi_web`; the WASM
-  files come from `task fe:web:setup-sqlite`).
+  the server choice (mobile only), SQLite on web (`sqflite_common_ffi_web`; the WASM
+  files come from `task fe:web:setup-sqlite`) and the diagnostics store (localStorage on
+  web, see Debug mode).
 - The UI imports `package:material_ui/material_ui.dart`, never
   `package:flutter/material.dart`: mixing the two copies breaks types.
 - Nothing is loaded from Google: the Prata font is bundled, the web build serves CanvasKit
@@ -306,6 +307,16 @@ with sync state and the server's debug views. The ordering graph opens on its ow
 a pair are drawn: the weight agreeing with the order in grey, the opposing one in red
 (these add up to the server's conflicts number), outlined where the order goes against
 the majority. It's only UI gating; the server enforces access.
+
+The sheet also shows `DiagnosticsLog`, which never leaves the device: the last 300 events
+(start, show/hide, online/offline, each queued command without item names, pushes, pulls
+with changes, rebuilds) and a check for lost writes. On web it lives in localStorage, a
+different store than the database's IndexedDB, which the sqlite3 VFS writes after the fact
+and without reporting failures (iOS drops that connection in the background). After every
+queued command it remembers the outbox's highest `sequence` (AUTOINCREMENT, so it never
+goes down while the database keeps its writes); a lower one at start means lost writes,
+unless the schema version went down too (a downgrade recreates the database). On Android it
+is kept in memory only.
 
 ## Testing
 

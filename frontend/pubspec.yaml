@@ -34,6 +34,7 @@ dependencies:
   flutter_svg: ^2.2.0
   maplibre: ^0.3.7
   home_widget: ^0.10.0
+  web: ^1.1.2
 
 dev_dependencies:
   flutter_test:

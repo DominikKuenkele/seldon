@@ -5,7 +5,9 @@ import '../models/shop_metadata.dart';
 import '../screens/ordering_graph_screen.dart';
 import '../services/api_service.dart';
 import '../services/debug_service.dart';
+import '../services/diagnostics_log.dart';
 import '../services/sync_events_service.dart';
+import 'diagnostics_view.dart';
 import 'sheet_handle.dart';
 import '../constants/app_styles.dart';
 
@@ -58,6 +60,8 @@ class _DebugSheetState extends State<DebugSheet> {
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
             ),
             _section('Local sync', _buildSyncInfo()),
+            _section('Device storage', OutboxCheckView(log: DiagnosticsLog())),
+            _section('Event log', EventLogView(log: DiagnosticsLog())),
             _section('Shop graph', _buildGraph()),
             _section('Basket consumptions', _buildConsumptions()),
           ],

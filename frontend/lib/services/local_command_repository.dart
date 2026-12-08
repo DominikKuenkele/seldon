@@ -8,6 +8,7 @@ import '../models/item_entry.dart';
 import '../models/removed_item.dart';
 import '../models/shop_metadata.dart';
 import 'database.dart';
+import 'diagnostics_log.dart';
 import 'removed_items.dart';
 
 const _uuid = Uuid();
@@ -94,10 +95,15 @@ Future<bool> moveBasketItemLocally(
 /// `version` columns mirror the server's: each command sends the current value as its
 /// expected version and bumps it locally, as the server will on accept.
 class LocalCommandRepository {
-  LocalCommandRepository({DatabaseService? database})
-    : _database = database ?? DatabaseService();
+  LocalCommandRepository({
+    DatabaseService? database,
+    DiagnosticsLog? diagnostics,
+  }) : _database = database ?? DatabaseService(),
+       _diagnostics = diagnostics ?? DiagnosticsLog();
 
   final DatabaseService _database;
+  final DiagnosticsLog _diagnostics;
+  Future<void> _diagnosticsDone = Future.value();
 
   Future<String> createBasket(String name, {required String deviceId}) async {
     final basketId = _uuid.v4();
@@ -108,7 +114,7 @@ class LocalCommandRepository {
       createBasket: CreateBasket(basketId: basketId, name: name.trim()),
     );
     final db = await _database.database;
-    await db.transaction((transaction) async {
+    await _write(db, (transaction) async {
       await transaction.insert('baskets', {
         'id': basketId,
         'name': name.trim(),
@@ -129,7 +135,8 @@ class LocalCommandRepository {
     required String deviceId,
   }) async {
     final db = await _database.database;
-    return db.transaction(
+    return _write(
+      db,
       (transaction) => _addBasketItem(
         transaction,
         basketId: basketId,
@@ -183,7 +190,7 @@ class LocalCommandRepository {
     required String deviceId,
   }) async {
     final db = await _database.database;
-    await db.transaction((transaction) async {
+    await _write(db, (transaction) async {
       final expectedVersion = await _bumpBasketVersion(transaction, basketId);
       final command = CommandEnvelope(
         commandId: _uuid.v4(),
@@ -222,7 +229,7 @@ class LocalCommandRepository {
     required String deviceId,
   }) async {
     final db = await _database.database;
-    await db.transaction((transaction) async {
+    await _write(db, (transaction) async {
       for (final basketItemId in basketItemIds) {
         final present = await transaction.query(
           'basket_items',
@@ -260,7 +267,7 @@ class LocalCommandRepository {
     required String deviceId,
   }) async {
     final db = await _database.database;
-    await db.transaction((transaction) async {
+    await _write(db, (transaction) async {
       for (final basketItemId in basketItemIds) {
         final targetBasketItemId = _uuid.v4();
         final moved = await moveBasketItemLocally(
@@ -306,7 +313,8 @@ class LocalCommandRepository {
     required String deviceId,
   }) async {
     final db = await _database.database;
-    await db.transaction(
+    await _write(
+      db,
       (transaction) => _consumeBasketItem(
         transaction,
         basketId: basketId,
@@ -325,7 +333,7 @@ class LocalCommandRepository {
     required String deviceId,
   }) async {
     final db = await _database.database;
-    await db.transaction((transaction) async {
+    await _write(db, (transaction) async {
       final basketItemId = await _addBasketItem(
         transaction,
         basketId: basketId,
@@ -377,7 +385,7 @@ class LocalCommandRepository {
     required String deviceId,
   }) async {
     final db = await _database.database;
-    await db.transaction((transaction) async {
+    await _write(db, (transaction) async {
       final expectedVersion = await _readBasketVersion(transaction, basketId);
       final command = CommandEnvelope(
         commandId: _uuid.v4(),
@@ -404,7 +412,7 @@ class LocalCommandRepository {
     required String deviceId,
   }) async {
     final db = await _database.database;
-    await db.transaction((transaction) async {
+    await _write(db, (transaction) async {
       final expectedVersion = await _bumpBasketVersion(transaction, basketId);
       final command = CommandEnvelope(
         commandId: _uuid.v4(),
@@ -435,7 +443,7 @@ class LocalCommandRepository {
       createShop: CreateShop(shopId: shopId, name: name.trim()),
     );
     final db = await _database.database;
-    await db.transaction((transaction) async {
+    await _write(db, (transaction) async {
       await transaction.insert('shops', {
         'id': shopId,
         'name': name.trim(),
@@ -454,7 +462,7 @@ class LocalCommandRepository {
     required String deviceId,
   }) async {
     final db = await _database.database;
-    await db.transaction((transaction) async {
+    await _write(db, (transaction) async {
       final expectedVersion = await _readShopVersion(transaction, shopId);
       final command = CommandEnvelope(
         commandId: _uuid.v4(),
@@ -481,7 +489,7 @@ class LocalCommandRepository {
     required String deviceId,
   }) async {
     final db = await _database.database;
-    await db.transaction((transaction) async {
+    await _write(db, (transaction) async {
       final expectedVersion = await _readShopVersion(transaction, shopId);
       final command = CommandEnvelope(
         commandId: _uuid.v4(),
@@ -513,7 +521,7 @@ class LocalCommandRepository {
     required String deviceId,
   }) async {
     final db = await _database.database;
-    await db.transaction((transaction) async {
+    await _write(db, (transaction) async {
       final expectedVersion = await _readShopVersion(transaction, shopId);
       final command = CommandEnvelope(
         commandId: _uuid.v4(),
@@ -611,7 +619,7 @@ class LocalCommandRepository {
   }) async {
     final db = await _database.database;
     // Gone already when a second tap comes in: it must not add the item again.
-    await db.transaction((transaction) async {
+    await _write(db, (transaction) async {
       final taken = await transaction.delete(
         'removed_items',
         where: 'id = ?',
@@ -629,6 +637,37 @@ class LocalCommandRepository {
         deviceId: deviceId,
       );
     });
+  }
+
+  Future<T> _write<T>(
+    Database db,
+    Future<T> Function(Transaction transaction) action,
+  ) async {
+    final result = await db.transaction(action);
+    _diagnosticsDone = _diagnosticsDone.then((_) => _recordQueued(db));
+    await _diagnosticsDone;
+    return result;
+  }
+
+  Future<void> _recordQueued(Database db) async {
+    try {
+      final rows = await db.query(
+        'outbox_commands',
+        columns: ['sequence', 'command'],
+        where: 'sequence > ?',
+        whereArgs: [_diagnostics.recordedOutboxSequence ?? 0],
+        orderBy: 'sequence',
+      );
+      for (final row in rows) {
+        final command = CommandEnvelope.fromBuffer(row['command'] as List<int>);
+        _diagnostics.recordQueued(
+          row['sequence'] as int,
+          '${command.whichCommand().name} ${command.commandId.substring(0, 8)}',
+        );
+      }
+    } catch (_) {
+      // The write has committed; reporting it as failed would invite a duplicate.
+    }
   }
 
   Future<void> _enqueue(Transaction transaction, CommandEnvelope command) {
