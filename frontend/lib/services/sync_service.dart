@@ -14,6 +14,7 @@ import 'app_update.dart';
 import 'auth_service.dart';
 import 'connectivity_service.dart';
 import 'database.dart';
+import 'diagnostics_log.dart';
 import 'home_widgets.dart';
 import 'local_command_repository.dart';
 import 'removed_items.dart';
@@ -50,8 +51,10 @@ class SyncService {
     required this._connectivity,
     this._baseUrl,
     http.Client? client,
+    DiagnosticsLog? diagnostics,
   }) : _authService = auth,
-       _client = client ?? http.Client();
+       _client = client ?? http.Client(),
+       _diagnostics = diagnostics ?? DiagnosticsLog();
 
   static const int _pushBatchSize = 200;
   static const int _pullBatchSize = 500;
@@ -69,6 +72,7 @@ class SyncService {
   final OnlineStatus _connectivity;
   final AuthService _authService;
   final http.Client _client;
+  final DiagnosticsLog _diagnostics;
 
   bool _isSyncing = false;
   bool _syncAgainRequested = false;
@@ -126,7 +130,10 @@ class SyncService {
     // Set before any await, so two near-simultaneous callers can't both start a sync.
     _isSyncing = true;
     try {
-      if (!_connectivity.isOnline) return false;
+      if (!_connectivity.isOnline) {
+        _diagnostics.record('sync_skipped', 'offline');
+        return false;
+      }
       final nextRetryAt = _nextRetryAt;
       if (!force &&
           nextRetryAt != null &&
@@ -239,19 +246,30 @@ class SyncService {
               body: request.writeToBuffer(),
             )
             .timeout(_requestTimeout);
-      } catch (_) {
+      } catch (error) {
+        _diagnostics.record('push_failed', '${error.runtimeType}');
         await _revertInFlight(db);
         return false;
       }
       AppUpdateService().observe(response);
 
       if (response.statusCode != 200) {
+        _diagnostics.record('push_failed', 'http ${response.statusCode}');
         await _revertInFlight(db);
         if (response.statusCode == 401) await _handleUnauthorized();
         return false;
       }
 
       final pushResponse = PushCommandsResponse.fromBuffer(response.bodyBytes);
+      final accepted = pushResponse.results
+          .where(
+            (result) => result.status == CommandStatus.COMMAND_STATUS_ACCEPTED,
+          )
+          .length;
+      _diagnostics.record(
+        'pushed',
+        '$accepted accepted, ${pushResponse.results.length - accepted} rejected',
+      );
       await db.transaction((transaction) async {
         for (final result in pushResponse.results) {
           if (result.status == CommandStatus.COMMAND_STATUS_ACCEPTED) {
@@ -324,7 +342,14 @@ class SyncService {
   /// contradicts them can't keep the replica wrong.
   Future<bool> _rebuildReplica(String sessionToken) async {
     final state = await _requestState(sessionToken);
-    if (state == null) return false;
+    if (state == null) {
+      _diagnostics.record('rebuild_failed');
+      return false;
+    }
+    _diagnostics.record(
+      'rebuilt',
+      '${state.baskets.length} baskets, ${state.shops.length} shops',
+    );
     final db = await _database.database;
     await db.transaction((transaction) async {
       await transaction.delete('basket_items');
@@ -948,9 +973,17 @@ class SyncService {
   Future<bool> _pull(String sessionToken) async {
     final db = await _database.database;
     while (true) {
-      final page = await _requestPage(sessionToken, await _serverCursor(db));
-      if (page == null) return false;
+      final cursor = await _serverCursor(db);
+      final page = await _requestPage(sessionToken, cursor);
+      if (page == null) {
+        _diagnostics.record('pull_failed', 'after #$cursor');
+        return false;
+      }
       if (page.changes.isNotEmpty) {
+        _diagnostics.record(
+          'pulled',
+          '${page.changes.length} changes after #$cursor',
+        );
         await db.transaction((transaction) async {
           await _applyChanges(
             transaction,
@@ -963,6 +996,7 @@ class SyncService {
       if (page.hasMore) continue;
       if (page.hasLiveEntities() &&
           await _replicaDrifted(db, page.liveEntities)) {
+        _diagnostics.record('drift');
         return _rebuildReplica(sessionToken);
       }
       return true;

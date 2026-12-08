@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 
+import 'diagnostics_log.dart';
+
 abstract interface class OnlineStatus {
   bool get isOnline;
   Stream<bool> get onlineStatusStream;
@@ -40,6 +42,10 @@ class ConnectivityService implements OnlineStatus {
     final isOnline = results.any((result) => result != ConnectivityResult.none);
     if (isOnline == _isOnline) return;
     _isOnline = isOnline;
+    DiagnosticsLog().record(
+      isOnline ? 'online' : 'offline',
+      results.map((result) => result.name).join(','),
+    );
     _onlineStatusController.add(isOnline);
   }
 
