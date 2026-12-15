@@ -65,7 +65,7 @@ app_release_check:
 
 # The runner mounts the socket of its own rootless daemon, which only runs CI.
 .docker:
-  image: docker:29.10.1-cli@sha256:f65e9c50deb9606383e317aabf6ea5336a5e81721ff038de7ec988b998a6336c
+  image: docker:29.10.2-cli@sha256:7033d6e9290fd5ef08d3844decb87257ec87670a62865d5be57f8fa10bbb3a08
 
 # Built on every main and app pipeline, but unchanged layers come from the daemon's build cache,
 # so this is quick unless its Dockerfile or FLUTTER_VERSION changed.
@@ -91,11 +91,11 @@ check:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   image: $CHECK_IMAGE
   services:
-    - name: postgres:19-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa
+    - name: postgres:19-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
       alias: postgres-test
-    - name: postgres:19-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa
+    - name: postgres:19-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
       alias: postgres-e2e
-    - name: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    - name: axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
       alias: mailpit
   variables:
     # gitleaks scans the whole history.
