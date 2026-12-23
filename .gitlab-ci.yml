@@ -2,6 +2,9 @@ include:
   - project: Dominik/ci-templates
     ref: main
     file: test-slot.yml
+  - project: Dominik/ci-templates
+    ref: main
+    file: fdroid-publish.yml
 
 stages:
   - prepare
@@ -282,6 +285,19 @@ publish_apk:
         | curl -sf -X POST -H "JOB-TOKEN: $CI_JOB_TOKEN" -H 'Content-Type: application/json' \
             "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases" -d @- > /dev/null
     - echo "Released app-$APP_VERSION"
+
+# Our F-Droid repo (Dominik/server, server-modules/fdroid): out right after the release, before
+# F-Droid's own build. The .aab stays out of FDROID_APK.
+publish_fdroid:
+  extends: [.app_release, .fdroid_publish]
+  stage: publish
+  needs: [app_release_check, build_android]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $FDROID_SSH_KEY && $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $FDROID_SSH_KEY
+      changes: [frontend/pubspec.yaml]
+  variables:
+    FDROID_APK: dist/seldon-*.apk
 
 publish_play:
   extends: .app_release
