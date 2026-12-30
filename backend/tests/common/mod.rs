@@ -297,7 +297,7 @@ pub fn test_webauthn() -> webauthn_rs::Webauthn {
 }
 
 pub fn totp_code(secret: &str, steps_ahead: u64) -> String {
-    let secret = base32::decode(base32::Alphabet::Rfc4648 { padding: false }, secret).unwrap();
+    let secret = base32::RFC4648_NOPAD.decode(secret).unwrap();
     let totp = totp_rs::Builder::new()
         .with_secret(secret.as_slice())
         .build()

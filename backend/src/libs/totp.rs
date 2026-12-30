@@ -11,7 +11,7 @@ pub fn url(secret: &[u8], issuer: &str, account: &str) -> Result<String, String>
 }
 
 pub fn secret_text(secret: &[u8]) -> String {
-    base32::encode(base32::Alphabet::Rfc4648 { padding: false }, secret)
+    base32::RFC4648_NOPAD.encode(secret)
 }
 
 /// The matching time step, or `None` if the code is wrong or too old.
